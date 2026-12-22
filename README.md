@@ -1,4 +1,4 @@
-# Arbor AI — independent local language model (experimental v0.3)
+# Arbor AI — independent local language model (experimental v0.4)
 
 An open-source, **from-random-initialization**, GPT-style decoder-only transformer. Runs
 **entirely on your machine** after Python/PyTorch installation. No cloud model, paid
@@ -9,6 +9,8 @@ pretrained capable weights**. The tiny demo corpus only proves that the
 training → checkpoint → local chat pipeline works. Training for a few hundred steps
 on it does *not* produce a competent general assistant. More capable models require
 much larger well-licensed corpora, hardware and substantial training time.
+
+See the [v0.4 training results and CPU chat instructions](docs/CORE-V04.md) for the expanded run.
 
 ## Unattended local training (new in v0.2)
 
