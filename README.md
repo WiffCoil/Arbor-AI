@@ -44,6 +44,10 @@ To chat with your best local checkpoint:
 .\.venv\Scripts\python.exe scripts/chat.py --model runs/gpu8/best.pt --device cpu
 ```
 
+The [CPU training report](docs/TRAINING-REPORT.md) documents a real 1,500-step
+experiment. Held-out byte loss decreased, but exact-match accuracy on a toy
+benchmark was only 12.5%; this is still an experimental model.
+
 ## Architecture
 
 - Autoregressive causal transformer, RMSNorm, multi-head self-attention (PyTorch SDPA), SwiGLU FFNs.
