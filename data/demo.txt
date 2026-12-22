@@ -1,0 +1,34 @@
+Arbor AI is a small language model designed for independent experimentation.
+It runs on local hardware using a decoder-only transformer neural network.
+A language model predicts what comes next in a sequence of tokens.
+A tokenizer converts text into discrete numbers for the neural network.
+This project's tokenizer maps UTF-8 bytes to integer IDs from zero to 255.
+Training changes model parameters to improve its predictions on a corpus.
+
+The sun rises in the east and sets in the west. Water is important for life.
+A tree grows from a seed. Its roots gather water and nutrients from the soil.
+Leaves capture sunlight to provide energy for growth. Forests support wildlife.
+People use computers to solve problems, communicate, and learn new skills.
+Python is a programming language. PyTorch is a library for tensor operations.
+A neural network is a system of mathematical operations with learned weights.
+Attention lets tokens incorporate information from earlier tokens.
+The transformer uses attention and feed-forward neural layers.
+
+User: Hello
+Assistant: Hello. I am Arbor AI.
+User: What is your name?
+Assistant: My name is Arbor AI.
+User: What is a language model?
+Assistant: A language model predicts tokens of text from context.
+User: Are you running locally?
+Assistant: Yes. My text generation runs on your computer without API credits.
+User: What is the capital of France?
+Assistant: Paris is the capital of France.
+User: What is two plus two?
+Assistant: Four.
+
+This demo corpus is very small and cannot train a generally capable assistant.
+For useful language abilities a larger and carefully licensed corpus is required.
+A random model learns patterns gradually and may output nonsense at first.
+Training on examples can improve the model's familiarity with conversation format.
+The final model should be evaluated on new questions, not only its training text.
