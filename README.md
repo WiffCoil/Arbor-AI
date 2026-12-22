@@ -1,4 +1,4 @@
-# Arbor AI — independent local language model (experimental v0.2)
+# Arbor AI — independent local language model (experimental v0.3)
 
 An open-source, **from-random-initialization**, GPT-style decoder-only transformer. Runs
 **entirely on your machine** after Python/PyTorch installation. No cloud model, paid
@@ -45,8 +45,9 @@ To chat with your best local checkpoint:
 ```
 
 The [CPU training report](docs/TRAINING-REPORT.md) documents a real 1,500-step
-experiment. Held-out byte loss decreased, but exact-match accuracy on a toy
-benchmark was only 12.5%; this is still an experimental model.
+experiment and a subsequent 600-step answer-only training stage.
+The latter improved exact-match accuracy to 80/256 (31.25%) on held-out
+synthetic problems; this is still an experimental model, not a capable chatbot.
 
 ## Architecture
 
