@@ -7,3 +7,10 @@ checkpoints/
 *.pth
 .DS_Store
 .env
+
+# Local training artifacts (never upload personal corpora/checkpoints).
+runs/
+data/*
+!data/demo.txt
+!data/chat_examples.jsonl
+.venv*/

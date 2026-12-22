@@ -1,4 +1,4 @@
-# Arbor AI — independent local language model (experimental v0.1)
+# Arbor AI — independent local language model (experimental v0.2)
 
 An open-source, **from-random-initialization**, GPT-style decoder-only transformer. Runs
 **entirely on your machine** after Python/PyTorch installation. No cloud model, paid
@@ -9,6 +9,40 @@ pretrained capable weights**. The tiny demo corpus only proves that the
 training → checkpoint → local chat pipeline works. Training for a few hundred steps
 on it does *not* produce a competent general assistant. More capable models require
 much larger well-licensed corpora, hardware and substantial training time.
+
+## Unattended local training (new in v0.2)
+
+For the RTX 3070-class 8 GiB baseline, start with the
+[Windows setup and training guide](docs/UNATTENDED.md). After
+installing a CUDA-enabled PyTorch build and confirming your hardware:
+
+```powershell
+.\Start-Training.ps1 -CpuSmoke
+.\Start-Training.ps1 -MaxHours 0.25 -MaxSteps 100
+.\Start-Training.ps1
+```
+
+The trainer starts from random weights, uses a separate fixed held-out corpus,
+saves best/latest checkpoints, resumes only with matching data/settings, and
+stops after a bounded session, a manual stop request, or validation stagnation.
+The default GPU profile uses one GPU, micro-batches of two, gradient accumulation,
+a 4 GiB PyTorch allocator budget and a 75 °C polling threshold. These are
+conservative software controls, not guarantees against hardware faults or a hard
+cap on GPU power or all VRAM usage. Watch the first GPU session.
+
+Run `STOP-TRAINING.ps1` from another PowerShell window to request a graceful stop.
+The first curriculum has hand-authored project facts and deterministic
+arithmetic/logic labels; it is *not* broad pretraining data and the model does not
+grade or train itself on unchecked generated answers. It cannot autonomously
+modify its code or acquire new facts. The separate trainer runs locally without
+a cloud LLM, credits or API keys. See the guide for the exact limits and restart
+instructions.
+
+To chat with your best local checkpoint:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/chat.py --model runs/gpu8/best.pt --device cpu
+```
 
 ## Architecture
 
@@ -125,7 +159,7 @@ the `checkpoints/` folder to avoid uploading large files or private data.
 ## Repository
 
 Source code is maintained at [WiffCoil/Arbor-AI](https://github.com/WiffCoil/Arbor-AI).
-Checkpoints and personal training data should remain local and are not committed.
+Checkpoints, generated curricula, metrics, and personal training data should remain local and are not committed.
 
 ## License
 
