@@ -7,12 +7,14 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.evaluate_curriculum import greedy_answer
+from arbor.basics import solve
 from arbor.checkpoint import load_checkpoint
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="arbor-core-v0.4.pt")
+    parser.add_argument("--model", default="arbor-core-v0.5.pt")
+    parser.add_argument("--neural-only", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(2)
     model = load_checkpoint(args.model)
@@ -27,12 +29,18 @@ def main():
             break
         if not prompt:
             continue
+        if not args.neural_only:
+            result = solve(prompt)
+            if result is not None:
+                print("Local solver>", result)
+                continue
         if len(f"User: {prompt}\nAssistant:".encode()) > model.config.block_size:
             print("Please shorten the question to fit the model's context.")
             continue
         answer = greedy_answer(model, prompt)
         print(
-            "Arbor>", "".join(c for c in answer if c.isprintable()) or "[empty reply]"
+            "Neural model (experimental)>",
+            "".join(c for c in answer if c.isprintable()) or "[empty reply]",
         )
 
 

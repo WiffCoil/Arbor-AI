@@ -1,5 +1,6 @@
 """Shared offline local chat generation."""
 import torch
+from .basics import solve
 from .tokenizer import ByteTokenizer
 from .checkpoint import load_checkpoint
 
@@ -18,6 +19,9 @@ class LocalChat:
     def reply(self, text, history=None, max_new_tokens=120, temperature=0.85):
         if not text.strip():
             return ""
+        answer = solve(text)
+        if answer is not None:
+            return "[Local solver] " + answer
         history = history or []
         conversation = ""
         for user, assistant in history[-4:]:

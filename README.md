@@ -1,4 +1,6 @@
-# Arbor AI — independent local language model (experimental v0.4)
+# Arbor AI — independent local language model (experimental v0.5)
+
+Run `python Basics.py` for offline math and logic with standard Python. See the [v0.5 guide](docs/BASICS.md) for examples, neural scores and solver limits.
 
 An open-source, **from-random-initialization**, GPT-style decoder-only transformer. Runs
 **entirely on your machine** after Python/PyTorch installation. No cloud model, paid
