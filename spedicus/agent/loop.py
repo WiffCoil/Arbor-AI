@@ -122,6 +122,7 @@ class Agent:
     leak = None  # What leaked, once something did. Nothing works after that.
     guarded = True
     working = False
+    character = staticmethod(lambda: "")  # Who it has become in its own world; see world.py.
 
     def __init__(self, llm, toolbox, chats=None):
         self.llm = llm
@@ -264,6 +265,9 @@ class Agent:
         facts = self.toolbox.facts()
         if facts:
             text += "\n\nWhat you remember about the user, and corrections they gave you:\n" + "\n".join(f"- {f}" for f in facts)
+        character = "" if self.toolbox.private else self.character()
+        if character:
+            text += f"\n\n{character}"
         if self.toolbox.private:
             text += ("\n\nThis is a private chat. Nothing is remembered, and the current folder is deleted "
                      "when it ends. If asked to remember something, just say that a private chat forgets it; "

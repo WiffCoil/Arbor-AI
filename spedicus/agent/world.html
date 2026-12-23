@@ -1,0 +1,165 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spedicus's world</title>
+<style>
+:root{color-scheme:dark;--bg:#171c1be8;--line:#ffffff24;--text:#eef2f0;--dim:#aeb9b5;--leaf:#7fd6b4;--on:#10231c}
+:root.light{color-scheme:light;--bg:#fbfcfbec;--line:#0000001f;--text:#1c2422;--dim:#55625d;--leaf:#1d7a58;--on:#fff}
+*{box-sizing:border-box}body{margin:0;height:100dvh;overflow:hidden;color:var(--text);font:15px/1.5 system-ui,sans-serif;background:#889}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas#view:active{cursor:grabbing}
+#side{position:fixed;inset:14px 14px 14px auto;width:330px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px)}
+#side>*{padding:12px 16px}h1{font-size:19px;margin:0;line-height:1.25}p{margin:0}.dim{color:var(--dim);font-size:13.5px}
+#log{flex:1;overflow-y:auto;border-block:1px solid var(--line)}#log>div{margin-bottom:12px;overflow-wrap:anywhere}#log small{color:var(--dim)}
+#log .think{color:var(--dim);font-style:italic}#log .lesson,#log .trait,#log .owner{border-left:3px solid var(--leaf);padding-left:10px}
+.row{display:flex;gap:8px;align-items:center}.tabs button[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
+button{font:inherit;font-size:14px;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}
+button:hover{border-color:var(--leaf)}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+.main{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
+input{flex:1;min-width:0;font:inherit;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.known{justify-content:space-between;align-items:start;margin-top:4px}.known button{padding:1px 8px;font-size:12.5px}.thing{border-bottom:1px solid var(--line);padding-bottom:10px}.thing .row{margin-top:5px}.thing button{padding:2px 9px}.thing button[aria-pressed=true]{border-color:var(--leaf);background:var(--leaf);color:var(--on)}
+a{color:var(--leaf)}.bubble{position:fixed;left:0;top:0;max-width:260px;background:#fff;color:#1b1f1e;border-radius:14px;padding:8px 13px;font-size:14.5px;pointer-events:none;box-shadow:0 3px 14px #0004}
+.bubble::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+#start{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;background:#0008;color:#fff}#start p{max-width:32em}#start .main{font-size:17px;padding:11px 22px}
+[hidden]{display:none!important}@media(max-width:760px){#side{inset:auto 8px 8px;width:auto;height:46dvh}}
+</style></head><body>
+<canvas id="view" aria-label="Spedicus's world in 3D"></canvas><div class="bubble" id="bubble" hidden></div><div class="bubble" id="mine" hidden></div>
+<section id="side" hidden><header><h1 id="name"></h1><p class="dim" id="about"></p></header>
+<div class="row" style="padding-block:0 10px"><button id="live" class="main" type="button"></button><button id="join" type="button" title="Walk with the arrow keys or WASD, or tap the ground">Join in</button><span class="dim" id="doing" role="status"></span></div>
+<div class="row tabs" style="padding-block:0 10px"><button data-tab="diary" type="button">Diary</button><button data-tab="things" type="button">Things</button><button data-tab="mind" type="button">Mind</button></div>
+<div id="log"></div><form class="row" id="say"><input id="text" maxlength="400" placeholder="Say something to Spedicus" aria-label="Say something to Spedicus" autocomplete="off"><button>Say</button></form></section>
+<section id="start" hidden><h1>An empty world</h1><p>There are three buildings and nothing else. Spedicus chooses its own body, then fills the place as it likes: it builds, it brings in 3D models from the internet, and it learns from what works.</p><button class="main" id="begin" type="button">Let Spedicus in</button><p id="birth" role="status"></p></section>
+<script type="importmap">{"imports":{"three":"/three/three.module.min.js"}}</script>
+<script type="module">
+import * as T from 'three';import {GLTFLoader} from '/three/loaders/GLTFLoader.js';
+const $=id=>document.getElementById(id);
+try{const look=JSON.parse(localStorage.look||'{}');if(look.mode=='light'||look.mode=='auto'&&matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.add('light')}catch{}
+
+// The scene
+const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1,.1,400);let time=0,last=performance.now();
+const light=scene=>{const sky=new T.HemisphereLight(0xffffff,0x8a8a80,2.1),sun=new T.DirectionalLight(0xfff3dd,2.4);sun.position.set(24,42,30);scene.add(sky,sun,sun.target);return sun};
+const sun=light(scene);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,far:140});sun.shadow.normalBias=.06;
+const ground=new T.Mesh(new T.CircleGeometry(300,64).rotateX(-Math.PI/2),new T.MeshStandardMaterial({roughness:1}));ground.receiveShadow=true;scene.add(ground);
+let grid;
+const box=new T.BoxGeometry(1,1,1),ball=new T.SphereGeometry(.5,28,18),post=new T.CylinderGeometry(.5,.5,1,28),cone=new T.ConeGeometry(.5,1,28);
+const roof=new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-.5,-.5),new T.Vector2(.5,-.5),new T.Vector2(0,.5)]),{depth:1,bevelEnabled:false}).translate(0,0,-.5);
+const SHAPES={box,ball,post,cone,roof},paints={},paint=c=>paints[c]??=new T.MeshStandardMaterial({color:c,roughness:.8});
+function part(shape,color,w,h,d,x=0,y=0,z=0){const m=new T.Mesh(SHAPES[shape],paint(color));m.scale.set(w,h,d);m.position.set(x,y+h/2,z);m.castShadow=m.receiveShadow=true;return m}
+
+// What stands in the world
+const things=new Map(),movers=[];
+async function load(thing,group){
+ if(thing.parts){thing.parts.forEach(([x,y,z,w,h,d,shape,color],n)=>{const e=n*.0015;group.add(part(shape,color,w+e,h+e,d+e,x,y,z))});return}
+ const file=await new GLTFLoader().loadAsync('/api/world/model?id='+thing.model),it=file.scene;
+ it.traverse(o=>{if(o.isMesh||o.isLight||o.isCamera){if(!o.isMesh)o.visible=false;o.castShadow=o.receiveShadow=true}});
+ const around=new T.Box3().setFromObject(it,true),size=around.getSize(new T.Vector3()),middle=around.getCenter(new T.Vector3()),[w,h,d]=thing.size;
+ const scale=Math.min(w/size.x||9e9,h/size.y||9e9,d/size.z||9e9);if(!isFinite(scale)||scale>=9e9)return;
+ const holder=new T.Group();holder.add(it);it.position.sub(new T.Vector3(middle.x,around.min.y,middle.z));holder.scale.setScalar(scale);group.add(holder);
+ if(file.animations.length){const mixer=new T.AnimationMixer(it);mixer.clipAction(file.animations[0]).play();movers.push([group,mixer])}
+}
+function place(world,fresh){
+ const ids=new Set(world.things.map(t=>t.id));
+ for(const[id,t]of things)if(!ids.has(id)){scene.remove(t.group);things.delete(id)}
+ for(const thing of world.things)if(!things.has(thing.id)){
+  const group=new T.Group(),it={group,grown:fresh?0:1,ready:false};group.position.set(thing.x,0,thing.z);things.set(thing.id,it);scene.add(group);
+  load(thing,group).catch(()=>{}).finally(()=>it.ready=true)}
+}
+
+// Its eyes: a small picture of one thing, which it looks at to learn whether it worked
+let eye;
+function photograph(it){
+ if(!eye){const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(384,384);const s=new T.Scene();light(s);s.background=new T.Color('#dfe6ea');
+  const floor=new T.Mesh(new T.CircleGeometry(200,40).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#b9c4bd'}));s.add(floor);eye={r,s,c:new T.PerspectiveCamera(36,1,.05,500)}}
+ const g=it.group,at=g.position.clone(),size=g.scale.x;g.position.set(0,0,0);g.scale.setScalar(1);eye.s.add(g);g.updateMatrixWorld(true);
+ const around=new T.Box3().setFromObject(g,true).getBoundingSphere(new T.Sphere()),far=around.radius/Math.sin(.314)*1.02;
+ eye.c.position.copy(around.center).add(new T.Vector3(.5,.38,.8).normalize().multiplyScalar(far));eye.c.lookAt(around.center);eye.r.render(eye.s,eye.c);
+ const picture=eye.r.domElement.toDataURL('image/jpeg',.9).split(',')[1];g.position.copy(at);g.scale.setScalar(size);scene.add(g);return picture}
+
+// Spedicus
+let me,you;
+function hatOf(kind,color,y,w){const g=new T.Group();g.position.y=y;
+ if(kind=='cap')g.add(part('ball',color,w*1.06,w*.7,w*1.06,0,-w*.3),part('box',color,w*.8,.06,w*.5,0,0,w*.6));
+ if(kind=='top hat')g.add(part('post',color,w*1.5,.07,w*1.5),part('post',color,w*.9,w*.9,w*.9));
+ if(kind=='crown'){g.add(part('post',color,w*.9,w*.3,w*.9));for(let n=0;n<6;n++)g.add(part('cone',color,.13,.22,.13,Math.sin(n*1.047)*w*.38,w*.28,Math.cos(n*1.047)*w*.38))}
+ if(kind=='wizard hat')g.add(part('post',color,w*1.6,.06,w*1.6),part('cone',color,w*.95,w*1.5,w*.95));
+ if(kind=='horns')for(const s of[-1,1]){const h=part('cone',color,.16,.42,.16,s*w*.38,-.08);h.rotation.z=-s*.5;g.add(h)}
+ if(kind=='antenna')g.add(part('post',color,.05,.4,.05),part('ball',color,.17,.17,.17,0,.38));return g}
+function dress(b,x,z){
+ const g=new T.Group(),limbs=[],hips=(x,y,z,...kids)=>{const p=new T.Group();p.position.set(x,y,z);if(kids.length)p.add(...kids);limbs.push(p);g.add(p);return p};
+ const eyes=(y,z,apart,size=.13)=>{for(const s of[-1,1])g.add(part('ball','#ffffff',size*1.7,size*1.9,size,s*apart,y,z),part('ball','#15181a',size,size*1.15,size*.7,s*apart,y+.05,z+size*.45))};
+ if(b.kind=='octopus'){g.add(part('ball',b.shirt,1.15,1.25,1.1,0,.75));eyes(1.15,.5,.24,.17);
+  for(let n=0;n<8;n++){const a=n*Math.PI/4+.39,arm=hips(Math.sin(a)*.34,.92,Math.cos(a)*.34);let at=arm;for(let k=0;k<4;k++){const w=.3-k*.055,s=new T.Group();s.position.set(0,k?-.27:0,0);s.add(part('ball',b.trousers,w,.38,w,0,-.36));at.add(s);at=s;s.userData.k=k}arm.rotation.y=a;arm.userData.arm=n}
+  g.add(hatOf(b.hat,b.hat_color,1.95,.75))}
+ else{const metal=b.kind=='robot',s=metal?'box':'ball';
+  g.add(part('box',b.shirt,.78,.75,.42,0,.72),part(s,b.skin,metal?.66:.7,metal?.56:.7,metal?.56:.66,0,1.52));eyes(metal?1.72:1.8,metal?.27:.28,.16,metal?.12:.1);
+  if(metal)g.add(part('box',b.hat_color,.3,.18,.06,0,1.05,.21),part('box','#25262b',.3,.05,.04,0,1.6,.28));
+  for(const x of[-.2,.2])hips(x,.75,0,part('box',b.trousers,.3,.75,.34,0,-.75));for(const x of[-.52,.52])hips(x,1.44,0,part('box',b.shirt,.22,.42,.28,0,-.42),part(s,b.skin,.21,.3,.25,0,-.7));
+  g.add(hatOf(b.hat,b.hat_color,metal?2.08:2.17,.62))}
+ const who={group:g,limbs,kind:b.kind,path:[],at:new T.Vector3(x,0,z),face:0,act:'',until:0};g.position.copy(who.at);scene.add(g);return who}
+function live(me,t,dt,going=false){const g=me.group,moving=me.path.length||going;
+ if(me.path.length){const next=me.path[0],to=new T.Vector3(next[0],0,next[1]),gap=to.clone().sub(me.at),step=dt*(me.path.length>25?7:3.6);
+  if(gap.length()<=step){me.at.copy(to);me.path.shift()}else{me.face=Math.atan2(gap.x,gap.z);me.at.add(gap.setLength(step))}
+  if(!me.path.length&&me.look)me.face=Math.atan2(me.look[0]-me.at.x,me.look[1]-me.at.z)}
+ const turn=((me.face-g.rotation.y+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;g.rotation.y+=turn*Math.min(1,dt*9);
+ const act=!moving&&t<me.until?me.act:'',dance=act=='dance',wave=act=='wave';g.position.copy(me.at);g.position.y=dance?Math.abs(Math.sin(t*6))*.35:me.kind=='octopus'?.06+Math.sin(t*2)*.05:0;if(dance)g.rotation.y+=dt*4;
+ me.limbs.forEach((l,n)=>{if(l.userData.arm!=null)l.children.concat(l).forEach(o=>o.traverse(s=>{if(s.userData.k!=null)s.rotation.x=-.42+s.userData.k*.18+Math.sin(t*(moving?9:2.2)+n*.8-s.userData.k*.7)*(moving||dance?.3:.12)-(wave&&n<1?.7:0)}));
+  else{l.rotation.x=(n%2?1:-1)*(n>1?-1:1)*(moving?Math.sin(t*9)*.75:0);l.rotation.z=n==3&&wave?2.5+Math.sin(t*9)*.35:n>1&&dance?(n==3?1:-1)*(2+Math.sin(t*12)*.5):0}})}
+
+// Your own figure: walk with the arrow keys or WASD, or tap the ground
+const keys=new Set(),WALK={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
+const typing=()=>/INPUT|TEXTAREA/.test(document.activeElement?.tagName);let goal=null;
+addEventListener('keydown',e=>{if(WALK[e.code]&&!typing()&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();keys.add(e.code);goal=null}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+function join(){if(you||!world)return;const x=Math.round(me.at.x)+3,z=Math.round(me.at.z)+3;let spot=[x,z];for(let far=0;far<30&&!clear(...spot);far++)spot=[x+(far%6),z+Math.floor(far/6)*2];
+ you=dress({kind:'person',skin:'#e0ac86',shirt:'#3a73c9',trousers:'#26375f',hat:'cap',hat_color:'#ee8a35'},...spot);you.leads=true;you.face=Math.atan2(me.at.x-spot[0],me.at.z-spot[1]);$('join').textContent='Leave'}
+const clear=(x,z)=>Math.abs(x)<=40&&Math.abs(z)<=40&&!world.things.some(t=>Math.abs(x-t.x)<t.wide+.45&&Math.abs(z-t.z)<t.deep+.45);
+function steer(dt){let x=0,z=0;for(const k of keys){x+=WALK[k][0];z+=WALK[k][1]}
+ if(x||z){const c=Math.cos(cam.turn),s=Math.sin(cam.turn);[x,z]=[x*c+z*s,z*c-x*s]}else if(goal){x=goal.x-you.at.x;z=goal.z-you.at.z;if(Math.hypot(x,z)<.15){goal=null;return false}}
+ const far=Math.hypot(x,z);if(!far)return false;you.leads=true;you.face=Math.atan2(x,z);const step=Math.min(dt*6,goal?far:1),a=you.at.x+x/far*step,b=you.at.z+z/far*step;
+ const inside=!clear(you.at.x,you.at.z);if(inside||clear(a,b)){you.at.x=a;you.at.z=b}else if(clear(a,you.at.z))you.at.x=a;else if(clear(you.at.x,b))you.at.z=b;else goal=null;return true}
+function tap(e){if(!you)return;const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);const at=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(at&&Math.abs(at.x)<=40&&Math.abs(at.z)<=40)goal=at}
+
+// The camera follows Spedicus, or you. Drag to look around, scroll to come closer.
+const cam={turn:.5,tilt:.42,far:17,at:new T.Vector3()};let held=new Map(),pinch=0,down=[0,0];const view=$('view');
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);held.set(e.pointerId,[e.clientX,e.clientY]);down=[e.clientX,e.clientY];document.activeElement?.blur()};view.onpointerup=view.onpointercancel=e=>{if(e.type=='pointerup'&&held.size==1&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)tap(e);held.delete(e.pointerId);pinch=0};
+view.onpointermove=e=>{const was=held.get(e.pointerId);if(!was)return;held.set(e.pointerId,[e.clientX,e.clientY]);
+ if(held.size==2){const[a,b]=held.values(),d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;return}
+ cam.turn-=(e.clientX-was[0])*.006;cam.tilt=Math.min(1.45,Math.max(.06,cam.tilt+(e.clientY-was[1])*.005))};
+const zoom=by=>cam.far=Math.min(95,Math.max(4,cam.far*by));view.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0012))},{passive:false});
+function size(){const w=innerWidth,h=innerHeight,narrow=w<=760;renderer.setSize(w,h,false);camera.aspect=w/h;
+ if($('side').hidden)camera.clearViewOffset();else if(narrow)camera.setViewOffset(w,h,0,h*.22,w,h);else camera.setViewOffset(w,h,170,0,w,h);camera.updateProjectionMatrix()}addEventListener('resize',size);
+
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min((now-last)/1000,.1),t=time+=dt;last=now;if(me)live(me,t,dt);if(you)live(you,t,dt,steer(dt));for(const[g,m]of movers)if(g.parent)m.update(dt);
+ for(const it of things.values())if(it.grown<1&&it.ready&&!(me&&me.path.length)){it.grown=Math.min(1,it.grown+dt*1.6)}
+ for(const it of things.values()){const s=it.grown;it.group.visible=s>0;it.group.scale.setScalar(s<1?Math.max(.001,1-Math.pow(1-s,3)*(1+Math.sin(s*9)*.3)):1)}
+ if(me)cam.at.lerp((you&&you.leads?you:me).at,Math.min(1,dt*3));const c=Math.cos(cam.tilt);camera.position.set(cam.at.x+Math.sin(cam.turn)*c*cam.far,1.2+Math.sin(cam.tilt)*cam.far,cam.at.z+Math.cos(cam.turn)*c*cam.far);camera.lookAt(cam.at.x,1.2,cam.at.z);
+ renderer.render(scene,camera);for(const[b,who]of[[$('bubble'),me],[$('mine'),you]])if(!b.hidden&&who){const p=who.at.clone().setY(2.75+who.group.position.y).project(camera);b.style.transform=`translate(${(p.x+1)/2*innerWidth}px,${(1-p.y)/2*innerHeight}px) translate(-50%,-115%)`;b.style.visibility=p.z<1?'':'hidden'}});
+
+// Talking to the server
+let world,version='',tab='diary',asked=new Set(),said=-1,busy=false,awake=false;
+async function send(body){const r=await fetch('/api/world'+(body?'':'?have='+encodeURIComponent(version)),body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({have:version,...body})}),a=await r.json();if(!r.ok)throw new Error(a.error);show(a);return a}
+function show(s){awake=s.awake;const text=s.problem||(s.doing?s.doing[0].toUpperCase()+s.doing.slice(1)+'\u2026':s.awake?'Awake':'Asleep');
+ if(!s.version){world=null;version='';if(me){scene.remove(me.group);me=null}if(you){scene.remove(you.group);you=null}for(const t of things.values())scene.remove(t.group);things.clear();$('side').hidden=$('bubble').hidden=$('mine').hidden=true;$('join').textContent='Join in';$('start').hidden=false;$('begin').hidden=s.awake;$('birth').textContent=s.awake||s.problem?text:'';empty();size();return}
+ $('doing').textContent=text;$('live').textContent=s.awake?'Pause':'Wake up';
+ if(s.world){const first=!world||world.born!=s.world.born,before=world;world=s.world;version=s.version;asked.clear();if(first){empty(world);if(me)scene.remove(me.group);me=dress(world.body,world.x,world.z);cam.at.copy(me.at);if(you)scene.remove(you.group);you=null}
+  $('start').hidden=true;$('side').hidden=false;if(first)size();place(world,!first);$('name').textContent=world.name;$('about').textContent=world.about;
+  if(!first&&(before.x!=world.x||before.z!=world.z||before.turn!=world.turn)){me.path=world.path.slice(1);me.look=world.facing}
+  if(said!=world.turn){said=world.turn;me.act=world.did.act;me.until=time+7;speak(me,world.said)}
+  list()}
+ for(const id of s.show){const it=things.get(id);if(it&&it.ready&&!asked.has(id)){asked.add(id);send({thing:id,picture:photograph(it)}).catch(()=>{})}}}
+function speak(who,text){const b=who==me?$('bubble'):$('mine');b.textContent=text;b.hidden=!text;clearTimeout(who.quiet);who.quiet=setTimeout(()=>b.hidden=true,14000)}
+function empty(w){scene.background=new T.Color(w?w.sky:'#a9c6d8');scene.fog=new T.Fog(scene.background,55,150);ground.material.color.set(w?w.ground:'#9fae9f');if(grid)scene.remove(grid);grid=new T.GridHelper(80,40,0x000000,0x000000);grid.material.transparent=true;grid.material.opacity=.09;grid.position.y=.012;scene.add(grid)}
+const add=(to,tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;to.append(e);return e};
+function list(){const log=$('log'),top=log.scrollTop;log.replaceChildren();for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab==tab);
+ if(tab=='diary')for(const d of [...world.diary].reverse()){const e=add(log,'div',null,d.kind);add(e,'small',d.kind=='owner'?'You said':d.kind=='lesson'?'Learned':d.kind=='trait'?'About itself':d.kind=='begin'?'The beginning':'Day '+d.turn);if(d.thought)add(e,'p',d.thought,'think');add(e,'p',d.text);if(d.say)add(e,'p','\u201c'+d.say+'\u201d')}
+ if(tab=='things')for(const t of [...world.things].reverse()){const e=add(log,'div',null,'thing');add(e,'strong',t.name);const p=add(e,'p',null,'dim');
+  if(t.model){p.append('3D model: ');const a=add(p,'a',t.title);a.href='https://sketchfab.com/3d-models/'+t.model;a.target='_blank';a.rel='noreferrer';p.append(` by ${t.by||'somebody'}, ${t.license}`)}else p.textContent=t.given?'Stood here from the start':'Built by Spedicus';
+  const r=add(e,'div',null,'row');for(const[text,like]of[['Like',true],['Dislike',false]]){const b=add(r,'button',text);b.type='button';b.setAttribute('aria-pressed',t.liked===like);b.onclick=()=>send({thing:t.id,like}).catch(oops)}const x=add(r,'button','Remove');x.type='button';x.onclick=()=>send({thing:t.id,remove:true}).catch(oops)}
+ if(tab=='mind'){for(const[h,x]of[['Body',world.body.about],['Mood',world.mood],['Goal',world.goal]]){const e=add(log,'div');add(e,'small',h);add(e,'p',x)}for(const[h,lines]of[['Who it has become',world.traits],['What it has learned',world.lessons]]){const e=add(log,'div');add(e,'small',h);if(!lines.length)add(e,'p','Nothing yet. It looks back every six days.','dim');
+   for(const l of lines){const r=add(e,'div',null,'row known');add(r,'p',l);const x=add(r,'button','Forget');x.type='button';x.onclick=()=>send({forget:l}).catch(oops)}}
+  const n=add(add(log,'div'),'button','Start a new world');n.type='button';n.onclick=()=>{if(confirm('Spedicus leaves this world and starts an empty one. It keeps what it learned and who it has become. The old world is kept in a file, but not shown any more.'))send({new:true,awake:false}).catch(oops)}}
+ log.scrollTop=top}
+const oops=e=>$('doing').textContent=e.message;
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;$('log').scrollTop=0;list()};
+$('live').onclick=()=>send({awake:!awake}).catch(oops);$('begin').onclick=()=>send({awake:true}).catch(e=>$('birth').textContent=e.message);
+$('join').onclick=()=>{if(you){scene.remove(you.group);you=null;goal=null;$('join').textContent='Join in'}else{join();$('join').blur()}};
+$('say').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(t){if(you)speak(you,t);send({message:t,awake:true,...(you?{at:[you.at.x,you.at.z]}:{})}).then(()=>$('text').value='').catch(oops)}};
+async function look(){if(!document.hidden)try{await send()}catch{$('doing').textContent='Spedicus is not running.'}setTimeout(look,1500)}
+size();look();window.its={cam,things,get me(){return me},get you(){return you}};
+</script></body></html>

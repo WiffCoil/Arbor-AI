@@ -187,12 +187,14 @@ def main():
     agent.turn_off, agent.guarded = turn_off, not args.no_leak_check
     if agent.guarded:
         guard.watch(lambda reason: agent.leaked("Memory", reason))
+    server.world.resume()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("Closing...")
         agent.stop()
     finally:
+        server.world.close()
         server.server_close()
     if toolbox.private:
         agent.reset()

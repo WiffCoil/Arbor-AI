@@ -20,6 +20,8 @@ aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:
 .chat .open{flex:1;min-width:0;border:0;text-align:left;padding:7px 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #list h2 button:hover,.chat .more:hover{color:var(--leaf)}
 #menu{display:none}
+#places{display:flex;gap:4px}#places button{padding:5px 13px}#places button[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
+#world{flex:1;width:100%;border:0;border-top:1px solid var(--line)}body.world aside,body.world main,body.world #form,body.world #bin,body.world #menu{display:none!important}body.world header{max-width:none}
 input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,92vw)}
 dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
@@ -80,8 +82,8 @@ paint();day.onchange=paint;
 </script></head><body>
 <aside aria-label="Chats"><button id="new" type="button">New chat</button><button id="hidden" type="button">New private chat</button>
 <input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="crew" type="button">Other bots</button><button id="gear" type="button">Settings</button></aside>
-<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div><button id="bin" type="button" hidden>Delete chat</button></header>
-<main id="log" aria-live="polite"></main>
+<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><div id="info"></div><button id="bin" type="button" hidden>Delete chat</button></header>
+<iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
 <button id="addfile" type="button">Add file</button><input id="files" type="file" multiple hidden><button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
@@ -173,6 +175,7 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 // Closing or leaving the page ends a private chat.
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
 $('gear').onclick=()=>{settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
 function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
 $('tubeon').onclick=()=>$('client').click();

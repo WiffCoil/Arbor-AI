@@ -38,9 +38,11 @@ class Desk:
     """There is one model, so one conversation at a time. The owner goes first."""
     def __init__(self):
         self.lock, self.guest = threading.Lock(), None
+        self.used = -1e9  # When the owner last needed the model.
 
     def take(self):
         """For the owner: interrupts a guest, but not the owner's own work."""
+        self.used = time.monotonic()
         for _ in range(15):
             guest = self.guest
             if self.lock.acquire(timeout=1 if guest else 0):
@@ -57,6 +59,8 @@ class Desk:
         return True
 
     def leave(self):
+        if not self.guest:
+            self.used = time.monotonic()
         self.guest = None
         self.lock.release()
 
