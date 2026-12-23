@@ -86,11 +86,16 @@ class ShortTests(Base):
         self.assertEqual(len(asked), 2)
         self.assertIn("colored backgrounds", line.notes[0])
 
-    def test_unsupported_lines_are_left_out(self):
-        def wrong(*lines):
-            return {"lines": [{"line": n, "reason": "", "right": n not in lines} for n in (1, 2, 3, 4, 99)]}
-        line = self.line(wrong(2, 99), wrong(1, 2, 3))
-        script = line.check(json.loads(json.dumps(SCRIPT)), "Octopuses have three hearts.")
+    def test_doubtful_lines_are_rewritten_or_left_out(self):
+        def wrong(**better):
+            return {"lines": [{"line": n, "notes": "", "right": f"n{n}" not in better, "truth": better.get(f"n{n}", "")}
+                              for n in (1, 2, 3, 4, 99)]}
+        script = json.loads(json.dumps(SCRIPT))
+        line = self.line(wrong(n2="It also has blue blood.", n99="x"), wrong())
+        self.assertEqual([l["say"] for l in line.check(script, "notes")["lines"]][1], "It also has blue blood.")
+        self.assertEqual(line.notes, [])
+        line = self.line(wrong(n2=""), wrong(n2=""), wrong(n1="", n2=""), wrong(n1="", n2=""))
+        script = line.check(json.loads(json.dumps(SCRIPT)), "")
         self.assertEqual(len(script["lines"]), 3)
         self.assertIn("nine lives", line.notes[0])
         self.assertEqual(len(line.check(script, "notes")["lines"]), 3)

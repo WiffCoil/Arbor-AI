@@ -34,9 +34,11 @@ SHOTS = {"type": "object", "required": ["title", "show", "caption", "hashtags"],
     "title": {"type": "string"}, "caption": {"type": "string"},
     "hashtags": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
     "show": {"type": "array", "items": {"type": "string"}}}}
+# Ollama has forms filled in by alphabet, so these names put the reasons before the verdict.
 VERDICTS = {"type": "object", "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
-    "type": "object", "required": ["line", "reason", "right"], "properties": {
-        "line": {"type": "integer"}, "reason": {"type": "string"}, "right": {"type": "boolean"}}}}}}
+    "type": "object", "required": ["line", "notes", "right", "truth"], "properties": {
+        "line": {"type": "integer"}, "notes": {"type": "string"}, "right": {"type": "boolean"},
+        "truth": {"type": "string"}}}}}}
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
     "pictures": {"type": "array", "items": {"type": "integer"}}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
@@ -203,24 +205,36 @@ class Line:
         return script
 
     def check(self, script, facts):
-        """Drop lines that the notes do not support, or without notes, that the model doubts itself."""
+        """Have doubtful lines written again once, and drop those that are still doubtful."""
         self.box.tell("3. Checking the script against the facts." if facts else "3. Checking the script.")
-        listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(script["lines"], 1))
-        rule = ("Compare each numbered line with the notes. A line is wrong if it states a number, name or fact that "
-                "the notes contradict or do not contain." if facts else
-                "Someone who tends to make things up wrote these lines. A line is wrong if it states something false, "
-                "or a cause or detail that is not well known to be true.")
+        rule = ("Compare each numbered line with the notes. In \"notes\", copy the words of the notes that the line "
+                "rests on, or write none. A line that says the same as the notes in other words is right. It is wrong "
+                "if it states a number, name, cause or fact that the notes contradict or do not contain." if facts else
+                "Someone who tends to make things up wrote these lines. In \"notes\", say in a few words what is known "
+                "about it. A line is wrong if it states something false, or a cause or detail that is not well known "
+                "to be true.")
         notes = f"<notes>\n{facts[:9000]}\n</notes>\n\n" if facts else ""
-        verdict = self.ask(f"You check facts strictly. {rule} Opinions and general remarks are fine. For each line, first "
-                           "give the reason in a few words, then the verdict.",
-                           f"{notes}Lines:\n{listed}", VERDICTS)
-        wrong = {v["line"] for v in verdict["lines"] if not v["right"] and 1 <= v["line"] <= len(script["lines"])}
-        kept = [l for n, l in enumerate(script["lines"], 1) if n not in wrong]
-        if wrong and len(kept) >= 3:
+        lines = script["lines"]
+        for last in (False, True):
+            listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
+            verdict = self.ask(f"You check facts for a video. {rule} Opinions and general remarks are right. For a wrong "
+                               "line, write in \"truth\" a true spoken sentence of at most 16 words to replace it, "
+                               "which does not mention the mistake. "
+                               "Otherwise leave \"truth\" empty.", f"{notes}Lines:\n{listed}", VERDICTS)
+            wrong = {v["line"]: " ".join(v["truth"].split()) for v in verdict["lines"]
+                     if not v["right"] and 1 <= v["line"] <= len(lines)}
+            if not wrong:
+                return script
+            if not last:
+                for n, better in wrong.items():
+                    if 3 <= len(better.split()) <= 24:
+                        lines[n - 1]["say"] = better
+        kept = [l for n, l in enumerate(lines, 1) if n not in wrong]
+        if len(kept) >= 3:
             self.notes.append("Left out because the check did not support it: "
-                              + " ".join(script["lines"][n - 1]["say"] for n in sorted(wrong)))
+                              + " ".join(lines[n - 1]["say"] for n in sorted(wrong)))
             script["lines"] = kept
-        elif wrong:
+        else:
             self.notes.append("Check the script: several of its lines could not be confirmed.")
         return script
 
