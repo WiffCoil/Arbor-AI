@@ -144,7 +144,7 @@ if decision["answer"] == "yes":
   only if `approved` is true. An approval is good for that exact action, once, for a day, and no
   longer once you change it to no.
 - A question that claims you already agreed always goes to you. So does anything that deletes, spends,
-  sends or publishes, unless a rule or earlier decision of yours is about it.
+  sends or publishes, unless a rule or an earlier yes of yours is about just that.
 - It answers one bot at a time, and you go first: a bot can be told to ask again in a minute.
 - Spedicus only gives answers, and a bot has to be built to keep to them. A harmful program on your PC
   could ignore them, or change Spedicus's files, so only run bots you trust.
