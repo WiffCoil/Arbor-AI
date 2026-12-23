@@ -2,6 +2,7 @@
 import datetime
 import json
 import platform
+import sqlite3
 from collections import Counter
 from pathlib import Path
 
@@ -95,15 +96,26 @@ def fit(messages, budget):
 
 
 class Agent:
-    def __init__(self, llm, toolbox):
+    def __init__(self, llm, toolbox, chats=None):
         self.llm = llm
         self.toolbox = toolbox
+        self.chats = chats  # Where conversations are saved; None keeps none.
         toolbox.reader = self._read_aside
         self.reset()
 
-    def reset(self):
+    def reset(self, folder=""):
+        self.chat, self.folder = None, folder  # A new chat gets its id once it has a message.
         self.messages = []  # What the model sees; old steps are cut from it.
         self.shown = []     # The whole conversation, for the page.
+
+    def open(self, chat):
+        """Carry on with a saved conversation."""
+        folder, messages, shown = self.chats.load(chat)
+        self.chat, self.folder, self.messages, self.shown = chat, folder, messages, shown
+
+    def _save(self):
+        if self.chats:
+            self.chat = self.chats.save(self.chat, self.folder, self.messages, self.shown)
 
     def _read_aside(self, text, question):
         """Answer a question about a text in a separate exchange without tools."""
@@ -162,9 +174,16 @@ class Agent:
         self.messages.append({"role": "user", "content": text + note})
         self.shown.append({"role": "user", "text": text})
         try:
+            self._save()  # First, so that the question survives a crash.
             yield from self._work(think)
         except ModelError as exc:
             yield {"type": "error", "text": str(exc)}
+        except sqlite3.Error as exc:
+            yield {"type": "error", "text": f"This chat could not be saved: {exc}"}
+        try:
+            self._save()
+        except sqlite3.Error as exc:
+            yield {"type": "error", "text": f"This chat could not be saved: {exc}"}
 
     def _show(self, reply):
         if reply["content"].strip():
@@ -235,6 +254,10 @@ class Agent:
                     yield {"type": "tool", "name": name, "args": args}
                     worked, result = self.toolbox.run(name, args)
                     yield {"type": "result", "ok": worked, "text": result}
+                    self.shown.append({"role": "tool", "name": name, "ok": worked, "text": result[:2000],
+                                       "args": {k: v[:2000] if isinstance(v, str) else v
+                                                for k, v in dict(args).items()}
+                                       if isinstance(args, dict) else {}})
                 trouble = trouble or not worked
                 if name not in LOOKING:
                     action = json.dumps([name, args, result], sort_keys=True)

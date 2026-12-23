@@ -3,7 +3,8 @@
 This repository holds two things:
 
 - **[Spedicus agent](docs/AGENT.md): an AI agent that runs on your own PC.** It reads and
-  writes files, runs commands and remembers things, using a free open model. No credits.
+  writes files, runs commands, looks things up online and remembers things, using a free open
+  model. No credits. What is planned next is on the [task board](docs/ROADMAP.md).
   Install Python and [Ollama](https://ollama.com/download), then double-click `Spedicus.cmd`.
 - **Spedicus's own language model**, trained from scratch as a learning project. It is
   described below and is separate from the agent.

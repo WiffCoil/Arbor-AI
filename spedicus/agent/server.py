@@ -1,8 +1,10 @@
 """The chat page and its local server."""
 import json
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_REQUEST = 1_000_000
@@ -37,18 +39,24 @@ def make_server(agent, port=7860):
             self._send(403, {"error": "Only Spedicus's own page can use this."})
             return False
 
+        def _state(self):
+            self._send(200, {
+                "model": agent.llm.model, "folder": str(agent.toolbox.folder),
+                "online": agent.toolbox.online, "busy": busy.locked(),
+                "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
+                "chat": agent.chat, "chat_folder": agent.folder, "messages": list(agent.shown),
+                "chats": agent.chats.list() if agent.chats else []})
+
         def do_GET(self):
             if not self._from_our_page():
                 return
-            if self.path == "/":
+            url = urlsplit(self.path)
+            if url.path == "/":
                 self._send(200, PAGE.read_bytes(), "text/html")
-            elif self.path == "/api/state":
-                self._send(200, {
-                    "model": agent.llm.model, "folder": str(agent.toolbox.folder),
-                    "online": agent.toolbox.online,
-                    "busy": busy.locked(),
-                    "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
-                    "messages": list(agent.shown)})
+            elif url.path == "/api/state":
+                self._state()
+            elif url.path == "/api/search" and agent.chats:
+                self._send(200, agent.chats.list(parse_qs(url.query).get("q", [""])[0][:200]))
             else:
                 self._send(404, {"error": "Not found"})
 
@@ -62,8 +70,8 @@ def make_server(agent, port=7860):
                 if not 0 <= size <= MAX_REQUEST:
                     return self._send(413, {"error": "That message is too long."})
                 data = json.loads(self.rfile.read(size) or b"{}")
-                text = data.get("message", "")
-                if not isinstance(text, str):
+                text, chat, title, folder = (data.get(k, "") for k in ("message", "chat", "title", "folder"))
+                if not all(isinstance(v, str) for v in (text, chat, title, folder)):
                     raise ValueError
             except (ValueError, AttributeError):
                 return self._send(400, {"error": "Bad request"})
@@ -71,24 +79,40 @@ def make_server(agent, port=7860):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
-            if self.path not in ("/api/chat", "/api/new", "/api/feedback"):
+            if self.path not in ("/api/chat", "/api/feedback", "/api/new") and not (
+                    agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete")):
                 return self._send(404, {"error": "Not found"})
             if not busy.acquire(blocking=False):
                 return self._send(409, {"error": "Spedicus is still working. Stop it first."})
             try:
+                if self.path == "/api/chat":
+                    if text.strip():
+                        self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
+                    else:
+                        self._send(400, {"error": "Empty message"})
+                    return
                 if self.path == "/api/new":
-                    agent.reset()
-                    self._send(200, {})
+                    agent.reset(" ".join(folder.split())[:60])
                 elif self.path == "/api/feedback":
-                    try:
-                        agent.feedback(data.get("good") is True, text)
-                        self._send(200, {})
-                    except ValueError as exc:
-                        self._send(400, {"error": str(exc)})
-                elif not text.strip():
-                    self._send(400, {"error": "Empty message"})
+                    agent.feedback(data.get("good") is True, text)
+                    return self._send(200, {})
+                elif self.path == "/api/open":
+                    agent.open(chat)
+                elif self.path == "/api/edit":
+                    agent.chats.edit(chat, title, folder)
+                    if chat == agent.chat:
+                        agent.folder = " ".join(folder.split())[:60]
                 else:
-                    self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
+                    agent.chats.delete(chat)
+                    if chat == agent.chat:
+                        agent.reset()
+                self._state()
+            except KeyError:
+                self._send(404, {"error": "That chat no longer exists."})
+            except ValueError as exc:
+                self._send(400, {"error": str(exc)})
+            except sqlite3.Error as exc:
+                self._send(500, {"error": f"The saved chats could not be used: {exc}"})
             finally:
                 busy.release()
 

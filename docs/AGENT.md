@@ -28,6 +28,16 @@ On Mac or Linux, run `python3 Spedicus.py`.
 **Thinking** sets when it reasons before acting. *When stuck* does so only after
 something goes wrong. *Always* is slower but can help with puzzles and tricky tasks.
 
+## Chats and folders
+
+Chats are saved as you go and listed on the left. Click **⋯** next to one to rename it, delete
+it, or type a folder name to file it under. A folder appears when a chat is in it and goes when
+it is empty. Search looks inside the chats too.
+
+They are stored in `.spedicus/chats.db` in your home folder. Copy that file to back them up.
+Deleting a chat does not remove what it left elsewhere: the action log, or an example you saved
+with *Good answer*.
+
 ## Internet
 
 Spedicus can search the web and read pages. No account or key is needed. Searches go to
@@ -107,6 +117,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `Spedicus.py` | Starts everything |
 | `spedicus/agent/loop.py` | Asks the model, runs its tools, repeats; also its instructions |
 | `spedicus/agent/tools.py` | The actions it can take |
+| `spedicus/agent/chats.py` | Saves conversations |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
