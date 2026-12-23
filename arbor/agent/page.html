@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Arbor</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1514;--panel:#18211e;--line:#2c3a35;--text:#e8efed;--dim:#9eaea7;--leaf:#8acdad;--bad:#f0a08c}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+header,main>*,form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
+header{display:flex;align-items:center;gap:14px;padding-block:14px}
+h1{font-size:20px;margin:0}
+#info{flex:1;min-width:0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+button{font:inherit;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--leaf)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+main{flex:1;overflow-y:auto;border-block:1px solid var(--line);padding-block:16px}
+.user,.say,.note{margin-block:14px;overflow-wrap:anywhere}
+.user p{margin:0 0 0 auto;width:fit-content;max-width:85%;white-space:pre-wrap;background:#1a3931;border-radius:12px;padding:10px 14px}
+.say{white-space:pre-wrap}
+.say pre{background:var(--panel);border-radius:8px;padding:12px;overflow-x:auto;margin:8px 0}
+code,pre{font:13.5px/1.5 ui-monospace,Consolas,monospace}
+.note{color:var(--dim)}.note.bad{color:var(--bad)}
+details{margin-block:6px;font-size:14px;color:var(--dim)}
+summary{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+summary b{color:var(--leaf);font-weight:600}.failed summary b{color:var(--bad)}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--panel);border-radius:8px;padding:12px;margin:6px 0}
+form{padding-block:14px}
+textarea{display:block;width:100%;resize:none;height:76px;padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit}
+.row{display:flex;align-items:center;gap:10px;margin-top:10px}
+label{flex:1;color:var(--dim);font-size:14px}
+#send{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
+</style></head><body>
+<header><h1>Arbor</h1><div id="info"></div><button id="new" type="button">New chat</button></header>
+<main id="log" aria-live="polite"></main>
+<form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Arbor do?" autofocus></textarea>
+<div class="row"><label><input type="checkbox" id="think"> Think first (slower, better on hard tasks)</label>
+<button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form>
+<script>
+const $=id=>document.getElementById(id),log=$('log');
+const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',run_command:'Ran',math:'Calculated',remember:'Remembered',forget:'Forgot'};
+function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
+  const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
+function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
+// Escape everything first, then add only our own tags.
+function show(e,text){let h=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  e.innerHTML=h.split('```').map((s,i)=>i%2?'<pre>'+s.replace(/^\w*\n/,'')+'</pre>':
+    s.replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')).join('')}
+function say(text){show(add('div','say'),text)}
+function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
+  b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
+function working(on){$('send').disabled=$('new').disabled=on;$('stop').disabled=!on}
+async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error((await r.json()).error);return r}
+let bubble,said,thought,tool,wait;
+function handle(e){wait?.remove();wait=null;
+  const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said)}
+  else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
+  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.path??a.question??a.fact??'');
+    tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+v).join('\n')+'\n\n';wait=add('div','note','Working…')}
+  else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=add('div','note','Working…')}
+  else if(e.type=='stopped')add('div','note','Stopped.');
+  else if(e.type=='error')add('div','note bad',e.text);
+  if(end)log.scrollTop=log.scrollHeight}
+async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;
+  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;wait=add('div','note','Working…');
+  try{const r=await post('/api/chat',{message:text,think:$('think').checked});
+    const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
+    for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
+  }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Arbor is not running. Start it again, then reload this page.':err.message})}
+  wait?.remove();working(false);$('prompt').focus()}
+$('form').onsubmit=e=>{e.preventDefault();send()};
+$('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$('stop').onclick=()=>post('/api/stop').catch(()=>{});
+$('new').onclick=()=>post('/api/new').then(()=>{log.textContent='';$('prompt').focus()}).catch(e=>handle({type:'error',text:e.message}));
+fetch('/api/state').then(r=>r.json()).then(s=>{$('info').textContent=s.model+' · '+s.folder;
+  s.messages.forEach(m=>m.role=='user'?user(m.text):say(m.text));$('stop').disabled=!s.busy});
+</script></body></html>
