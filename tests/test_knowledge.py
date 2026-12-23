@@ -54,6 +54,29 @@ class WebTests(unittest.TestCase):
         self.assertIn("Wikipedia only", source)
         self.assertEqual(found, [("Oak tree", "https://en.wikipedia.org/wiki/Oak_tree", "An oak")])
 
+    def test_waits_when_a_site_asks_and_says_why_search_failed(self):
+        calls = []
+
+        def fetch(url, wait=5):
+            calls.append(url)
+            if "duckduckgo" in url:
+                return url, "text/html", '<div class="anomaly-modal">Select all ducks</div>'
+            if len(calls) < 3:
+                problem = web.WebError("Too many")
+                problem.wait = wait
+                raise problem
+            return url, "application/json", '{"query": {"search": [{"title": "Oak"}]}}'
+        with mock.patch.object(web, "fetch", fetch), mock.patch.object(web.time, "sleep") as sleep:
+            source, found = web.search("oak")
+        sleep.assert_called_once_with(6)
+        self.assertIn("proof that a person", source)
+        self.assertEqual(found[0][0], "Oak")
+        calls.clear()
+        with mock.patch.object(web, "fetch", lambda url: fetch(url, 900)), \
+                mock.patch.object(web.time, "sleep") as sleep, self.assertRaisesRegex(web.WebError, "Too many"):
+            web.search("oak")
+        sleep.assert_not_called()
+
     def test_only_public_web_addresses(self):
         for url in ("http://127.0.0.1:7860/", "http://localhost/", "http://192.168.1.1/",
                     "http://[::1]/", "http://169.254.169.254/", "file:///etc/passwd", "ftp://x.example/"):
