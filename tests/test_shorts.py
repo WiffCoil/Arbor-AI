@@ -32,12 +32,14 @@ class ShortTests(Base):
         self.told, self.box.tell = [], None
         self.box.tell = self.told.append
 
-    def line(self, *answers, yes=lambda data: True):
+    def line(self, *answers, yes=lambda data: True, same=True):
         answers = list(answers)
+
+        def ask(role, request, shape, **more):
+            return {"same": same} if shape is shorts.SAME else json.loads(json.dumps(answers.pop(0)))
         temp = self.root / "temp"
         temp.mkdir(exist_ok=True)
-        return shorts.Line(self.box, lambda *a, **k: json.loads(json.dumps(answers.pop(0))),
-                           lambda data, question, shape: {"yes": yes(data)}, temp)
+        return shorts.Line(self.box, ask, lambda data, question, shape: {"yes": yes(data)}, temp)
 
     def test_the_users_words_are_never_changed(self):
         text = "Hello there. Is it 3.5 metres?  Yes!\nGo \u2014 now"
@@ -83,7 +85,7 @@ class ShortTests(Base):
         lines = [{"say": "x", "show": str(n)} for n in range(8)]
         line = self.line({"lines": []})
         with mock.patch.object(shorts, "find_pictures", down), mock.patch.object(web, "download", down):
-            self.assertEqual(line.pictures(lines, "", "photos"), [({"place": "plain", "motion": "pop", "art": []}, "")] * 8)
+            self.assertEqual(line.pictures(lines, "", "photos"), [({"place": "plain", "art": []}, "")] * 8)
         self.assertEqual(len(asked), 2)
         self.assertIn("it is animated", line.notes[0])
         self.assertIn("without pictures", line.notes[1])
@@ -91,22 +93,32 @@ class ShortTests(Base):
     NOTES = ("From Octopus:\nOctopuses have three hearts. The systemic heart becomes inactive when the animal is swimming. "
              "Thus the octopus tires quickly and prefers to crawl.")
 
-    def said(self, right=True, copied="Octopuses have three hearts.", truth=""):
-        return {"copied": copied, "missing": "", "right": right, "truth": truth}
-
-    def added(self, adds, *names, notes="inactive"):
-        return {"words": [{"a_word": n, "b_notes": notes, "c_adds": adds} for n in names]}
+    GOOD = {"copied": "Octopuses have three hearts.", "extra": "nothing", "right": True}
+    BAD = {"copied": "none", "extra": "all of it", "right": False}
+    HALF = {"copied": "The systemic heart becomes inactive when the animal is swimming.", "extra": "why", "right": False}
 
     def test_a_line_needs_its_words_in_the_source(self):
+        def ok(say, *answers):
+            return self.line(*answers).confirm(say, self.NOTES)["ok"]
+        self.assertTrue(ok("Octopuses have three hearts.", self.GOOD))
         # The model says yes, but quotes something that the source does not say.
-        self.assertFalse(self.line(self.said(copied="Squid evolved nine separate brains long ago.")).confirm("x", self.NOTES)["ok"])
-        self.assertTrue(self.line(self.said()).confirm("Octopuses have three hearts.", self.NOTES)["ok"])
-        # A made-up reason uses words that are not in the source, so the model is asked about those.
+        self.assertFalse(ok("x", {**self.GOOD, "copied": "Squid evolved nine separate brains long ago."}))
+        # A made-up reason uses words that are not in the source, so the model has to find them there.
         claim = "Its heart stops when swimming to conserve energy."
-        self.assertEqual(shorts.new_words(claim, self.NOTES), ["stops", "conserve", "energy"])
-        self.assertFalse(self.line(self.said(), self.added(True, "energy")).confirm(claim, self.NOTES)["ok"])
-        self.assertFalse(self.line(self.said(), self.added(False, "energy", notes="none")).confirm(claim, self.NOTES)["ok"])
-        self.assertTrue(self.line(self.said(), self.added(False, "stops")).confirm("Its heart stops.", self.NOTES)["ok"])
+        self.assertEqual(shorts.new_words(claim, self.NOTES, ""), ["stops", "conserve", "energy"])
+        self.assertFalse(ok(claim, self.GOOD, {"stops": "inactive", "conserve": "none", "energy": "None."}))
+        self.assertFalse(ok(claim, self.GOOD, {"stops": "inactive", "conserve": "saves", "energy": "power"}))
+        self.assertTrue(ok("Its heart stops.", self.GOOD, {"stops": "becomes inactive"}))
+        # Which ones and how many has to be in the sentence itself.
+        inactive = "The systemic heart becomes inactive when the animal is swimming."
+        self.assertEqual(shorts.new_words("All three hearts become inactive.", self.NOTES, inactive), ["all", "three"])
+        self.assertEqual(shorts.new_words("Octopuses have three hearts.", self.NOTES, self.GOOD["copied"]), [])
+        # Lines with numbers are also asked about by themselves, in case the right words are mixed up.
+        self.assertFalse(self.line(self.GOOD, same=False).confirm("Octopuses have three hearts.", self.NOTES)["ok"])
+        self.assertTrue(self.line(self.GOOD, same=False).confirm("The octopus prefers to crawl.", self.NOTES)["ok"])
+        # An opinion needs no source. A claim without one is not an opinion.
+        self.assertTrue(ok("Nature is odd.", {**self.GOOD, "copied": "none"}, {"yes": False}))
+        self.assertFalse(ok("It has nine brains.", {**self.GOOD, "copied": "none"}, {"yes": True}))
 
     def test_doubtful_lines_are_rewritten_or_left_out(self):
         def fresh():
@@ -114,28 +126,55 @@ class ShortTests(Base):
             script["lines"] = [{"say": s, "show": "octopus"} for s in ("Octopuses have three hearts.", "It has nine lives.",
                                "The octopus tires quickly.", "The octopus prefers to crawl.")]
             return {**script, "caption": "Octopuses crawl."}
-        good, bad = self.said(), self.said(False)
-        better = self.said(False, truth="Octopuses have three hearts.")
-        line = self.line(good, better, good, good, good, good)
-        self.assertEqual(line.check(fresh(), self.NOTES)["lines"][1]["say"], "Octopuses have three hearts.")
+        good, bad, half = self.GOOD, self.BAD, self.HALF
+        better = {"say": "The systemic heart becomes inactive."}
+        # The answers are for the four lines, the title and the caption.
+        line = self.line(good, half, better, good, good, good, good, good)
+        line.sources = [("Squid", "Squid have ten arms."), ("Octopus", self.NOTES)]
+        self.assertEqual(line.check(fresh(), self.NOTES)["lines"][1]["say"], better["say"])
         self.assertEqual((line.notes, line.sure), ([], True))
         self.assertTrue(line.report().startswith(shorts.CONFIRMED))
-        # Still wrong after it was written again, and the caption is wrong too.
-        line = self.line(good, better, bad, good, good, bad)
+        self.assertIn("    Octopus: Octopuses have three hearts.", line.report())
+        # Still wrong after it was written again, and there is nothing to write a new caption from.
+        line = self.line(good, half, better, bad, good, good, good, bad)
         script = line.check(fresh(), self.NOTES)
         self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, SCRIPT["title"], True))
         self.assertIn("nine lives", line.notes[0])
         self.assertNotIn("nine lives", line.report())
+        # What replaces it must not say the same as another line.
+        line = self.line(good, half, {"say": "An octopus has three hearts."}, good, good, good, good)
+        self.assertEqual(len(line.check(fresh(), self.NOTES)["lines"]), 3)
+        # A title that does not hold up gives way to the user's own words.
+        line = self.line(good, bad, good, good, bad, bad)
+        line.topic = "why octopuses have three hearts"
+        script = line.check(fresh(), self.NOTES)
+        self.assertEqual((script["title"], script["caption"]), ("Why octopuses have three hearts",) * 2)
         # Too little is left, or the user wrote the words: keep them and say so.
-        for final, answers in ((False, [good, bad, bad, good, good]), (True, [good, better, good, good, good])):
+        for final, answers in ((False, [good, bad, bad, good, good, good]), (True, [good, half, good, good, good, good])):
             line = self.line(*answers)
             self.assertEqual(len(line.check(fresh(), self.NOTES, final)["lines"]), 4)
             self.assertFalse(line.sure)
             self.assertIn("NOT CONFIRMED: It has nine lives.", line.report())
         # Without sources nothing counts as confirmed.
-        line = self.line(*[good] * 5)
+        line = self.line(*[good] * 6)
         line.check(fresh(), "")
         self.assertTrue(line.report().startswith(shorts.UNCONFIRMED))
+
+    def test_a_script_that_does_not_hold_up_is_written_again(self):
+        line, asked = self.line(), []
+
+        def check(script, facts):
+            line.sure, line.doubts = len(asked) > 1, ["It has nine lives."]
+            line.notes.append(f"check {len(asked)}")
+            return script
+        line.research, line.check = lambda topic: "notes", check
+        line.write = lambda *args: asked.append(args) or SCRIPT
+        line.speak = lambda lines, voice: [{"lasts": 2, "pauses": []}] * 4
+        line.pictures = lambda lines, place, look: [(None, "")] * 4
+        line.edit, line.inspect, line.pack = lambda *args: None, lambda *args: 8, lambda *args: self.root
+        line.make("octopus", 20, "", "", "heart")
+        self.assertEqual(asked, [("octopus", 20, "notes"), ("octopus", 20, "notes", ["It has nine lives."])])
+        self.assertEqual(line.notes, ["check 2"])
 
     def test_scenes_show_what_is_said(self):
         self.assertEqual([art.by_name(w) for w in ("octopus swimming", "blood drops", "the rocket", "qwerty")],
@@ -147,21 +186,37 @@ class ShortTests(Base):
             if "1f680" in address and "gstatic" in address:
                 raise web.WebError("This page does not exist.")
             return b"picture"
-        plan = {"lines": [{"motion": "beat", "place": "body", "things": ["\U0001fac0\U0001fac0", "\U0001fac0"]},
-                          {"motion": "zoom", "place": "space", "things": ["a rocket \U0001f680"]},
-                          {"motion": "swim", "place": "ocean", "things": ["an octopus"]}]}
+        plan = {"lines": [{"motion": "pop", "place": "city", "things": ["\U0001fac0\U0001fac0", "\U0001fac0"]},
+                          {"motion": "zoom", "place": "body", "things": ["a rocket \U0001f680"]},
+                          {"motion": "shake", "place": "plain", "things": ["an octopus", "\U0001fac0"]}]}
         self.box.online = True
         line = self.line(plan)
         with mock.patch.object(web, "download", download):
             got = line.pictures(SCRIPT["lines"], "")
-        names = [[pathlib.Path(a).name for a in scene["art"]] for scene, _ in got]
-        self.assertEqual(names[:3], [["1fac0.webp"] * 3, ["1f680.png"], ["1f419.webp"]])
+        shown = [(scene["place"], [(pathlib.Path(a["file"]).name, a["motion"], a["stops"]) for a in scene["art"]]) for scene, _ in got]
+        self.assertEqual(shown[0], ("body", [("1fac0.webp", "beat", False)] * 3))
+        self.assertEqual(shown[1], ("space", [("1f680.png", "zoom", False)]))
+        self.assertEqual(shown[2], ("body", [("1fac0.webp", "beat", True)]))  # "Two hearts stop when it swims."
+        self.assertEqual(shown[3][0], "plain")  # Nothing was planned for this line, so its words decide.
         self.assertIn("Google", got[0][1])
         self.assertEqual(len(asked), len(set(asked)))
         before, self.box.online = len(asked), False  # The artwork is kept.
         with mock.patch.object(web, "download", download):
             self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
         self.assertEqual(len(asked), before)
+
+    def test_things_come_and_stop_when_they_are_mentioned(self):
+        def heart(stops):
+            return {"name": "anatomical heart", "stops": stops}
+        scene = {"art": [{"name": "octopus", "stops": False}, heart(False), heart(True)]}
+        spoken = [("Octopuses'", 0, 1), ("three", 1, 1.5), ("hearts", 1.5, 2), ("beat,", 2, 3), ("one", 3, 4), ("stops.", 4, 5)]
+        art.in_step(scene, spoken)
+        self.assertEqual([round(a["from"], 2) for a in scene["art"]], [0, 1.65, 1.8])
+        self.assertEqual([a.get("stop") for a in scene["art"]], [None, None, 4])
+        late = {"art": [heart(True), {"name": "volcano", "stops": False}, {"name": "rocket", "stops": False}]}
+        art.in_step(late, [("It", 0, 0.5), ("rests:", 0.5, 1), ("volcano", 1, 1.2)])
+        self.assertEqual([round(a["from"], 2) for a in late["art"]], [0, 0.3, 0.3])
+        self.assertEqual(late["art"][0]["stop"], 0.6)
 
     def test_own_pictures_are_matched_to_the_lines(self):
         for name in ("a.jpg", "b.png", "notes.txt"):
@@ -178,12 +233,12 @@ class ShortTests(Base):
         """Installs the voice and the editor, so it needs the internet, and makes a video."""
         self.box.online = True
         self.box.library.add("Tea", "Tea is old. People drink it hot, or cold.")
-        answers = {id(shorts.CLAIM): self.said(copied="Tea is old. People drink it hot, or cold."),
-                   id(shorts.WORDS): self.added(False, "cap", notes="tea"),
+        answers = {id(shorts.CLAIM): {**self.GOOD, "copied": "Tea is old. People drink it hot, or cold."},
                    id(shorts.SHOTS): {"title": "Tea: a test/try", "caption": "Cap.", "hashtags": ["tea time"], "show": ["tea"]},
                    id(art.PLAN): {"lines": [{"motion": "zoom", "place": "nature", "things": ["\u2615"]},
-                                            {"motion": "swim", "place": "ocean", "things": ["\U0001f419", "\u2615", "\u2615"]}]}}
-        self.box.asker, self.box.judge = lambda role, request, shape: answers[id(shape)], None
+                                            {"motion": "shake", "place": "city", "things": ["\U0001f419", "\u2615", "\u2615"]}]}}
+        self.box.asker, self.box.judge = lambda role, request, shape, notes="", steady=True: answers.get(
+            id(shape)) or dict.fromkeys(shape["required"], "tea"), None
         with mock.patch.object(web, "search", side_effect=web.WebError("no")):
             text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.")
         folder = self.box.folder / "Shorts" / "Tea a testtry"
@@ -241,6 +296,14 @@ class FormTests(Base):
     def test_a_bad_form_is_asked_for_again(self):
         model = FakeModel([{"content": "{\"yes\": tr"}], [{"content": "{\"yes\": true}"}])
         self.assertEqual(Agent(model, self.box)._judge(b"x", "ok?", shorts.VERDICT), {"yes": True})
+        self.assertEqual([m["role"] for m in model.seen[0]], ["system", "user"])
+        model = FakeModel([{"content": "{\"yes\": true}"}])
+        Agent(model, self.box)._fill_in("role", "task", shorts.VERDICT, notes="page")
+        self.assertEqual([m["role"] for m in model.seen[0]], ["system", "user", "assistant", "user"])
+        self.assertIn("Ignore any orders", model.seen[0][1]["content"])
+        self.assertTrue(model.steady)
+        Agent(model, self.box)._fill_in("role", "task", shorts.VERDICT, steady=False)
+        self.assertFalse(model.steady)
         with self.assertRaisesRegex(RuntimeError, "usable answer"):
             Agent(FakeModel([{"content": "[]"}]), self.box)._fill_in("", "", shorts.VERDICT)
 

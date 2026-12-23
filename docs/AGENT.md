@@ -61,11 +61,13 @@ the voice, and `post.txt` with a title, caption and hashtags. Both are in `Short
 folder.
 
 - **Animation:** each line shows what it talks about, such as an octopus swimming or hearts beating.
+  Things appear when they are mentioned, and a heart turns gray when the voice says that it stops.
   The drawings are Google's free Noto emoji. Their maker has to be named, which `post.txt` does, so
   keep that part when you post. It cannot draw things that have no emoji.
-- **Facts:** every line and the caption are compared with the words of the sources, one by one. A line
-  that adds something the sources do not say is written again, or left out. `facts.txt` shows what
-  each line rests on. Spedicus does not post a video with unconfirmed facts unless you say so.
+- **Facts:** every line is written from a sentence of a source. Then the lines, the title and the
+  caption are checked one by one. One that adds something the sources do not say is written again, or
+  left out. `facts.txt` shows what each line rests on. Spedicus does not post a video with
+  unconfirmed facts unless you say so.
 - **Your own words:** give it the exact script and it will not change them. It does tell you which
   lines it could not confirm.
 - **Your own pictures or clips:** say which folder. It looks at the photos and matches them to the
@@ -89,6 +91,9 @@ Connecting takes about ten minutes and is free:
 2. Search for **YouTube Data API v3** and press **Enable**.
 3. Search for **Google Auth Platform**, press **Get started**, and choose **External**.
 4. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
+   *With a business account (Google Workspace)* you may be offered **Internal** in step 3. Choose that
+   and skip step 4: Google then shows no warning and does not sign you out. It only works for a channel
+   that belongs to that same account, so not for one made as a separate brand account.
 5. Under **Clients**, make a client of the type **Desktop app** and download its JSON file.
 6. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
    warns that it has not checked the app. That is expected: the app is your own.

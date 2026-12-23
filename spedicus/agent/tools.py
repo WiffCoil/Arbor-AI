@@ -315,7 +315,8 @@ class Toolbox:
             folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
                                             pictures.strip(), voice, look)
         self.made.append(folder / "video.mp4")
-        return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt.\n"
+        return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt, "
+                "and what each line rests on in facts.txt.\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
 

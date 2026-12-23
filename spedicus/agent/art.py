@@ -13,7 +13,15 @@ STILL = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/png/512
 CREDIT = ("Noto Emoji by Google, CC BY 4.0 (animated) and Apache 2.0 (still), "
           "https://googlefonts.github.io/noto-emoji-animation/")
 PLACES = ["ocean", "body", "space", "sky", "nature", "night", "fire", "ice", "desert", "city", "plain"]
-MOTIONS = ["swim", "beat", "fall", "zoom", "shake", "spin", "pop"]
+MOTIONS = ["fall", "zoom", "shake", "spin", "pop"]
+# Some things have a place and a movement of their own, whatever the model says.
+BEATING, SWIMMING = "🫀❤💓", "🐙🦑🐠🐟🐡🦈🐬🐳🐋🪼🦭🐢"
+HOMES = {
+    "ocean": SWIMMING + "🦞🦀🦐🪸🐚🤿🌊", "body": BEATING + "🫁🧠🩸🦴🦠🧬", "fire": "🔥🌋", "desert": "🐪🐫🌵🦂🏜",
+    "space": "🚀🪐🌍🌎🌏🌑🌕🌙🛰☄🌌👽🛸🔭", "sky": "✈🚁🦅🕊🎈☁🌈🪂🦜", "ice": "🐧❄🧊⛄", "city": "🏙🏢🏛🗽🚗🚕🚌🚦",
+    "nature": "🐝🌳🌲🌴🌻🌱🦋🐻🦊🐺🐸🐿🦌🐛🐞🐜🍄🦉🐒🦍🐘🦁🐅🐇"}
+STOPS = re.compile(r"\b(stop(s|ped|ping)?|inactive|paus(e|es|ed)|shuts? (down|off))\b", re.I)
+DENIED = re.compile(r"\b(never|not|without|nor)\b|n't\b", re.I)
 PICTURE = "[\u203c-\u3299\U0001f000-\U0001faff]"
 EMOJI = re.compile(f"{PICTURE}[\ufe0f\U0001f3fb-\U0001f3ff]*(?:\u200d{PICTURE}[\ufe0f\U0001f3fb-\U0001f3ff]*)*")
 
@@ -22,13 +30,13 @@ PLAN = {"type": "object", "required": ["lines"], "properties": {"lines": {"type"
         "motion": {"type": "string", "enum": MOTIONS}, "place": {"type": "string", "enum": PLACES},
         "things": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3}}}}}}
 DIRECTOR = """You plan the animation behind a short video. For each line of the script, show what it talks about:
-- "things": 1 to 3 emoji for the things in that line, the most important first. For an octopus with three hearts, \
-\U0001f419 in one line and \U0001fac0\U0001fac0\U0001fac0 in the next. Repeat one to show a number. Things, animals \
-and places, not faces or symbols.
-- "place": where it happens. Inside an animal or person is "body".
-- "motion": "swim" for things that swim or fly past, "beat" for hearts and anything that pumps, "fall" for things \
-that drop, "zoom" to go closer, "shake" for danger or force, "spin" for wheels and planets, "pop" for the rest.
-Change the things or the motion from line to line, so that something new happens every few seconds."""
+- "things": 1 to 3 emoji for the things in that line, the most important first. Repeat one to show a number: three \
+hearts are \U0001fac0\U0001fac0\U0001fac0. Show the animal, object or place itself. If a line says what an animal does, \
+show that animal. No faces, hands, feet, arrows or symbols.
+- "place": where it happens.
+- "motion": "zoom" to go closer to one thing, "fall" for things that drop, "shake" for danger or force, "spin" for \
+wheels and planets, "pop" for the rest.
+Change the things from line to line, so that something new happens every few seconds."""
 
 
 def by_name(words):
@@ -42,6 +50,18 @@ def by_name(words):
         if score > most:
             best, most = chr(code), score
     return best
+
+
+def in_step(scene, spoken):
+    """Let things appear, and hearts stop, when the voice says so. `spoken` is [(word, from, to)]."""
+    end = spoken[-1][2]
+    for number, thing in enumerate(scene["art"]):
+        said = next((start for word, start, _ in spoken if any(
+            re.sub(r"\W", "", word.lower()).startswith(name) for name in thing["name"].split() if len(name) > 2)), None)
+        # The first one is there from the start, since the screen should never be empty.
+        thing["from"] = 0 if not number else min((said or 0) + 0.15 * number, max(0, end - 0.9))
+        if thing.pop("stops"):
+            thing["stop"] = max(0.5, next((start for word, start, _ in spoken if STOPS.search(word)), end / 2))
 
 
 def fetch(folder, emoji):
@@ -62,9 +82,9 @@ def fetch(folder, emoji):
 
 
 def plan(ask, lines, folder, online):
-    """[{place, motion, art}] with one scene for each line."""
+    """[{place, art: [{file, name, motion, stops}]}] with one scene for each line."""
     listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
-    made = ask(DIRECTOR, f"The {len(lines)} lines:\n{listed}\n\nPlan the {len(lines)} scenes in order.", PLAN)["lines"]
+    made = ask(DIRECTOR, f"The {len(lines)} lines:\n{listed}\n\nPlan the {len(lines)} scenes in order.", PLAN, steady=False)["lines"]
     scenes, found = [], {}
     for number, line in enumerate(lines):
         scene = made[number] if number < len(made) else {"motion": "pop", "place": "plain", "things": []}
@@ -73,6 +93,15 @@ def plan(ask, lines, folder, online):
             if thing not in found:
                 known = next(folder.glob("_".join(f"{ord(c):x}" for c in thing if c != "\ufe0f") + ".*"), None)
                 found[thing] = known or (fetch(folder, thing) if online else None)
-        art = [str(found[t]) for t in things if found.get(t)]
-        scenes.append({"place": scene["place"], "motion": scene["motion"], "art": art})
+        things = [t for t in things if found.get(t)]
+        stop = STOPS.search(line["say"]) and not DENIED.search(line["say"])
+        hearts = [n for n, t in enumerate(things) if t[0] in BEATING]
+        # Of several hearts one stops, unless the line says that all do.
+        stopping = (hearts if re.search(r"\b(all|both)\b", line["say"], re.I) else hearts[-1:]) if stop else []
+        moves = [scene["motion"] if scene["motion"] == "zoom" and len(things) == 1 else
+                 "beat" if t[0] in BEATING else "swim" if t[0] in SWIMMING else scene["motion"] for t in things]
+        home = next((place for place, those in HOMES.items() if things and things[0][0] in those), scene["place"])
+        scenes.append({"place": home, "art": [
+            {"file": str(found[t]), "name": unicodedata.name(t[0], "").lower(), "motion": move, "stops": n in stopping}
+            for n, (t, move) in enumerate(zip(things, moves))]})
     return scenes

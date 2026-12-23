@@ -55,7 +55,7 @@ class Ollama:
             self._sock = None
             conn.close()
 
-    def chat(self, messages, tools, think=False, limit=None, shape=None):
+    def chat(self, messages, tools, think=False, limit=None, shape=None, steady=False):
         """Yield pieces of the reply: dicts with thinking, content or tool_calls.
         With a shape (a JSON schema) the reply is JSON that fits it."""
         self._cancelled = False
@@ -66,6 +66,8 @@ class Ollama:
             body["format"] = shape
         if limit:
             body["options"]["num_predict"] = limit
+        if steady:  # The same question gets the same answer.
+            body["options"]["temperature"] = 0
         for item in self._stream("POST", "/api/chat", body):
             if item.get("done") and item.get("eval_count", 0) > 5 and item.get("eval_duration"):
                 self.speed = item["eval_count"] / item["eval_duration"] * 1e9

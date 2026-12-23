@@ -1,7 +1,7 @@
 """Draw animated scenes: python scene_worker.py ADDON_FOLDER JOB_FILE FFMPEG OUT_FOLDER
 
-The job is JSON: {"wide", "high", "rate", "scenes": [{"file", "frames", "place", "motion",
-"art": [picture files]}]}. Each scene becomes a video file in the out folder.
+The job is JSON: {"wide", "high", "rate", "scenes": [{"file", "frames", "place", "art":
+[{"file", "motion", "from", "stop"}]}]}, with times in seconds. Each scene becomes a video.
 """
 import json
 import math
@@ -41,13 +41,13 @@ def beat(t):
 class Scene:
     def __init__(self, job, scene, dice):
         self.wide, self.high, self.rate, self.dice = job["wide"], job["high"], job["rate"], dice
-        self.frames, self.motion, self.place = scene["frames"], scene["motion"], scene["place"]
+        self.frames, self.place = scene["frames"], scene["place"]
         top, bottom, kind, self.drift, count = PLACES[self.place]
         self.back = self.backdrop(top, bottom)
         self.bits = [self.bit(kind) for _ in range(count)]
-        art = scene["art"][:3]
-        self.size = {0: 0, 1: 800, 2: 520, 3: 450}[len(art)]
-        self.art = [self.load(file) for file in art]
+        self.art = scene["art"][:3]
+        self.size, self.loaded = {0: 0, 1: 800, 2: 520, 3: 450}[len(self.art)], {}
+        self.looks = [self.load(thing) for thing in self.art]
 
     def backdrop(self, top, bottom):
         """A little taller than the video, so that it can glide."""
@@ -135,41 +135,43 @@ class Scene:
             pic = pic.filter(ImageFilter.GaussianBlur(3))
         return [pic, dice.uniform(-60, self.wide), dice.uniform(-60, self.high), 0.4 + near, dice.uniform(0, 6)]
 
-    def load(self, file):
-        """All pictures of an animation at the size needed, and how many are shown per second."""
+    def load(self, thing):
+        """All pictures of an animation, at the size needed."""
         from PIL import Image
-        source, size = Image.open(file), round(self.size * (1.1 if self.motion == "zoom" else 1))
-        frames = []
+        if thing["file"] in self.loaded:
+            return self.loaded[thing["file"]]
+        source, size = Image.open(thing["file"]), round(self.size * (1.1 if thing["motion"] == "zoom" else 1))
+        frames = self.loaded[thing["file"]] = []
         for n in range(min(getattr(source, "n_frames", 1), 90)):
             source.seek(n)
             frames.append(source.convert("RGBA").resize((size, size), Image.LANCZOS))
         return frames
 
     def pose(self, n, t, part):
-        """(x, y, scale, turn) of thing number n: t is in seconds, part goes from 0 to 1 over the scene."""
-        count, middle = len(self.art), self.high * 0.40
+        """(x, y, scale, turn) of thing number n, t seconds after it came. Part goes from 0 to 1 over its time."""
+        count, middle, motion = len(self.art), self.high * 0.40, self.art[n]["motion"]
         x = {1: [0.5], 2: [0.28, 0.72], 3: [0.27, 0.73, 0.5]}[count][n] * self.wide
         y = middle + (0 if count < 3 else (-230, -230, 200)[n])
         bob = math.sin(t * 2.1 + n * 1.7)
-        scale, turn = ease_in((t - 0.12 * n) / 0.35), 3 * bob
+        scale, turn = ease_in(t / 0.35), 3 * bob
         y += 16 * bob
-        if self.motion == "swim":  # In from one side, across, with a kick now and then.
+        if motion == "swim":  # In from one side, across, with a kick now and then.
             side = -1 if n % 2 == 0 else 1
             kick = math.sin(t * 2.6 + n)
             x += side * self.wide * (0.75 * (1 - min(1, t / 0.9)) ** 2 + 0.10 / count * math.cos(math.pi * part))
             y += (70 * math.sin(t * 1.5 + n) - 60 * part) / count
             scale, turn = 1 + 0.05 * kick, 9 * math.sin(t * 1.5 + n + 1)
-        elif self.motion == "beat":
-            scale, turn = scale * (1 + 0.13 * beat(t - 0.12 * n)), 0
-        elif self.motion == "fall":
-            drop = min(1, max(0, (t - 0.15 * n) / 0.6))
+        elif motion == "beat":
+            scale, turn = scale * (1 + 0.13 * beat(t)), 0
+        elif motion == "fall":
+            drop = min(1, t / 0.6)
             y -= (1 - drop ** 2) * self.high * 0.7
             scale, turn = 1 + 0.08 * math.sin(max(0, t - 0.6) * 12) * math.exp(-3 * max(0, t - 0.6)), 4 * bob
-        elif self.motion == "zoom":
+        elif motion == "zoom":
             scale *= (0.55 + 0.45 * part ** 0.8)
-        elif self.motion == "shake":
+        elif motion == "shake":
             x, turn = x + 14 * math.sin(t * 38), 5 * math.sin(t * 31)
-        elif self.motion == "spin":
+        elif motion == "spin":
             turn = -200 * t * max(0.15, 1 - part)
         return x, y, scale, turn
 
@@ -184,11 +186,19 @@ class Scene:
             x = (x + self.drift[0] * speed * number + room) % (self.wide + 2 * room) - room
             y = (y + self.drift[1] * speed * number + room) % (self.high + 2 * room) - room
             picture.paste(pic, (round(x + 10 * math.sin(t * 1.3 + sway)), round(y)), pic)
-        for n, frames in enumerate(self.art):
-            x, y, scale, turn = self.pose(n, t, part)
+        for n, (made, frames) in enumerate(zip(self.art, self.looks)):
+            since, end, stop = t - made["from"], self.frames / self.rate, made.get("stop")
+            if since < 0:
+                continue
+            gone = 0 if stop is None else min(1, max(0, (t - stop) / 0.5))  # From alive to gray and still.
+            x, y, scale, turn = self.pose(n, since if not gone else stop - made["from"], since / max(0.1, end - made["from"]))
+            if gone:
+                scale += (0.92 - scale) * gone
             if scale <= 0.03:
                 continue
-            thing = frames[int(t * 25) % len(frames)]  # They were drawn for 25 a second.
+            thing = frames[int((t if not gone else stop) * 25) % len(frames)]  # They were drawn for 25 a second.
+            if gone:
+                thing = Image.blend(thing, thing.convert("LA").convert("RGBA"), gone)
             if abs(scale - 1) > 0.004:
                 size = max(2, round(thing.width * scale))
                 thing = thing.resize((size, size), Image.BILINEAR)
