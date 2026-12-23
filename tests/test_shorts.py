@@ -436,7 +436,7 @@ class ShortTests(Base):
         self.assertNotRegex(post, "Wikimedia|CC BY|Google")
 
     def test_a_story_keeps_its_form(self):
-        start = {"rule": "Everybody walks backwards.", "hero": "A tired woman in a green coat."}
+        start = {"rule": "Everybody they all walks backwards.", "hero": "A tired woman in a green coat."}
         rest = {"examples": ["The baker walks backwards into his oven.", "The baker walks backwards into his oven.",
                              "The bus drives backwards to school."],
                 "title": "Backwards", "post": "Do not look.", "hashtags": ["story"]}
@@ -457,6 +457,18 @@ class ShortTests(Base):
         self.assertEqual(["tired woman in a green coat" in d for d in described], [False] * 3 + [True] * 3)
         self.assertNotRegex(" ".join(described), "(?i)narrator|hero")
 
+    def test_a_longer_story_gets_more_examples(self):
+        def some(*who):
+            return [f"The {w} walks backwards into a very deep lake on a cold Monday." for w in who]
+        line = self.line({"rule": "walks backwards", "hero": "A man in red."},
+                         {"examples": some("baker"), "title": "T", "post": "P", "hashtags": []},
+                         {"examples": ["The mayor marries a lamp. Two dogs vote for a chair in the rain, facing home."] * 2},
+                         {"examples": ["Every single police car chases itself around the block until the moon gets dizzy tonight."]},
+                         {"instead": "I walk forwards.", "ending": "And they elected me mayor."}, {"yes": False})
+        lines = [l["say"] for l in line.tell_story("shoes", 25)["lines"]]
+        self.assertEqual(lines[1:-3], [some("baker")[0], "The mayor marries a lamp.", "Two dogs vote for a chair in the rain, facing home.",
+                                       "Every single police car chases itself around the block until the moon gets dizzy tonight."])
+
     def test_a_story_is_not_checked_and_says_so(self):
         line, seen = self.line(), {}
         script = {**SCRIPT, "caption": "x"}
@@ -473,21 +485,30 @@ class ShortTests(Base):
 
     def test_the_users_words_decide_the_kind_and_the_style(self):
         for asked, args, story, look in (
-                ("make a video like the viral in this town ones", {}, True, "animated"),
-                ("in this school everybody sleeps", {"kind": "facts"}, True, "animated"),
+                ("make a video like the viral in this town ones", {"look": "photos", "voice": "bella"}, True, "painted"),
+                ("in this school everybody sleeps", {"kind": "facts"}, True, "painted"),
                 ("a video about the oldest house in this city", {}, False, "animated"),
-                ("a funny made-up one", {"kind": "story"}, True, "animated"),
+                ("a funny made-up one", {"kind": "story", "look": "photos"}, True, "painted"),
+                ("an in this town story with real photos", {"look": "photos"}, True, "photos"),
                 ("paint cartoon pictures", {"look": "painted: watercolor"}, False, "painted"),
                 ("paint it in watercolor", {"look": "painted: watercolor"}, False, "painted: watercolor")):
             got = []
 
             def make(line, topic, seconds, words, place, voice, look, music, story):
+                self.assertEqual(seconds, 35 if story else 15)
                 got.extend((story, look))
+                self.assertEqual(voice, "")
                 return self.root, {"title": "T", "lines": []}, 15
             self.box.asked = asked
             with mock.patch.object(shorts.Line, "make", make):
-                self.box.make_short("things", **args)
+                said = self.box.make_short("things", seconds=15, **args)
             self.assertEqual(got, [story, look], asked)
+            self.assertEqual("made up" in said, story)
+        # A length that the user gives is kept.
+        self.box.asked = "an in this town video of 20 seconds"
+        with mock.patch.object(shorts.Line, "make", side_effect=shorts.ShortError("x")) as made, self.assertRaises(shorts.ShortError):
+            self.box.make_short("things", seconds=20)
+        self.assertEqual(made.call_args[0][1], 20)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_a_painted_picture_fills_the_screen(self):

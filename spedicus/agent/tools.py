@@ -77,7 +77,7 @@ SPECS = [
           topic=("string", "What it is about, as specific as possible."),
           kind=("string", "facts (default): true, looked up and checked. story: made up and funny, such as the \"In this town, "
                 "everybody does this, except me\" videos."),
-          seconds=("integer", "Length, 15 to 60. Default 30."),
+          seconds=("integer", "Length, 15 to 60. Default 30, and 35 or more for a story."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
           look=("string", "animated (default): moving drawings of what is said. photos: real photos. "
@@ -330,17 +330,23 @@ class Toolbox:
         story = kind.strip().lower() == "story" or bool(re.search(r"\bin this (town\b|\w+,? every(body|one)\b)", f"{topic} {self.asked}", re.I))
         if story and re.search(r"\bhuss\b", self.asked, re.I) and "huss" not in topic.lower():
             topic += ", with huss huss huss"
+        seconds = min(60, max(15, int(seconds)))
+        if story and not re.search(r"\d\s*-?\s*s(ec|\b)", self.asked, re.I):
+            seconds = max(35, seconds)  # People like these to last half a minute or more.
+        if story:  # Its own look and a voice that suits the hero, unless the user said otherwise.
+            look = look if re.search(r"\bphoto", self.asked, re.I) or ":" in look else "painted"
+            voice = voice if voice.lower() in self.asked.lower() or "voice" in self.asked.lower() else ""
         style = set(re.findall(r"\w{4,}", look.partition(":")[2].lower()))
         if style and not style & set(re.findall(r"\w{4,}", self.asked.lower())):
             look = look.partition(":")[0]  # Small models make up a style that nobody asked for.
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
-            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
+            folder, made, length = line.make(topic, seconds, script.strip(),
                                             pictures.strip(), voice.strip(), look,
                                             music.strip() or "auto", story)
         self.made.append(folder / "video.mp4")
         return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt"
-                + ("." if story else ", and what each line rests on in facts.txt.") + "\n"
+                + (". Tell the user: The story is made up." if story else ", and what each line rests on in facts.txt.") + "\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
 

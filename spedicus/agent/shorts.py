@@ -57,6 +57,8 @@ making made take takes get gets getting goes going come comes start starts begin
 needs become becomes move moves too also""".split())
 CONFIRMED = "Every line was found in the sources below."
 UNCONFIRMED = "NOT CONFIRMED: read this before you post the video."
+NOT_ABOUT = (r"\bhuss\w*|\b(in|like) (this|a|my|that) (town|world|city)\b|\b(every(body|one) (does|follows) \w+( strange)?( rule)?|except (for )?me"
+             r"|viral|trend\w*|formats?|style|type|kind|videos?|shorts?|stor(y|ies)|sounds?|funny|made[- ]up|make|with|of)\b|[\"\u201c\u201d]")
 MADE_UP = "This is a made-up story, so there are no facts to check."
 PLACE = r"\bin (?:this|a|my|that) (town|world|city|village|school|country|family|house|island|planet|street)\b"
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
@@ -68,9 +70,10 @@ MAIN = {"type": "object", "required": ["looks", "name"], "properties": {"looks":
 SCENE = {"type": "object", "required": ["scene"], "properties": {"scene": {"type": "string"}}}
 RULE = {"type": "object", "required": ["rule", "hero"], "properties": {"rule": {"type": "string"}, "hero": {"type": "string"}}}
 STORY = {"type": "object", "required": ["examples", "title", "post", "hashtags"], "properties": {
-    "examples": {"type": "array", "minItems": 3, "maxItems": 8, "items": {"type": "string"}},
+    "examples": {"type": "array", "minItems": 3, "maxItems": 5, "items": {"type": "string"}},
     **{key: {"type": "string"} for key in ("title", "post")},
     "hashtags": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}}
+MORE = {"type": "object", "required": ["examples"], "properties": {"examples": STORY["properties"]["examples"]}}
 END = {"type": "object", "required": ["instead", "ending"], "properties": {
     "instead": {"type": "string"}, "ending": {"type": "string"}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
@@ -93,11 +96,11 @@ Each line uses another fact.
 
 TOWN = """Think up a place with one strange rule that everybody there follows, for a very short, absurd and funny video.
 - "rule": what everybody there does, starting with a verb in the third person. One action that is silly, simple and \
-easy to see in a picture, and has to do with what the user wants. 3 to 8 words.
+easy to see in a picture, and has to do with what it should be about. 3 to 8 words.
 - "hero": the one person who does not follow it, in 10 to 15 words, starting with "A": age, hair, clothes, colors. Only \
 what they look like, not what they do. A character of your own, never a known one."""
 TELL = """Write the middle of the story, in plain spoken words and in the present tense.
-- "examples": {count} sentences of 5 to 12 words. In every one somebody else in that place follows exactly this rule, in \
+- "examples": 4 sentences of 8 to 14 words. In every one somebody else in that place follows exactly this rule, in \
 a situation where it is a bad idea. All different, each more ridiculous than the one before.
 - "title": the rule in a few words. "post": one sentence to post with it. "hashtags": 3 to 5 words without #."""
 LAST = """Write the last two lines. The hero says them about themselves, with a completely straight face. The hero is the \
@@ -105,6 +108,7 @@ only one there who never does what the rule says, and must not do it in these li
 - "instead": starts with "I". What the hero does at that moment instead: something calm and very normal. 4 to 10 words.
 - "ending": starts with "And". A big, silly surprise that happens to the hero because of it, which nobody saw coming. Not \
 the same words again. 5 to 14 words."""
+PACE = 2.8  # Words said in a second.
 BLOCKS = ("3D render of a toy world made of plastic blocks, blocky characters with square heads and simple faces, bright daylight, "
           "cinematic, no logos")
 
@@ -486,18 +490,28 @@ class Line:
         """A made-up story of the kind "In this town, everybody ... Except me." The model thinks it up, code keeps the form."""
         self.box.tell("1. Thinking up the story.")
         place = (re.search(PLACE, topic, re.I) or ["", "town"])[1].lower()
-        count = min(8, max(3, round(seconds * 2.5 / 9) - 3))
-        writer, huss = "You write funny short stories by filling in a form.", r",?( with)?(,? huss\b)+"
-        wish = f"The place: this {place}\nWhat the user wants: {re.sub(huss, '', topic, flags=re.I)}"
+        writer = "You write funny short stories by filling in a form."
+        # Only what it should be about. What the user said of the kind of video would end up in the story.
+        about = " ".join(re.sub(NOT_ABOUT, " ", topic, flags=re.I).split()).strip(" ,.:;-\"'")
+        wish = f"The place: this {place}\nWhat it should be about: {about if words(about) else 'anything, so surprise the user'}"
         start = self.ask(writer, f"{TOWN}\n\n{wish}", RULE, steady=False)
-        rule = re.sub(rf"^(in this {place},? )?(everybody|everyone) ", "", start["rule"].strip(" ."), flags=re.I)
-        rule = rule[:1].lower() + rule[1:]
-        made = self.ask(writer, f"{TELL.replace('{count}', str(count))}\n\n{wish}\nThe rule: In this {place}, everybody {rule}.\n"
-                                f"The hero: {start['hero']}", STORY, steady=False)
-        examples = []
-        for line in made["examples"][:count]:
-            if not any(repeats(line, other) for other in examples):
-                examples.append(line)
+        rule = re.sub(rf"^(in this {place},? )?((everybody|everyone|they|all|who) )+", "", start["rule"].strip(" ."), flags=re.I)
+        rule = re.sub(rf",? (in this {place}|except .*)$", "", rule[:1].lower() + rule[1:], flags=re.I)
+        task = f"{TELL}\n\n{wish}\nThe rule: In this {place}, everybody {rule}.\nThe hero: {start['hero']}"
+        made = self.ask(writer, task, STORY, steady=False)
+        # The first line and the last three take about 32 words. The examples fill the rest of the time.
+        examples, fresh, wanted = [], made["examples"], seconds * PACE - 32
+        for _ in range(6):
+            for line in [line for text in fresh for line in split_script(text)]:  # One sentence for each picture.
+                if sum(len(e.split()) for e in examples) < wanted and re.search(r"\w", line) and not any(
+                        repeats(line, other) for other in examples):
+                    examples.append(line.strip())
+            if sum(len(e.split()) for e in examples) >= wanted:
+                break
+            self._go_on()
+            fresh = self.ask(writer, f"{task}\n\nThese are already in the story:\n" + "\n".join(examples) + "\n\nGive 4 more "
+                             "\"examples\" with other people, animals or things in other places, each crazier than these.",
+                             MORE, steady=False)["examples"]
         story = "\n".join([f"The rule: In this {place}, everybody {rule}.", *examples, "Except me."])
         for _ in range(3):  # Small models like to make the hero do the same as everybody else.
             last = self.ask(writer, f"{LAST}\n\nThe hero: {start['hero']}\nThe story so far:\n{story}", END, steady=False)
@@ -578,9 +592,10 @@ class Line:
         self.box.tell("5. Planning the pictures.")
         if self.hero:
             script += "The narrator, who says \"I\", is the main character. Everybody else is a different person.\n\n"
-        main = {"looks": self.hero, "name": "narrator"} if self.hero else form("Which one person, animal or thing is seen most in this video?\n- \"looks\": what it looks like, in 10 to 20 "
-                    "words: its kind, colors, shape and what makes it easy to recognize. Not what it does.\n- \"name\": what to "
-                    "call it, in one or two words.", MAIN, {"looks": "", "name": ""})
+        main = {"looks": self.hero, "name": "narrator"} if self.hero else form(
+            "Which one person, animal or thing is seen most in this video?\n- \"looks\": what it looks like, in 10 to 20 "
+            "words: its kind, colors, shape and what makes it easy to recognize. Not what it does.\n- \"name\": what to "
+            "call it, in one or two words.", MAIN, {"looks": "", "name": ""})
         name, looks, described = (words(main["name"]) or [""])[-1], main["looks"].strip(" .\n"), []
         shown = re.compile(rf"\b{re.escape(name.removesuffix('s'))}(s?es|s)?\b", re.I)
         for number, line in enumerate(lines, 1):
