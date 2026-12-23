@@ -5,13 +5,16 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
+- Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer
 - Guest access on your own network, with suggestions you approve
 
 ## Next
 1. **Image generation**: which model fits depends on the graphics card
-2. **Guest access from the internet**: needs a tunnel or hosting service, and a decision on who may join
-3. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
+2. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
+
+## Paused
+- **Guest access from the internet**: for now, friends download their own copy instead
 
 ## Plan for image generation
 

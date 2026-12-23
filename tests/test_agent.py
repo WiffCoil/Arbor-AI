@@ -6,7 +6,9 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import Spedicus
 from Spedicus import keep_old_data
 from spedicus.agent.llm import ModelError
 from spedicus.agent.loop import MAX_STEPS, Agent, fit
@@ -246,6 +248,37 @@ class RenameTests(Base):
         keep_old_data(old, new)
         self.assertTrue(old.exists())
         self.assertEqual((new / "memory.json").read_text(), "mine")
+
+
+class SetupTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.program = Path(temp.name) / "Programs/Ollama/ollama.exe"
+        self.found = {"winget": "winget"}
+        for patch in (mock.patch.dict("os.environ", {"LOCALAPPDATA": temp.name}),
+                      mock.patch.object(Spedicus.shutil, "which", lambda name: self.found.get(name))):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def install(self, answer):
+        def run(command, check):
+            self.assertIn("Ollama.Ollama", command)
+            self.program.parent.mkdir(parents=True)
+            self.program.touch()
+        with mock.patch("builtins.input", side_effect=[answer]), \
+                mock.patch.object(Spedicus.subprocess, "run", side_effect=run) as ran:
+            return Spedicus.install_ollama(), ran.called
+
+    def test_installs_only_after_a_yes(self):
+        self.assertIsNone(Spedicus.find_ollama())
+        self.assertEqual(self.install("n"), (None, False))
+        self.assertEqual(self.install(EOFError()), (None, False))
+        self.assertEqual(self.install(""), (str(self.program), True))
+
+    def test_without_an_installer_it_does_not_ask(self):
+        self.found.clear()
+        self.assertEqual(self.install("y"), (None, False))
 
 
 class ServerTests(Base):

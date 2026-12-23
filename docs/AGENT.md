@@ -7,9 +7,9 @@ and `--offline` turns that off.
 
 ## Start it (Windows)
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or later.
-2. Install [Ollama](https://ollama.com/download).
-3. Double-click `Spedicus.cmd` in this folder. (Or run `python Spedicus.py`.)
+Double-click `Spedicus.cmd` in this folder. It offers to install the two free programs it needs,
+[Python](https://www.python.org/downloads/) 3.10 or later and [Ollama](https://ollama.com/download),
+if they are missing. You can also install them yourself and run `python Spedicus.py`.
 
 The first start downloads the model, about 3 to 7 GB. Spedicus then loads it, and your browser then opens at
 http://127.0.0.1:7860. Close the black window to quit.

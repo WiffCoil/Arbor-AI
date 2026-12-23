@@ -29,5 +29,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Start it the way people do
+        shell: cmd
+        run: |
+          call Spedicus.cmd --help || exit /b 1
+          set "PATH=C:\Windows\System32"
+          set "LOCALAPPDATA=C:\nowhere"
+          (echo N&echo.) | cmd /c Spedicus.cmd > out.txt 2>&1
+          type out.txt
+          findstr /c:"python.org/downloads" out.txt
+      - name: Check the names of the programs it installs
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          winget show -e --id Python.Python.3.13 --accept-source-agreements | Select-String "Found|No package"
+          winget show -e --id Ollama.Ollama --accept-source-agreements | Select-String "Found|No package"
       - name: Run agent tests
         run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests -v
