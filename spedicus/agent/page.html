@@ -38,6 +38,7 @@ dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:
 #colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:14px;text-align:left}
 #colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
 .dot{width:26px;height:26px;border-radius:50%;flex:none;border:1px solid var(--line)}
+#news{margin:0 0 10px;padding-left:20px;font-size:14px}#news:empty{display:none}#settings .row{flex-wrap:wrap}#newer{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650;padding:6px 14px}
 #mix{display:flex!important;margin-top:12px!important}#hue{flex:1}
 body.private header{border-bottom:1px dashed var(--leaf)}body.private #prompt{border-style:dashed;border-color:var(--leaf)}
 @media(max-width:760px){header{flex-wrap:wrap}header #info{order:1;flex-basis:100%}aside{position:fixed;inset:0 auto 0 0;z-index:2;width:min(300px,86vw);display:none}
@@ -82,7 +83,7 @@ paint();day.onchange=paint;
 </script></head><body>
 <aside aria-label="Chats"><button id="new" type="button">New chat</button><button id="hidden" type="button">New private chat</button>
 <input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="crew" type="button">Other bots</button><button id="gear" type="button">Settings</button></aside>
-<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><div id="info"></div><button id="bin" type="button" hidden>Delete chat</button></header>
+<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><div id="info"></div><button id="newer" type="button" title="There is a newer Spedicus" hidden>Update</button><button id="bin" type="button" hidden>Delete chat</button></header>
 <iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
@@ -94,12 +95,20 @@ paint();day.onchange=paint;
 <h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
+<h3 id="versions">Version</h3>
+<p id="version" role="status"></p><ul id="news"></ul>
+<div class="row" style="margin-top:0"><button id="update" type="button">Update</button><button id="look" type="button">Check for updates</button><button id="back" type="button">Go back to the last version</button></div>
+<h3>Save file</h3>
+<p>Everything Spedicus knows, in one file: your chats, what it remembers and has learned, its character, its world with the 3D models, your corrections, your library notes and your colors. Use it as a backup, or to move to a new PC.</p>
+<p>Not in it: your YouTube sign-in and the code for guests, add-ons that Spedicus can download again, and files it made for you, such as videos. Copy the folder Spedicus-Workspace yourself to keep those. Anyone who has the file can read your chats.</p>
+<p id="saved" role="status"></p>
+<div class="row" style="margin-top:0"><button id="save" type="button">Save everything to a file</button><button id="load" type="button">Load a save file</button><input id="savefile" type="file" accept=".zip,application/zip" hidden></div>
 <h3>Posting</h3>
 <p id="tube" role="status"></p>
 <div class="row" style="margin-top:0"><button id="tubeon" type="button">Connect YouTube</button><button id="tubeoff" type="button">Disconnect</button><input id="client" type="file" accept=".json,application/json" hidden></div>
 <h3>Chats and privacy</h3>
 <p>A private chat is not saved. When you close it, the chat and any files made in its own folder are deleted. Web searches still reach the websites.</p>
-<p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay.</p>
+<p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay, and so do save files, also the automatic ones in <span id="saves">.spedicus/saves</span>.</p>
 <button id="wipe" type="button">Delete all chats</button></dialog>
 <dialog id="bots" aria-labelledby="bt"><div class="row" style="margin:0"><h2 id="bt">Other bots</h2><button id="botshut" type="button">Close</button></div>
 <p>Other bots on this PC can ask Spedicus for a yes or no. The guide shows how to connect one. Correct an answer, and Spedicus goes by yours from then on.</p>
@@ -176,7 +185,7 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
-$('gear').onclick=()=>{settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+$('gear').onclick=()=>{see_versions().catch(()=>{});settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
 function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
 $('tubeon').onclick=()=>$('client').click();
 $('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('client').value='';
@@ -184,6 +193,45 @@ $('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('clie
 $('tubeoff').onclick=()=>post('/api/youtube').then(()=>tube(false)).catch(e=>{$('tube').textContent=e.message});
 addEventListener('focus',()=>{if($('settings').open)fetch('/api/state').then(r=>r.json()).then(s=>{if(s.youtube)tube(true)}).catch(()=>{})});
 $('wipe').onclick=()=>{if(confirm('Delete every saved chat, the action log and all saved examples? This cannot be undone.'))go('/api/delete-all').then(()=>$('settings').close())};
+// New versions and the save file. When Spedicus starts again, the page waits and then loads itself again.
+let run,mine;const when=t=>new Date(t*1000).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'});
+function versions(s){if(!run){run=s.run;mine=s.made}$('newer').hidden=!s.offer||!!s.doing;$('saves').textContent=s.saves;
+  for(const id of ['update','look','back','save','load'])$(id).disabled=!!s.doing;
+  $('update').hidden=!s.newer;$('look').hidden=s.git||!s.online;$('back').hidden=!s.last;
+  $('news').replaceChildren(...(s.newer?s.newer.news:[]).map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
+  $('version').textContent=[s.doing||s.problem,s.made?`You have the version of ${when(s.made)}.`:s.git?'':'This copy does not say which version it is.',s.git?'This copy came from git, so get new versions with git pull.':
+    s.failed?`The version of ${when(s.newer.made)} did not start here, so the one before it came back. You can try again.`:s.newer?`There is a newer one, of ${when(s.newer.made)}. Your chats and everything else stay. New in it:`:
+    !s.online?'Spedicus was started with --offline, so it does not look for new ones.':s.checked?'That is the newest.':''].filter(Boolean).join(' ')}
+async function follow(place){for(;;){await new Promise(r=>setTimeout(r,700));let s;try{s=await(await fetch('/api/update')).json()}catch{$(place).textContent='Starting again. This can take a minute. If it takes long, look at the black window.';continue}
+  if(s.run!=run){sessionStorage.again=JSON.stringify({chat:current,text:$('prompt').value,place,failed:place=='version'&&s.made==mine});return location.reload()}
+  versions(s);if(s.page)keep_look(s.page);if(place=='saved')$(place).textContent=s.doing||s.problem;
+  if(!s.doing)return s}}
+// The file may come from a stranger, so only what makes sense is used.
+function keep_look(page){const l=page.look;if(l&&['dark','light','auto'].includes(l.mode)&&(l.color=='Custom'||Object.hasOwn(COLORS,l.color)))
+  localStorage.look=JSON.stringify({mode:l.mode,color:l.color,hue:Math.min(359,Math.max(0,Math.round(+l.hue)||0))})}
+const ask_update=body=>post('/api/update',body).then(r=>r.json()).then(versions);
+async function update(sure){settings();if(!$('settings').open)$('settings').showModal();$('versions').scrollIntoView();
+  try{await ask_update({do:'update',sure});const s=await follow('version');
+    if(s.changed.length&&confirm(s.changed[0]?'You changed these files of the program, and so did the new version:\n\n'+s.changed.join('\n')+'\n\nThe new version will not have your changes. Your own files stay where they are now. Update anyway?':'Spedicus could not check whether you changed files of the program. If you did, the new version will not have your changes; your own files stay where they are now. Update anyway?'))return update(true)}
+  catch(e){$('version').textContent=e.message}}
+$('newer').onclick=$('update').onclick=()=>update(false);
+$('look').onclick=()=>{$('version').textContent='Looking…';ask_update({do:'check'}).catch(e=>{$('version').textContent=e.message})};
+$('back').onclick=()=>{if(confirm('Go back to the last version? Your chats and everything else stay.'))ask_update({do:'back'}).then(()=>follow('version')).catch(e=>{$('version').textContent=e.message})};
+$('save').onclick=async()=>{$('save').disabled=true;$('saved').textContent='Making the file…';
+  try{const {left}=await(await post('/api/save',{page:{look}})).json();const a=document.createElement('a');a.href='/api/save';a.download='';a.click();
+    $('saved').textContent='The file is in your downloads.'+(left?` ${left} file${left==1?'':'s'} in Spedicus-Library ${left==1?'is':'are'} not in it, because Spedicus cannot read ${left==1?'it':'them'}.`:'')}
+  catch(e){$('saved').textContent=e.message}$('save').disabled=false};
+$('load').onclick=()=>$('savefile').click();
+$('savefile').onchange=async()=>{const f=$('savefile').files[0];$('savefile').value='';
+  if(!f||!confirm(`Load ${f.name}? It takes the place of the chats, memories, world, corrections and library notes on this PC. A copy of those is kept first.\n\nOnly load a file that you made yourself. One from somebody else can change how Spedicus behaves.`))return;
+  $('saved').textContent='Reading the file…';$('load').disabled=true;
+  try{const r=await fetch('/api/load?page='+encodeURIComponent(JSON.stringify({look})),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),s=await r.json();if(!r.ok)throw new Error(s.error);await follow('saved')}
+  catch(e){$('saved').textContent=e.message;$('load').disabled=false}};
+const see_versions=()=>fetch('/api/update').then(r=>r.json()).then(s=>{versions(s);return s});
+setInterval(()=>see_versions().catch(()=>{}),600000);setTimeout(()=>see_versions().catch(()=>{}),15000);
+async function again(){const s=await see_versions(),before=JSON.parse(sessionStorage.again||'null');sessionStorage.removeItem('again');if(!before)return;
+  if(before.place=='version'&&before.chat)await go('/api/open',{chat:before.chat});$('prompt').value=before.text;
+  add('div','note',before.place=='saved'?`Your save file is loaded. A copy of what was here before is in ${s.saves}.`:before.failed?'The new version did not start, so the last one is back. Nothing is lost.':`This is now the version of ${when(s.made)}.`)}
 function choose(change){Object.assign(look,change);localStorage.look=JSON.stringify(look);paint();settings()}
 function settings(){for(const r of $('mode').querySelectorAll('input')){r.checked=r.value==look.mode;r.onchange=()=>choose({mode:r.value})}
   $('hue').value=look.hue;$('hue').oninput=()=>choose({color:'Custom',hue:+$('hue').value});
@@ -284,5 +332,5 @@ async function start_talk(){if($('send').disabled)return;$('talkto').disabled=tr
     silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
 $('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
 state().then(async s=>{if(s.private){await post('/api/close');s=await state()} // Left open by a page that is gone.
-  show_all(s);$('stop').disabled=!s.busy});
+  show_all(s);$('stop').disabled=!s.busy;await again()});
 </script></body></html>

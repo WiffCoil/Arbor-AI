@@ -11,7 +11,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from spedicus.agent import guard
+from spedicus.agent import guard, savefile, update
 from spedicus.agent.chats import Chats
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
@@ -130,12 +130,18 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-leak-check", action="store_true",
                         help="do not turn off when data or memory seems to be leaking (safety protocol 10)")
+    parser.add_argument("--last-version", action="store_true", help="go back to the version before the last update")
     args = parser.parse_args()
 
     llm = Ollama(args.model or pick_model(), args.ollama, args.context)
     home = Path.home()
     keep_old_data(home / ".arbor", home / ".spedicus")
     keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
+    try:
+        if savefile.finish(home / ".spedicus", args.library or home / "Spedicus-Library"):
+            print("Your save file is loaded.")
+    except OSError as exc:
+        sys.exit(f"The save file could not be put in place: {exc}\nClose programs that use this file, then start Spedicus again.")
     toolbox = Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus",
                       library=args.library or home / "Spedicus-Library", online=not args.offline)
     try:
@@ -175,7 +181,7 @@ def main():
             sys.exit(f"Port {args.guest_port} is in use. Try --guest-port {args.guest_port + 1}")
         threading.Thread(target=guests.serve_forever, daemon=True).start()
         print(f"Guests on your network: http://{own_address()}:{args.guest_port}  Invite code: {code}", flush=True)
-    if not args.no_browser:
+    if not args.no_browser and not update.restarted():
         webbrowser.open(address)
 
     def turn_off(wait):
@@ -188,6 +194,8 @@ def main():
     if agent.guarded:
         guard.watch(lambda reason: agent.leaked("Memory", reason))
     server.world.resume()
+    update.started()
+    server.updates.watch()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -198,10 +206,12 @@ def main():
         server.server_close()
     if toolbox.private:
         agent.reset()
+    if server.updates.restarting:
+        return update.RESTART
     llm.unload()
     if agent.leak:
         sys.exit("Spedicus is off.")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(update.launch(main))

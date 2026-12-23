@@ -16,6 +16,40 @@ http://127.0.0.1:7860. Close the black window to quit.
 
 On Mac or Linux, run `python3 Spedicus.py`.
 
+## Updating
+
+When there is a newer version on GitHub, an **Update** button appears at the top of the page. One press
+gets it, checks it, keeps a copy of your things and starts Spedicus again. The page comes back by itself.
+**Settings** shows which version you have, what is new, and **Check for updates**.
+
+- **Your things stay.** Chats, memories, the world and everything else are in your home folder, not with the
+  program. Before each update a save file goes to `.spedicus/saves`; the last five are kept.
+- **If the new version does not start**, the last one comes back by itself. **Go back to the last version** in
+  Settings does the same. If the page itself does not work, open a command window in the folder of
+  `Spedicus.cmd` and run `Spedicus.cmd --last-version`.
+- **Keep the folder you downloaded** and start Spedicus from there as always. New versions are put beside your
+  data, in `.spedicus/program`, so the files in the folder you downloaded stay as they are.
+- **If you changed program files**, your changes go along. If the new version changed the same file, Spedicus
+  asks first, because then yours are left out.
+- It looks for updates at every start and once a day, and tells GitHub nothing about you. With `--offline` it
+  does not look. A copy made with git is updated with `git pull`.
+- It waits until an answer or a video is finished. Close a private chat first.
+
+## Save file
+
+**Save everything to a file** in Settings makes one zip with your chats, memories, corrections, library notes,
+colors, and its world with the 3D models, its lessons and its character. Use it as a backup, or to move to a
+new PC: install Spedicus there and press **Load a save file**.
+
+- **Not in it:** your YouTube sign-in and the guest code, add-ons that download again by themselves, and files
+  in `Spedicus-Workspace`, such as videos. Copy that folder yourself.
+- **Loading replaces** what is on that PC. A copy of that is kept first, in `.spedicus/saves`. The file is
+  checked completely before anything changes, and it is loaded all or not at all.
+- Anyone who has the file can read your chats. Deleting a chat does not remove it from save files, also not
+  from the automatic ones.
+- Only load files that you made yourself. Spedicus refuses files with anything strange in them, but memories
+  and rules from somebody else would still change how it behaves.
+
 ## Things to try
 
 - Sort my downloads folder by type
@@ -34,7 +68,7 @@ Chats are saved as you go and listed on the left. Click **⋯** next to one to r
 it, or type a folder name to file it under. A folder appears when a chat is in it and goes when
 it is empty. Search looks inside the chats too.
 
-They are stored in `.spedicus/chats.db` in your home folder. Copy that file to back them up.
+They are stored in `.spedicus/chats.db` in your home folder. [Save file](#save-file) is about backups.
 
 **Delete chat** at the top removes the open chat. It also removes it from the action log and from
 the examples you saved with *Good answer*. Files it made for you stay, and so does anything it
@@ -360,6 +394,8 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/tools.py` | The actions it can take |
 | `spedicus/agent/chats.py` | Saves conversations |
 | `spedicus/agent/guests.py`, `guest.html` | The separate door for guests |
+| `spedicus/agent/update.py` | Gets new versions and starts the right one |
+| `spedicus/agent/savefile.py` | The save file. What is not in its list `KNOWN` is not saved |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
