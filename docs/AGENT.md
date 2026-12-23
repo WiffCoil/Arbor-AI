@@ -18,22 +18,30 @@ On Mac or Linux, run `python3 Spedicus.py`.
 
 ## Updating
 
+**Is there no Update button in your Spedicus yet?** Then download it once more: close the black window of the old one,
+[download the new one](https://github.com/WiffCoil/Arbor-AI/archive/refs/heads/main.zip), unzip it and start
+`Spedicus.cmd` in the new folder. Your chats, memories and world are there, and in the same browser
+your colors too. From then on start Spedicus
+from the new folder. You can delete the old one, unless you put files of your own in it.
+
 When there is a newer version on GitHub, an **Update** button appears at the top of the page. One press
-gets it, checks it, keeps a copy of your things and starts Spedicus again. The page comes back by itself.
+gets it, checks it, keeps a copy of your things and starts Spedicus again, usually in a minute or two. The page comes
+back by itself, with the same chat and what you were typing. Leave the black window open meanwhile.
 **Settings** shows which version you have, what is new, and **Check for updates**.
 
 - **Your things stay.** Chats, memories, the world and everything else are in your home folder, not with the
   program. Before each update a save file goes to `.spedicus/saves`; the last five are kept.
-- **If the new version does not start**, the last one comes back by itself. **Go back to the last version** in
+- **If the new version does not start**, the one before it comes back by itself. **Go back to the version before** in
   Settings does the same. If the page itself does not work, open a command window in the folder of
   `Spedicus.cmd` and run `Spedicus.cmd --last-version`.
 - **Keep the folder you downloaded** and start Spedicus from there as always. New versions are put beside your
   data, in `.spedicus/program`, so the files in the folder you downloaded stay as they are.
 - **If you changed program files**, your changes go along. If the new version changed the same file, Spedicus
   asks first, because then yours are left out.
-- It looks for updates at every start and once a day, and tells GitHub nothing about you. With `--offline` it
-  does not look. A copy made with git is updated with `git pull`.
-- It waits until an answer or a video is finished. Close a private chat first.
+- It looks for updates at every start and once a day. GitHub sees your internet address, as every website does,
+  and nothing else about you. With `--offline` it does not look. A copy made with git is updated with `git pull`.
+- It waits until an answer or a video is finished. Close a private chat first,
+  because it would be lost.
 
 ## Save file
 
@@ -394,7 +402,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/tools.py` | The actions it can take |
 | `spedicus/agent/chats.py` | Saves conversations |
 | `spedicus/agent/guests.py`, `guest.html` | The separate door for guests |
-| `spedicus/agent/update.py` | Gets new versions and starts the right one |
+| `spedicus/agent/update.py` | Gets new versions and starts the right one. The titles of merged pull requests are the "New in it" list, so write them for everybody |
 | `spedicus/agent/savefile.py` | The save file. What is not in its list `KNOWN` is not saved |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |

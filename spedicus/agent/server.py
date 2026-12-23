@@ -283,7 +283,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             if not self.headers.get("Origin") or self.headers.get_content_type() != "application/octet-stream":
                 return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
             if not 0 < size <= MAX_BYTES:
-                return self._send(413, {"error": "That file is empty or far too large."})
+                return self._send(413, {"error": "That file is empty or far too large. Nothing was changed."})
             if updates.doing:
                 return self._send(409, {"error": "Spedicus is already busy with that."})
             try:
