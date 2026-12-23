@@ -6,6 +6,7 @@
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
 - Short videos from a topic or script, with voiceover, captions and pictures
+- In charge of other bots: they ask for a yes or no, and it learns from your corrections
 - Safety protocol 10: it turns itself off when data or memory is leaking
 - Reading pictures, photos of text and PDFs, scanned ones too
 - Settings with color themes, private chats, and full deletion of chats
@@ -15,9 +16,8 @@
 
 ## Next
 1. **Posting videos** to TikTok, Instagram and YouTube, through their official ways in
-2. **A boss for other bots**: they ask, it answers yes or no, and learns from your corrections
-3. **Image generation**, also for the videos: which model fits depends on the graphics card
-4. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
+2. **Image generation**, also for the videos: which model fits depends on the graphics card
+3. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
 
 ## Ideas worth trying
 - **Making pictures larger and sharper**, by opening them in [Upscayl](https://github.com/upscayl/upscayl)

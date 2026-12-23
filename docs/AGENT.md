@@ -71,6 +71,34 @@ and captions that follow the voice, and `post.txt` with a title, caption and has
 - It does not post by itself yet. Watch each video first: the check catches made-up facts, not all
   of them. TikTok, Instagram and YouTube have rules about labelling AI-made content.
 
+## In charge of other bots
+
+Other bots on your PC can ask Spedicus for a decision. It answers **yes**, **no** or **ask the
+owner**, with a reason. Open **Other bots** to write your rules, see every decision, and correct it.
+It goes by your rules first, then by what you decided before in similar cases, then by its own
+judgment. The exact same question gets your answer at once from then on. It asks you when something
+costs money, is published or cannot be undone, and no rule covers it.
+
+A bot asks by sending a question to `http://127.0.0.1:7860/api/boss`. In Python:
+
+```python
+import json, urllib.request
+
+def ask_boss(question, details=""):
+    body = json.dumps({"from": "Video bot", "question": question, "details": details}).encode()
+    request = urllib.request.Request("http://127.0.0.1:7860/api/boss", body, {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(request, timeout=200))
+
+decision = ask_boss("May I post this video?", "To TikTok, tonight")
+if decision["answer"] == "yes":
+    ...
+```
+
+- Treat anything but "yes" as a no. After "ask the owner", look again later at
+  `http://127.0.0.1:7860/api/boss?id=` followed by the decision's `id`.
+- It answers one bot at a time, and you go first: a bot can be told to ask again in a minute.
+- Spedicus only gives answers. The other bot has to keep to them; nothing forces it to.
+
 ## Safety protocol 10
 
 If data or memory starts leaking, Spedicus stops what it is doing, writes *"Data leakage detected.

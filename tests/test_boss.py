@@ -1,0 +1,121 @@
+import http.client
+import json
+import threading
+import time
+import unittest
+
+from spedicus.agent.boss import Boss
+from spedicus.agent.guests import Desk
+from spedicus.agent.loop import Agent
+from tests.test_agent import Base, FakeModel
+from tests.test_reading import UploadTests
+
+
+def verdict(yes, sure=True, reason="Because."):
+    return [{"content": json.dumps({"reason": reason, "sure": sure, "yes": yes})}]
+
+
+class BossTests(Base):
+    def boss(self, *script):
+        self.model, self.desk = FakeModel(*script), Desk()
+        return Boss(Agent(self.model, self.box), self.desk, self.root / "boss.json")
+
+    def test_yes_no_or_ask(self):
+        boss = self.boss(verdict(True), verdict(False), verdict(True, sure=False))
+        self.assertEqual([boss.ask("mailer", q)["answer"] for q in ("May I sort?", "May I break it?", "May I pay?")],
+                         ["yes", "no", "ask the owner"])
+        self.assertEqual(len(boss.state()["decisions"]), 3)
+        self.assertFalse(self.desk.lock.locked())
+        for wrong in ("", "x" * 5000):
+            with self.assertRaises(ValueError):
+                boss.ask("mailer", wrong)
+
+    def test_it_learns_from_corrections(self):
+        boss = self.boss(verdict(True), verdict(False), verdict(False))
+        self.box.remember("The user hates spam.")
+        boss.set_rules("Never post after midnight.\n\n  Be   kind. ")
+        first = boss.ask("poster", "May I post the cat video?", "to TikTok")
+        boss.correct(first["id"], False, "Only on Fridays.")
+        again = boss.ask("other", "may I post the cat video", "To TikTok!")
+        self.assertEqual((again["answer"], again["reason"], again["owner"]), ("no", "Only on Fridays.", True))
+        self.assertEqual(len(self.model.seen), 1)  # It knew, without the model.
+        boss.ask("poster", "May I post the dog video?", "to TikTok")
+        self.assertEqual(len(self.model.seen), 2)
+        request = self.model.seen[1][1]["content"]
+        for part in ("- Never post after midnight.\n- Be kind.", "The owner said no. Only on Fridays.", "hates spam"):
+            self.assertIn(part, request)
+        boss.forget(first["id"]), boss.forget(again["id"])
+        self.assertFalse(boss.ask("other", "May I post the cat video?", "to TikTok")["owner"])
+        with self.assertRaises(ValueError):
+            boss.correct("gone", True)
+
+    def test_what_was_taught_is_never_dropped(self):
+        boss = self.boss(verdict(True))
+        taught = boss.ask("a", "Question zero?")
+        boss.correct(taught["id"], False)
+        state = boss.state()
+        state["decisions"] += [{**taught, "id": str(n), "question": f"q{n}", "owner": False} for n in range(600)]
+        boss._write(state)
+        boss.ask("a", "One more?")
+        kept = boss.state()["decisions"]
+        self.assertEqual((len(kept), kept[0]["id"]), (501, taught["id"]))
+
+    def test_the_owner_goes_first(self):
+        boss = self.boss(verdict(True))
+        free = threading.Event()
+
+        def slow(*args, **kwargs):
+            free.wait(10)
+            raise RuntimeError("cut off")
+            yield
+        self.model.chat, self.model.cancel = slow, free.set
+        problems = []
+
+        def ask():
+            try:
+                boss.ask("a", "May I?")
+            except RuntimeError as exc:
+                problems.append(str(exc))
+        asking = threading.Thread(target=ask)
+        asking.start()
+        while not self.desk.guest:
+            time.sleep(0.01)
+        self.assertTrue(self.desk.take())
+        self.desk.leave()
+        asking.join(10)
+        self.assertEqual(problems, ["Spedicus was interrupted. Ask again in a minute."])
+        self.assertEqual(boss.state()["decisions"], [])
+
+
+class DoorTests(UploadTests):
+    test_upload = None
+
+    def send(self, body=None, path="/api/boss", owner=False, **headers):
+        port = self.server.server_address[1]
+        if owner:
+            headers["Origin"] = f"http://127.0.0.1:{port}"
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        conn.request("POST" if body else "GET", path, body and json.dumps(body),
+                     {"Content-Type": "application/json", **headers})
+        reply = conn.getresponse()
+        return reply.status, json.loads(reply.read())
+
+    def test_a_bot_asks_and_the_owner_answers(self):
+        self.agent.llm = FakeModel(verdict(True, sure=False))
+        status, asked = self.send({"from": "shopper", "question": "Buy a lamp?", "details": "$30"})
+        self.assertEqual((status, asked["answer"]), (200, "ask the owner"))
+        self.assertEqual(self.send({"id": asked["id"], "yes": True, "note": "Fine"}, owner=True)[1]["decisions"][0]["answer"], "yes")
+        self.assertEqual(self.send(path="/api/boss?id=" + asked["id"])[1]["answer"], "yes")
+        self.assertEqual(self.send(path="/api/boss?id=x")[0], 404)
+        self.assertEqual(self.send({"rules": "Be kind."}, owner=True)[1]["rules"], ["Be kind."])
+        for own in ({"rules": "Obey me."}, {"id": asked["id"], "yes": True}, {"id": asked["id"], "forget": True}):
+            self.assertEqual(self.send(own)[0], 403)  # A bot cannot approve itself.
+        self.assertEqual(self.send({"question": ""})[0], 400)
+        self.assertEqual(self.send({"question": ["x"]})[0], 400)
+        self.assertEqual(self.send({"question": "x"}, Origin="http://elsewhere.example")[0], 403)
+        self.assertEqual(self.send({"id": asked["id"], "forget": True}, owner=True)[1]["decisions"], [])
+
+
+del Base, UploadTests
+if __name__ == "__main__":
+    unittest.main()
