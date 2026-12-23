@@ -38,6 +38,9 @@ class FakeModel:
     def cancel(self):
         pass
 
+    def can_see(self):
+        return True
+
     def on_graphics_card(self):
         return None
 

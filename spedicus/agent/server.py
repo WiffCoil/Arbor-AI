@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from .guests import Desk
 
 PAGE = Path(__file__).with_name("page.html")
+MAX_UPLOAD = 2_000_000_000
 MAX_REQUEST = 1_000_000
 
 
@@ -66,6 +67,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
         def do_POST(self):
             if not self._from_our_page():
                 return
+            if urlsplit(self.path).path == "/api/upload":
+                return self._upload()
             if self.headers.get_content_type() != "application/json":
                 return self._send(415, {"error": "Expected JSON"})
             try:
@@ -142,6 +145,32 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(500, {"error": f"The saved chats could not be used: {exc}"})
             finally:
                 desk.leave()
+
+        def _upload(self):
+            """Put a file from the page into the current folder."""
+            size = int(self.headers.get("Content-Length") or 0)
+            name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
+            if self.headers.get_content_type() != "application/octet-stream" or not name:
+                return self._send(400, {"error": "Bad request"})
+            if not 0 < size <= MAX_UPLOAD:
+                return self._send(413, {"error": "That file is empty or larger than 2 GB."})
+            if not desk.take():
+                return self._send(409, {"error": "Spedicus is still working. Add the file when it is done."})
+            target = agent.toolbox.free_name(name)
+            try:
+                with open(target, "xb") as out:
+                    while size:
+                        piece = self.rfile.read(min(size, 1 << 18))
+                        if not piece:
+                            raise OSError("The file did not arrive completely.")
+                        out.write(piece)
+                        size -= len(piece)
+            except OSError as exc:
+                target.unlink(missing_ok=True)
+                return self._send(500, {"error": f"Could not save the file: {exc}"})
+            finally:
+                desk.leave()
+            self._send(200, {"name": target.name})
 
         def _chat(self, text, think):
             self.send_response(200)

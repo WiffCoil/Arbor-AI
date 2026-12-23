@@ -81,7 +81,7 @@ paint();day.onchange=paint;
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
-<button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
+<button id="addfile" type="button">Add file</button><input id="files" type="file" multiple hidden><button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
@@ -96,7 +96,7 @@ paint();day.onchange=paint;
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -108,7 +108,7 @@ function say(text){show(add('div','say'),text)}
 function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
   b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
 let current=null,chats=[],secret=false;
-function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=on;$('stop').disabled=!on}
+function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on;$('stop').disabled=!on}
 async function post(path,body={}){const r=await fetch(path,{method:'POST',keepalive:path=='/api/close',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
@@ -121,6 +121,7 @@ function handle(e){wait?.remove();wait=null;
   else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
+  else if(e.type=='progress'){add('div','note',e.text);wait=busy()}
   else if(e.type=='check'){bubble=thought=null;add('div','note','Checking that this was really done…');wait=busy()}
   else if(e.type=='done')finished=true;
   else if(e.type=='stopped')add('div','note','Stopped.');
@@ -142,6 +143,12 @@ async function send(){const text=$('prompt').value.trim();if(!text||$('send').di
   wait?.remove();if(finished&&!secret)rate();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+async function upload(files){for(const f of files){if($('send').disabled)return;const n=add('div','note','Adding '+f.name+'…');
+  try{const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),a=await r.json();if(!r.ok)throw new Error(a.error);
+    n.textContent='Added '+a.name;const p=$('prompt');p.value=(p.value.trim()+' "'+a.name+'" ').trimStart()}
+  catch(e){n.className='note bad';n.textContent=e.message=='Failed to fetch'?'Spedicus is not running.':e.message}}$('prompt').focus()}
+$('addfile').onclick=()=>$('files').click();$('files').onchange=()=>{upload([...$('files').files]).then(()=>$('files').value='')};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();upload([...e.dataTransfer.files])});
 $('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
 const oops=e=>handle({type:'error',text:e.message});
 async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}

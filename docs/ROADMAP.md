@@ -5,6 +5,7 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
+- Reading pictures, photos of text and PDFs, scanned ones too
 - Settings with color themes, private chats, and full deletion of chats
 - Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer
@@ -15,7 +16,6 @@
 2. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
 
 ## Ideas worth trying
-- **Reading scans and photos of text** into the library, with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
 - **Making pictures larger and sharper**, by opening them in [Upscayl](https://github.com/upscayl/upscayl)
 - **Testing Spedicus for weak spots** with [garak](https://github.com/NVIDIA/garak), which works with Ollama
 
