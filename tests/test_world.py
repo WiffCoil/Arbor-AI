@@ -29,7 +29,7 @@ def glb(**told):
 
 
 BEGIN = [says(about="A garden of glass", name="Glimmer", sky="navy", ground="mint", goal="Build a glass tree."),
-         says(about="I am a small robot.", kind="robot", skin="gray", shirt="teal", trousers="navy", hat="antenna", hat_color="gold")]
+         says(told="I am a small robot.", kind="robot", skin="gray", shirt="teal", trousers="navy", hat="antenna", hat_color="gold")]
 PARTS = [dict(is_a="trunk", shape="post", paint="brown", size=[2, 6, 2], spot=[0, 0, 0]),
          dict(is_a="crown", shape="ball", paint="green", size=[6, 6, 6], spot=[0, 9, 0])]
 
@@ -146,7 +146,7 @@ class WorldTests(Base):
 
     def test_it_learns_from_what_happened(self):
         self.live(*[move("rest", say=f"Day {n}.") for n in range(world.THINK_EVERY)],
-                  says(lesson="Trees need a thick trunk.", goal="Plant a forest.", trait="I love quiet mornings."), move("rest"))
+                  says(goal="Plant a forest.", trait="I love quiet mornings."), says(lesson="Trees need a thick trunk."), move("rest"))
         for _ in range(world.THINK_EVERY + 2):
             self.world.step()
         self.assertEqual((self.world.mind, self.world.state["goal"]),

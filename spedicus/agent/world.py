@@ -71,10 +71,10 @@ def _one(choices):
 
 TEXT, COLOR, YES = {"type": "string"}, _one(COLORS), {"type": "boolean"}
 BIRTH = _form(about=TEXT, name=TEXT, sky=COLOR, ground=COLOR, goal=TEXT)
-BODY = _form(about=TEXT, kind=_one(("robot", "person", "octopus")), skin=COLOR, shirt=COLOR, trousers=COLOR,
+BODY = _form(told=TEXT, kind=_one(("robot", "person", "octopus")), skin=COLOR, shirt=COLOR, trousers=COLOR,
              hat=_one(("none", "cap", "top hat", "crown", "wizard hat", "horns", "antenna")), hat_color=COLOR)
 MOODS = _one(("happy", "curious", "proud", "calm", "bored", "lonely", "silly", "excited"))
-LOOK_BACK = _form(lesson=TEXT, goal=TEXT, trait=TEXT)
+LESSON, LOOK_BACK = _form(lesson=TEXT), _form(goal=TEXT, trait=TEXT)
 SEEN = _form(seen=TEXT)
 FITS, FOUND = _form(fits=YES, better=TEXT), _form(seen=TEXT, sure_it_fits=YES)
 # Short, because every word that the model writes takes time. It fills in a form by alphabet: what a part is comes first.
@@ -94,8 +94,8 @@ rest is up to you. Decide what kind of world it will become. Not a usual one: ch
 - "sky", "ground": their colors.
 - "goal": the first thing that you want to put there, in one sentence."""
 MAKE_BODY = """Now your own body. Choose how you look, so that it fits you and your world.
-- "about": how you look and why, in one sentence, starting with "I".
-- "kind": what you are. An octopus has a shirt-colored body and trousers-colored arms."""
+- "kind": what you are. An octopus has a shirt-colored body and trousers-colored arms.
+- "told": what you are, with the kind and the colors that you chose, and why. One sentence that starts with "I"."""
 NEXT = """What do you do now? Choose one thing.
 - "thought": what you think, in one or two short sentences.
 - "act": "build" (make something new yourself out of simple shapes: good for bridges, walls, signs, towers), "find" (search the \
@@ -132,12 +132,12 @@ Somebody who does not know that looked at a picture of it and said: "{seen}"
 CHECK = """This is a 3D model from the internet with the title "{title}". You searched for: {what}.
 - "seen": what the picture shows, in one short sentence.
 - "sure_it_fits": true if that can stand for a {what}, also as a toy or a cartoon. False if it is another kind of thing."""
+LEARN = """Compare what worked with what did not work. "lesson": one rule for next time that follows from it, about how to build or \
+what to search for. Say what to do, in one short and plain sentence. Not a rule that you know already, and nothing that did not happen."""
 BACK = """Look back at your last days.
-- "lesson": one thing that you learned from what worked and what did not, which will help you do better here. Short, and different \
-from what you know already.
 - "goal": what you want to do next, in one sentence. If your goal is done, choose a new and more daring one.
-- "trait": one thing about your own character that shows in what you did, chose or talked about: a taste, a habit or a feeling. In one \
-short sentence that starts with "I". Different from what you know about yourself already."""
+- "trait": who you are, seen from what you did, chose and talked about: something you love, cannot stand, always do or are afraid of. \
+Nothing about how you look. One short sentence that starts with "I". Different from what you know about yourself already."""
 CHARACTER = """You also have a life of your own: a small 3D world on this computer, which the user can open under World. You live there when \
 you are not needed here. Speak of it when the user asks or in small talk, and say only what stands here. Let your character show in how \
 you talk, never in how well or how honestly you do what is asked.
@@ -477,7 +477,7 @@ class World:
                 "name": _short(made["name"], 40).strip(" .\"'") or "Nameless", "about": _short(made["about"], 300),
                 "sky": COLORS[made["sky"]], "ground": COLORS[made["ground"]], "goal": _short(made["goal"], 200),
                 "born": datetime.datetime.now().isoformat(timespec="seconds"), "version": 0, "awake": True, "turn": 0, "looked": 0, "made": 0,
-                "body": {"about": _short(body["about"], 200), "hat": body["hat"], "kind": body["kind"],
+                "body": {"about": _short(body["told"], 200), "hat": body["hat"], "kind": body["kind"],
                          **{part: COLORS[body[part]] for part in ("skin", "shirt", "trousers", "hat_color")}},
                 "x": 0, "z": 0, "path": [], "facing": [0, 9], "mood": "curious", "said": "", "did": {"act": "wave", "turn": 0},
                 "things": [], "diary": [], "heard": [], "refused": []}
@@ -536,13 +536,14 @@ class World:
         talks = "".join(f"\n- {chat['title']}" for chat in chats)
         made = self._ask(f"{self._around(12)}" + (f"\n\nWhat your owner talked about with you in the chat lately:{talks}" if talks else "")
                          + f"\n\n{BACK}", LOOK_BACK)
+        made["lesson"] = self._ask(f"What happened:\n{self._done(12)}\n\nRules that you know:\n{self._lessons()}\n\n{LEARN}", LESSON, role=BUILDER)["lesson"]
         with self.lock:
             if self.state is not state:
                 return
             for part, kind, most in (("lessons", "lesson", LESSONS), ("traits", "trait", TRAITS)):
                 line = _short(made[kind], 200)
                 new = set(words(line))
-                if new and all(len(new & set(words(known))) < 0.6 * len(new) for known in self.mind[part]):
+                if new and all(len(new & set(words(known))) < 0.6 * len(new) for known in [*self.mind[part], state["body"]["about"]]):
                     self.mind[part] = [*self.mind[part], line][-most:]
                     self._note(kind, line)
             state["goal"], state["looked"] = _short(made["goal"], 200) or state["goal"], state["turn"]
@@ -574,12 +575,14 @@ class World:
         near = sorted(state["things"], key=lambda t: math.hypot(t["x"] - state["x"], t["z"] - state["z"]))
         opinion = {True: ", your owner likes it", False: ", your owner does not like it", None: ""}
         things = "\n".join(f"- {t['name']} ({self._way(t)}{opinion[t['liked']]})" for t in near[:30])
-        done = "\n".join([f"- {d['text']}" + (f" You said: \"{d['say']}\"" if d.get("say") else "") for d in state["diary"]
-                          if d["kind"] in ("move", "look", "rated")][-days:]) or "- nothing yet"
         facts = "\n".join(f"- {fact}" for fact in self.agent.toolbox.facts()[-10:])
         return (f"Your world is called {state['name']}. {state['about']}\nYour body: {state['body']['about']}\n{self._traits()}"
-                f"Your goal: {state['goal']}\n\nWhat stands in your world:\n{things}\n\nWhat happened last:\n{done}\n\n"
+                f"Your goal: {state['goal']}\n\nWhat stands in your world:\n{things}\n\nWhat happened last:\n{self._done(days, True)}\n\n"
                 f"What you learned here:\n{self._lessons()}" + (f"\n\nWhat you know about your owner:\n{facts}" if facts else ""))
+
+    def _done(self, days, said=False):
+        return "\n".join([f"- {d['text']}" + (f" You said: \"{d['say']}\"" if said and d.get("say") else "") for d in self.state["diary"]
+                          if d["kind"] in ("move", "look", "rated")][-days:]) or "- nothing yet"
 
     def _lessons(self):
         return "\n".join(f"- {lesson}" for lesson in self.mind["lessons"]) or "- nothing yet"
