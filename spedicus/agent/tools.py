@@ -79,7 +79,9 @@ SPECS = [
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
           look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
-          voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george.")),
+          voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
+          music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
+                 "effects without music. none: only the voice.")),
     _spec("post_video", "Post a finished video to the user's YouTube channel. Only when the user asked for it to "
           "be posted. The title and text come from post.txt next to the video.", ["video", "visibility"],
           video=("string", "The video file, such as Shorts/Title/video.mp4."),
@@ -311,11 +313,11 @@ class Toolbox:
         return text, (f"\n[Pages {first} to {last} of {book['total']}. Continue with first_page={last + 1}]"
                       if last < book["total"] else "")
 
-    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated"):
+    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
             folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
-                                            pictures.strip(), voice, look)
+                                            pictures.strip(), voice, look, music.strip() or "auto")
         self.made.append(folder / "video.mp4")
         return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt, "
                 "and what each line rests on in facts.txt.\n"

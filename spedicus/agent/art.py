@@ -72,7 +72,8 @@ def in_step(scene, spoken):
         # The first one is there from the start, since the screen should never be empty.
         thing["from"] = 0 if not number else min((said or 0) + 0.15 * number, max(0, end - 0.9))
         if thing.pop("stops"):
-            thing["stop"] = max(0.5, next((start for word, start, _ in spoken if STOPS.search(word)), end / 2))
+            said = next((start for word, start, _ in spoken if STOPS.search(word)), end / 2)
+            thing["stop"] = max(0.5, min(max(said, thing["from"] + 0.9), end - 0.6))  # It beats once before it stops.
 
 
 def fetch(folder, emoji):

@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import addons, art, web
+from . import addons, art, sound, web
 from .library import relevant, words
 
 WIDE, HIGH, RATE = 1080, 1920, 30
@@ -58,6 +58,7 @@ CONFIRMED = "Every line was found in the sources below."
 UNCONFIRMED = "NOT CONFIRMED: read this before you post the video."
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
     "pictures": {"type": "array", "items": {"type": "integer"}}}}
+PAGES = {"type": "object", "required": ["about"], "properties": {"about": {"type": "array", "items": {"type": "integer"}}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
 
 ROLE = "You help to make short videos that are true to their sources. You do each task by filling in a form."
@@ -223,6 +224,7 @@ class Line:
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
+        self.music, self.seed = "auto", ""  # The seed makes the music different for each topic.
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -235,26 +237,35 @@ class Line:
 
     def research(self, topic):
         """The words of the sources themselves, not a summary, so that lines can be checked against them."""
+        why = "Spedicus was started offline."
         for name, text in self.box.library.search(topic, 2):
             self.sources.append((f"Your library, {name}", text[:1200]))
         if self.box.online:
             self.box.tell("1. Looking up the facts.")
             try:
-                for _, address, _ in web.search(topic)[1]:
+                for _, address, _ in self.fitting(topic, web.search(topic)[1]):
                     self._go_on()
                     try:
-                        address, title, text = web.read(address)
-                    except web.WebError:
+                        address, title, text = web.patiently(lambda: web.read(address))
+                    except web.WebError as exc:
+                        why = str(exc)
                         continue
                     self.sources.append((f"{title}, {address}", relevant(text, topic, 3000)))
                     if len(self.sources) >= 3:
                         break
-            except web.WebError:
-                pass
+            except web.WebError as exc:
+                why = str(exc).split(" Do not search")[0]
         if not self.sources:
-            self.notes.append("No sources could be reached, so the facts come from the model's memory. Check them.")
+            self.notes.append(f"No sources could be reached, so the facts come from the model's memory. Check them. {why}")
             self.box.tell("No sources could be reached.")
         return "\n\n".join(f"From {name}:\n{text}" for name, text in self.sources)[:9000]
+
+    def fitting(self, topic, pages):
+        """The pages that are about the topic, and not about a film or a ship with the same name."""
+        listed = "\n".join(f"{n}. {title}: {summary[:200]}" for n, (title, _, summary) in enumerate(pages, 1))
+        picked = self.ask(ROLE, f"A video will be about: {topic}\n\nWhich of these pages can explain that? Leave out pages about "
+                                f"something else with a similar name. Give their numbers, the best one first.\n\n{listed}", PAGES)["about"]
+        return [pages[n - 1] for n in dict.fromkeys(picked) if isinstance(n, int) and 0 < n <= len(pages)] or pages
 
     def write(self, topic, seconds, facts, avoid=()):
         self.box.tell("2. Writing the script.")
@@ -543,10 +554,13 @@ class Line:
             scenes.append(f"scene{number}.mp4")
         (self.temp / "scenes.txt").write_text("".join(f"file '{s}'\n" for s in scenes), encoding="utf-8")
         (self.temp / "words.ass").write_text(captions(lines, spoken), encoding="utf-8")
-        self.box.tell("7. Putting it together with the voice and captions.")
-        sounds = [part for n in range(len(lines)) for part in ("-i", f"{n}.wav")]
-        joined = "".join(f"[{n + 1}:a]aresample=48000,apad=pad_dur={GAP}[s{n}];" for n in range(len(lines)))
-        joined += "".join(f"[s{n}]" for n in range(len(lines))) + f"concat=n={len(lines)}:v=0:a=1,"
+        if self.mix(spoken, [file for file, _ in pictures], frames):
+            sounds, joined = ["-i", "mix.wav"], "[1:a]"
+        else:
+            sounds = [part for n in range(len(lines)) for part in ("-i", f"{n}.wav")]
+            joined = "".join(f"[{n + 1}:a]aresample=48000,apad=pad_dur={GAP}[s{n}];" for n in range(len(lines)))
+            joined += "".join(f"[s{n}]" for n in range(len(lines))) + f"concat=n={len(lines)}:v=0:a=1,"
+        self.box.tell("8. Putting it together with the captions.")
         # The loudness the apps play at, so that they do not turn it down.
         self._ffmpeg("-f", "concat", "-i", "scenes.txt", *sounds, "-filter_complex",
                      f"[0:v]ass=words.ass[v];{joined}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]",
@@ -554,9 +568,34 @@ class Line:
                      "-r", RATE, "-ac", 2, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "video.mp4")
         return self.temp / "video.mp4"
 
+    def mix(self, spoken, scenes, frames):
+        """Put music and effects under the voice, in mix.wav. Returns whether there is one."""
+        if self.music == "none":
+            return False
+        self.box.tell("7. Making the music and the sounds.")
+        starts = [sum(frames[:n]) / RATE for n in range(len(frames))]
+        length, own = sum(frames) / RATE, ""
+        happens, places = sound.cues(scenes, starts, length)
+        chosen = sound.mood(scenes) if self.music == "auto" else self.music
+        try:
+            if chosen not in (*sound.MUSIC, "effects"):
+                self._ffmpeg("-i", self.box._path(chosen), "-vn", "-t", MOST, "-ar", 48000, "-ac", 2, "own.wav")
+                chosen, own = "", str(self.temp / "own.wav")
+            job = self.temp / "sound.json"
+            job.write_text(json.dumps({
+                "length": length, "seed": self.seed, "mood": "" if chosen == "effects" else chosen, "own": own,
+                "voice": [[str(self.temp / f"{n}.wav"), starts[n]] for n in range(len(spoken))],
+                "cues": happens, "places": places}), encoding="utf-8")
+            addons.work(self._addon("voice"), "sound", job, self.temp, stopping=self.box.stopping)
+        except addons.AddonError as exc:
+            self._go_on()
+            self.notes.append(f"It has no music, only the voice. {exc}")
+            return False
+        return True
+
     def inspect(self, video, expected):
         """Measure the finished video. Raises if it is not fit to post."""
-        self.box.tell("8. Checking the finished video.")
+        self.box.tell("9. Checking the finished video.")
         report = self._ffmpeg("-i", video.name, "-vf", "blackdetect=d=0.4:pix_th=0.05", "-af", "volumedetect",
                               "-f", "null", "-")
         size = re.search(r"Video: h264.*?, (\d+x\d+)", report)
@@ -593,7 +632,10 @@ class Line:
         (folder / "script.txt").write_text("\n".join(l["say"] for l in script["lines"]) + "\n", encoding="utf-8")
         return folder
 
-    def make(self, topic, seconds, words, place, voice, look="animated"):
+    def make(self, topic, seconds, words, place, voice, look="animated", music="auto"):
+        self.music, self.seed = music, topic
+        if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
+            raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
         if words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)

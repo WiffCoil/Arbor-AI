@@ -5,7 +5,7 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
-- Short videos from a topic or script, with voiceover, captions, animation and a fact check
+- Short videos from a topic or script, with voiceover, music, sounds, captions, animation and a fact check
 - Posting finished videos to YouTube
 - In charge of other bots: they ask for a yes or no, and it learns from your corrections
 - Safety protocol 10: it turns itself off when data or memory is leaking
