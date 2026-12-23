@@ -47,7 +47,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
                 "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
-                "chat": agent.chat, "chat_folder": agent.folder, "messages": list(agent.shown),
+                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown),
                 "chats": agent.chats.list() if agent.chats else []})
 
         def do_GET(self):
@@ -82,6 +82,20 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
+            if self.path == "/api/close":  # The page with a private chat was closed.
+                if agent.toolbox.private:
+                    if desk.lock.locked() and not desk.guest:
+                        agent.stop()
+                        ours = desk.lock.acquire(timeout=20)
+                    else:
+                        ours = desk.take()
+                    if ours:
+                        try:
+                            if agent.toolbox.private:
+                                agent.reset()
+                        finally:
+                            desk.leave()
+                return self._send(200, {})
             if self.path == "/api/decide" and suggestions:
                 try:
                     suggestions.decide(chat, data.get("keep") is True)
@@ -89,19 +103,23 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 except ValueError as exc:
                     return self._send(400, {"error": str(exc)})
             if self.path not in ("/api/chat", "/api/feedback", "/api/new") and not (
-                    agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete")):
+                    agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete", "/api/delete-all")):
                 return self._send(404, {"error": "Not found"})
             if not desk.take():
                 return self._send(409, {"error": "Spedicus is still working. Stop it first."})
             try:
                 if self.path == "/api/chat":
-                    if text.strip():
+                    # Never save what was typed as private, or the other way round.
+                    if (data.get("private") is True) != agent.toolbox.private:
+                        self._send(409, {"error": "This chat is no longer open here, so your message was "
+                                                  "not sent. Reload the page to go on."})
+                    elif text.strip():
                         self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
                     else:
                         self._send(400, {"error": "Empty message"})
                     return
                 if self.path == "/api/new":
-                    agent.reset(" ".join(folder.split())[:60])
+                    agent.reset(" ".join(folder.split())[:60], data.get("private") is True)
                 elif self.path == "/api/feedback":
                     agent.feedback(data.get("good") is True, text)
                     return self._send(200, {})
@@ -111,10 +129,10 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     agent.chats.edit(chat, title, folder)
                     if chat == agent.chat:
                         agent.folder = " ".join(folder.split())[:60]
+                elif self.path == "/api/delete-all":
+                    agent.delete()
                 else:
-                    agent.chats.delete(chat)
-                    if chat == agent.chat:
-                        agent.reset()
+                    agent.delete(chat)
                 self._state()
             except KeyError:
                 self._send(404, {"error": "That chat no longer exists."})

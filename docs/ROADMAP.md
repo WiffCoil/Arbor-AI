@@ -5,6 +5,7 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
+- Settings with color themes, private chats, and full deletion of chats
 - Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer
 - Guest access on your own network, with suggestions you approve

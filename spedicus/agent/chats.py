@@ -15,7 +15,9 @@ class Chats:
                        "folder TEXT, updated REAL, messages TEXT, shown TEXT)")
 
     def _open(self):
-        return sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path, timeout=10)
+        db.execute("PRAGMA secure_delete = ON")  # Overwrite what is deleted.
+        return db
 
     def list(self, search=""):
         """Every chat, or those containing the search words, newest first."""
@@ -61,7 +63,11 @@ class Chats:
                               (title, folder, chat)).rowcount:
                 raise KeyError(chat)
 
-    def delete(self, chat):
+    def delete(self, chat=None):
+        """Delete one chat, or all of them."""
         with closing(self._open()) as db, db:
+            if chat is None:
+                db.execute("DELETE FROM chats")
+                return
             if not db.execute("DELETE FROM chats WHERE id = ?", (chat,)).rowcount:
                 raise KeyError(chat)

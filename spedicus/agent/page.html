@@ -1,16 +1,22 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Spedicus</title>
 <style>
-:root{color-scheme:dark;--bg:#0e1514;--panel:#18211e;--line:#2c3a35;--text:#e8efed;--dim:#9eaea7;--leaf:#8acdad;--bad:#f0a08c}
+/* A palette is four numbers: --h and --c colour the accent, --bh and --bc tint the background. */
+:root{--h:160;--c:.09;--bh:170;--bc:.012;color-scheme:dark;
+ --bg:oklch(.19 var(--bc) var(--bh));--side:oklch(.21 var(--bc) var(--bh));--panel:oklch(.245 calc(var(--bc)*1.15) var(--bh));--line:oklch(.36 calc(var(--bc)*1.4) var(--bh));
+ --text:oklch(.94 .006 var(--bh));--dim:oklch(.74 .018 var(--bh));--leaf:oklch(.8 var(--c) var(--h));--on:oklch(.2 .03 var(--h));--mine:oklch(.33 calc(var(--c)*.55) var(--h));--bad:oklch(.78 .11 35)}
+:root.light{color-scheme:light;
+ --bg:oklch(.985 calc(var(--bc)*.35) var(--bh));--side:oklch(.955 calc(var(--bc)*.6) var(--bh));--panel:oklch(.945 calc(var(--bc)*.7) var(--bh));--line:oklch(.84 calc(var(--bc)*.9) var(--bh));
+ --text:oklch(.24 .015 var(--bh));--dim:oklch(.46 .02 var(--bh));--leaf:oklch(.46 min(var(--c),.15) var(--h));--on:#fff;--mine:oklch(.9 calc(var(--c)*.4) var(--h));--bad:oklch(.5 .16 30)}
 *{box-sizing:border-box}
 body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
 #talk{flex:1;min-width:0;display:flex;flex-direction:column}
-aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-right:1px solid var(--line);background:#111a18}
+aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-right:1px solid var(--line);background:var(--side)}
 #list{flex:1;overflow-y:auto;margin-inline:-4px;padding-inline:4px}
 #list h2{display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--dim);margin:14px 0 4px}
 #list h2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #list h2 button,.chat .more{border:0;padding:2px 8px;color:var(--dim)}
-.chat{display:flex;border-radius:8px}.chat:hover{background:var(--panel)}.chat.now{background:#1a3931}
+.chat{display:flex;border-radius:8px}.chat:hover{background:var(--panel)}.chat.now{background:var(--mine)}
 .chat .open{flex:1;min-width:0;border:0;text-align:left;padding:7px 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #list h2 button:hover,.chat .more:hover{color:var(--leaf)}
 #menu{display:none}
@@ -19,9 +25,18 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
 dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
-#remove{color:var(--bad);margin-right:auto}
+#remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
+#settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
+#settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
+#settings label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text);flex:none}#settings input{width:auto;margin:0;accent-color:var(--leaf)}
+#colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
+#colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:14px;text-align:left}
+#colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
+.dot{width:26px;height:26px;border-radius:50%;flex:none;border:1px solid var(--line)}
+#mix{display:flex!important;margin-top:12px!important}#hue{flex:1}
+body.private header{border-bottom:1px dashed var(--leaf)}body.private #prompt{border-style:dashed;border-color:var(--leaf)}
 @media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:2;width:min(300px,86vw);display:none}
- body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}}
+ body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}#form .row{flex-wrap:wrap;justify-content:flex-end}#form label{flex-basis:100%}}
 header,main>*,#form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
 header{display:flex;align-items:center;gap:14px;padding-block:14px}
 h1{font-size:20px;margin:0}
@@ -31,7 +46,7 @@ button:hover{border-color:var(--leaf)}button:disabled{opacity:.45;cursor:default
 :focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
 main{flex:1;overflow-y:auto;border-block:1px solid var(--line);padding-block:16px}
 .user,.say,.note{margin-block:14px;overflow-wrap:anywhere}
-.user p{margin:0 0 0 auto;width:fit-content;max-width:85%;white-space:pre-wrap;background:#1a3931;border-radius:12px;padding:10px 14px}
+.user p{margin:0 0 0 auto;width:fit-content;max-width:85%;white-space:pre-wrap;background:var(--mine);border-radius:12px;padding:10px 14px}
 .say{white-space:pre-wrap}
 .say pre{background:var(--panel);border-radius:8px;padding:12px;overflow-x:auto;margin:8px 0}
 code,pre{font:13.5px/1.5 ui-monospace,Consolas,monospace}
@@ -48,11 +63,21 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .row{display:flex;align-items:center;gap:10px;margin-top:10px}
 label{flex:1;color:var(--dim);font-size:14px}
 #talkto[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
-#send,#keep{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
-</style></head><body>
-<aside aria-label="Chats"><button id="new" type="button">New chat</button>
-<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button></aside>
-<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div></header>
+#send,#keep{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
+</style>
+<script>
+// Runs before the page is drawn, so that it never flashes in the wrong colours.
+// name: [accent hue, accent strength, background hue, background strength]
+const COLORS={Spedicus:[160,.09,170,.012],Forest:[142,.13,145,.022],Lime:[125,.18,130,.012],Hacker:[145,.22,145,.003],Mint:[175,.1,180,.014],Lagoon:[195,.11,205,.028],Ocean:[225,.11,235,.032],Ice:[215,.06,220,.012],Royal:[262,.14,265,.038],Ultraviolet:[290,.17,288,.042],Grape:[315,.15,310,.034],Vampire:[20,.17,300,.032],Bubblegum:[350,.14,345,.026],Rose:[8,.12,10,.018],Cherry:[24,.19,20,.022],Lava:[42,.17,30,.024],Sunset:[60,.15,325,.034],Gold:[88,.14,80,.014],Coffee:[65,.08,55,.022],Cyber:[102,.18,285,.038],Arcade:[330,.2,260,.042],Slate:[250,.03,250,.012],Mono:[0,0,0,0]};
+const look={mode:'dark',color:'Spedicus',hue:200};try{Object.assign(look,JSON.parse(localStorage.look||'{}'))}catch{}
+const day=matchMedia('(prefers-color-scheme: light)');
+function paint(){const [h,c,bh,bc]=look.color=='Custom'?[look.hue,.14,look.hue,.024]:COLORS[look.color]||COLORS.Spedicus,r=document.documentElement;
+  r.classList.toggle('light',look.mode=='light'||look.mode=='auto'&&day.matches);for(const[k,v]of Object.entries({h,c,bh,bc}))r.style.setProperty('--'+k,v)}
+paint();day.onchange=paint;
+</script></head><body>
+<aside aria-label="Chats"><button id="new" type="button">New chat</button><button id="hidden" type="button">New private chat</button>
+<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="gear" type="button">Settings</button></aside>
+<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div><button id="bin" type="button" hidden>Delete chat</button></header>
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
@@ -60,6 +85,14 @@ label{flex:1;color:var(--dim);font-size:14px}
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
+<dialog id="settings" aria-labelledby="st"><div class="row" style="margin:0"><h2 id="st">Settings</h2><button id="shut" type="button">Close</button></div>
+<h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
+<div id="colors" role="group" aria-label="Colors"></div>
+<label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
+<h3>Chats and privacy</h3>
+<p>A private chat is not saved. When you close it, the chat and any files made in its own folder are deleted. Web searches still reach the websites.</p>
+<p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay.</p>
+<button id="wipe" type="button">Delete all chats</button></dialog>
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
@@ -74,9 +107,9 @@ function show(e,text){let h=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function say(text){show(add('div','say'),text)}
 function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
   b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
-let current=null,chats=[];
+let current=null,chats=[],secret=false;
 function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=on;$('stop').disabled=!on}
-async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function post(path,body={}){const r=await fetch(path,{method:'POST',keepalive:path=='/api/close',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
   clock=setInterval(()=>{const s=Math.round((Date.now()-t)/1000);if(s>2)e.textContent=`Working… ${s}s`;if(!e.isConnected)clearInterval(clock)},1000);return e}
@@ -101,11 +134,11 @@ function rate(){$('rate')?.remove();const d=add('div','');d.id='rate';
   log.scrollTop=log.scrollHeight}
 async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;$('rate')?.remove();
   $('prompt').value='';user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
-  try{const r=await post('/api/chat',{message:text,think:$('think').value});
+  try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
   }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Spedicus is not running. Start it again, then reload this page.':err.message})}
-  wait?.remove();if(finished)rate();working(false);$('prompt').focus();state().catch(()=>{})}
+  wait?.remove();if(finished&&!secret)rate();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 $('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
@@ -113,6 +146,21 @@ const oops=e=>handle({type:'error',text:e.message});
 async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}
 const fresh=folder=>go('/api/new',{folder}).then(()=>$('prompt').focus());
 $('new').onclick=()=>fresh('');
+$('hidden').onclick=()=>go('/api/new',{private:true}).then(()=>$('prompt').focus());
+const erase=c=>{if(confirm(`Delete "${c.title}"? This cannot be undone.`))return go('/api/delete',{chat:c.id})};
+$('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
+// Closing or leaving the page ends a private chat.
+addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+$('gear').onclick=()=>{settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+$('wipe').onclick=()=>{if(confirm('Delete every saved chat, the action log and all saved examples? This cannot be undone.'))go('/api/delete-all').then(()=>$('settings').close())};
+function choose(change){Object.assign(look,change);localStorage.look=JSON.stringify(look);paint();settings()}
+function settings(){for(const r of $('mode').querySelectorAll('input')){r.checked=r.value==look.mode;r.onchange=()=>choose({mode:r.value})}
+  $('hue').value=look.hue;$('hue').oninput=()=>choose({color:'Custom',hue:+$('hue').value});
+  const all={...COLORS,Custom:[look.hue,.14,look.hue,.024]};
+  if(!$('colors').children.length)for(const name in all){const b=button(name,()=>choose({color:name})),d=document.createElement('span');d.className='dot';b.prepend(d);$('colors').append(b)}
+  Object.entries(all).forEach(([name,[h,c,bh,bc]],i)=>{const b=$('colors').children[i];b.setAttribute('aria-pressed',look.color==name);
+    b.firstChild.style.background=`linear-gradient(135deg,oklch(.76 ${c} ${h}) 55%,oklch(.3 ${bc*1.6} ${bh}) 55%)`})}
 $('menu').onclick=e=>{e.stopPropagation();document.body.classList.add('menu');$('new').focus()};
 $('talk').onclick=()=>document.body.classList.remove('menu');
 onkeydown=e=>{if(e.key=='Escape')document.body.classList.remove('menu')};
@@ -134,7 +182,7 @@ let typing;async function refresh(){const q=$('search').value.trim();
 $('search').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>refresh().catch(oops),200)};
 function edit(c){$('title').value=c.title;$('folder').value=c.folder;$('edit').showModal();
   $('edit').querySelector('form').onsubmit=()=>{go('/api/edit',{chat:c.id,title:$('title').value,folder:$('folder').value})};
-  $('remove').onclick=()=>{if(confirm(`Delete "${c.title}"? This cannot be undone.`)){$('edit').close();go('/api/delete',{chat:c.id})}}}
+  $('remove').onclick=()=>erase(c)?.then(()=>$('edit').close())}
 $('cancel').onclick=()=>$('edit').close();
 function ideas(items){$('review').hidden=!items.length;$('review').textContent=`${items.length} suggestion${items.length==1?'':'s'} from guests`;
   $('waiting').replaceChildren(...items.map(i=>{const d=document.createElement('div'),b=document.createElement('b'),p=document.createElement('p'),n=document.createElement('p');
@@ -147,8 +195,9 @@ setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').th
 let replaying=false;
 function past(m){if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
-function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;log.scrollTop=log.scrollHeight;status(s)}
-function status(s){ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
+function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');log.scrollTop=log.scrollHeight;status(s)}
+function status(s){secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
+  $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'What should Spedicus do?';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
     s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
@@ -190,5 +239,6 @@ async function start_talk(){if($('send').disabled)return;$('talkto').disabled=tr
     if(!words){if(++silent==2)end_talk();continue}
     silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
 $('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
-state().then(s=>{show_all(s);$('stop').disabled=!s.busy});
+state().then(async s=>{if(s.private){await post('/api/close');s=await state()} // Left open by a page that is gone.
+  show_all(s);$('stop').disabled=!s.busy});
 </script></body></html>
