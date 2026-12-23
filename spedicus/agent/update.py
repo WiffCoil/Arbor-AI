@@ -5,7 +5,10 @@ version to start. So nothing is ever half replaced, the last version stays ready
 folder that was downloaded, with whatever the user changed there, is never touched.
 
 `launch` runs in the folder that was downloaded and may be years older than the program it starts. So these
-must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again", state.json and version.txt.
+must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again", state.json, version.txt, and
+Spedicus.py as the file to start. Everything else can change with an update.
+
+Going back brings back the program, not the data. So a new version has to leave data that the one before it can read.
 """
 import datetime
 import hashlib
@@ -24,6 +27,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 from . import savefile
@@ -76,15 +80,24 @@ def folder_of(name):
     return program_folder() / name if name else Path(os.environ.get("SPEDICUS_LAUNCHED") or HERE)
 
 
-def go_back(state, failed=False):
-    """Swap to the version before this one. False if there is none."""
+def _note(state):
+    """For the launcher, which has to go on, also when the disk is full."""
+    try:
+        write_state(state)
+    except OSError as exc:
+        print(f"Could not note which version is used: {exc}", flush=True)
+
+
+def go_back(state, failed=False, write=write_state):
+    """Swap to the version before this one. False if there is none. If that one does not start either, for
+    instance because it cannot read newer data, `launch` swaps again."""
     last = state["last"]
     if last is None or not (folder_of(last) / "Spedicus.py").is_file():
         return False
     if failed:  # Nobody wants to go back to that one, but perhaps to the one before.
         state["failed"] = version(folder_of(state["use"]))[0]
-    state.update(use=last, last=state["before"] if failed else state["use"], before=None, proved=True, tries=0)
-    write_state(state)
+    state.update(use=last, last=state["before"] if failed else state["use"], before=None, proved=failed, tries=0)
+    write(state)
     return True
 
 
@@ -94,17 +107,19 @@ def _choose(state):
     if commit != state["home"]:  # Started from another folder than last time.
         if state["use"] and made > version(folder_of(state["use"]))[1]:
             state.update(use="", last=state["use"], before=None, proved=False, tries=0)
+        elif not state["use"] and state["last"] and made < version(folder_of(state["last"]))[1]:  # An old folder.
+            state.update(use=state["last"], last="", before=None, proved=False, tries=0)
         state["home"] = commit
-        write_state(state)
+        _note(state)
     if state["use"] and not (folder_of(state["use"]) / "Spedicus.py").is_file():
         state.update(use="", last=None, proved=True)
-        write_state(state)
+        _note(state)
     if not state["proved"]:
-        if state["tries"] >= TRIES and go_back(state, failed=True):
-            print("The new version did not start properly, so this is the last one.", flush=True)
+        if state["tries"] >= TRIES and go_back(state, True, _note):
+            print("That version did not start properly, so this is the last one.", flush=True)
         else:
             state["tries"] += 1
-            write_state(state)
+            _note(state)
 
 
 def _run(folder, again):
@@ -123,34 +138,57 @@ def _run(folder, again):
             ended.append(1)
 
 
-def launch(main):
+def _alone():
+    """Hold on to a file while this window is open. False if another window does: two would write over each
+    other's things, and each start of a new version that is still loading would count as a failure of it."""
+    home, held = Path.home() / ".spedicus", None
+    try:
+        if not (Path.home() / ".arbor").is_dir():  # Its old name, which can only be changed if the new one is free.
+            home.mkdir(parents=True, exist_ok=True)
+        held = open(home / "open.lock", "ab")
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        if held:
+            held.close()
+            return False
+    except OSError:
+        pass  # Not every disk can do this.
+    _alone.held = held
+    return True
+
+
+def launch():
     """Start the version that is in use, start it again when it asks, and go back if a new one fails."""
-    if os.environ.get("SPEDICUS_LAUNCHED"):
-        return main()
+    if not _alone():
+        return "Spedicus is already open, or still starting, in another window."
     back = "--last-version" in sys.argv
     sys.argv = [a for a in sys.argv if a != "--last-version"]
     if from_git():
         if back:
             return "This copy came from git. Use git to go back to another version."
-        code = main()
+        code = _run(HERE, False)
         while code == RESTART:
             code = _run(HERE, True)
         return code
-    state, again = read_state(), False
-    if back and not (state and go_back(state)):
+    state, again, failed = read_state(), False, False
+    if back and not (state and go_back(state, write=_note)):
         print("There is no other version here to go back to.", flush=True)
     while True:
         if state:
-            try:
-                _choose(state)
-            except OSError as exc:
-                print(f"Could not note which version is used: {exc}", flush=True)
+            _choose(state)
         code = _run(folder_of(state["use"] if state else ""), again)
         state, again = read_state(), True
         if code == RESTART:
+            failed = False
             continue
-        if code and state and not state["proved"] and go_back(state, failed=True):
-            print("\nThe new version did not start. Going back to the last one.", flush=True)
+        if code and state and not state["proved"] and not failed and go_back(state, True, _note):
+            print("\nThat version did not start. Going back to the last one.", flush=True)
+            failed = True  # Once is enough, also if it could not be noted.
             continue
         return code
 
@@ -192,7 +230,7 @@ def _get(address, most):
         busy = exc.code in (403, 429)
         raise UpdateError("GitHub is busy. Try again in an hour." if busy else f"GitHub answered with error {exc.code}.") from exc
     except (OSError, http.client.HTTPException) as exc:
-        raise UpdateError("Could not reach GitHub. Is the internet on?") from exc
+        raise UpdateError("Could not reach GitHub. Is the internet on, and the clock of this PC right?") from exc
     if len(data) > most:
         raise UpdateError("What GitHub sent is far larger than expected, so it was thrown away.")
     return data
@@ -246,7 +284,7 @@ def fetch(commit):
                     raise UpdateError(f"The new version has a file with a strange name: {name[:80]!r}.")
                 files[name] = pack.read(item)
             return files
-    except (zipfile.BadZipFile, RuntimeError, EOFError, OSError, ValueError) as exc:
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError, ValueError) as exc:
         raise UpdateError("The new version did not arrive whole. Try again.") from exc
 
 
@@ -298,14 +336,18 @@ def install(commit, sure=False):
         write_state({**state, "last": None})  # It is about to be replaced.
     folder = folder_of(commit[:12])
     shutil.rmtree(folder, ignore_errors=True)
-    for name, data in {**files, "files.json": note}.items():
-        savefile.put(data, folder / name)
-    try:  # Does it load at all?
+    try:
+        for name, data in {**files, "files.json": note}.items():
+            savefile.put(data, folder / name)
+        # Does it load at all?
         subprocess.run([sys.executable, str(folder / "Spedicus.py"), "--help"], env={**os.environ, "SPEDICUS_LAUNCHED": "1"},
                        check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     except subprocess.SubprocessError as exc:
         shutil.rmtree(folder, ignore_errors=True)
         raise UpdateError("The new version does not start on this PC.") from exc
+    except OSError as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise UpdateError(f"The new version could not be stored: {exc}.") from exc
     return folder.name, sorted(both)
 
 
@@ -319,6 +361,7 @@ class Updates:
         self.doing, self.problem, self.changed, self.run = "", "", [], secrets.token_hex(4)
         self.page = None  # The settings of the page from a save file.
         self.restarting, self.end = False, lambda: None  # end closes the server.
+        self.saving = threading.Lock()
 
     def state(self):
         commit, made = version(HERE)
@@ -399,7 +442,7 @@ class Updates:
             found = savefile.unpack(file, toolbox.home, toolbox.library.folder)
 
             def change():
-                savefile.accept(toolbox.home)
+                savefile.accept(toolbox.home, toolbox.library.folder)
                 self.page = found
             self.restart("before loading", change, page)
         finally:
@@ -407,7 +450,8 @@ class Updates:
 
     def save(self, target, page=None):
         toolbox = self.agent.toolbox
-        return savefile.save(toolbox.home, toolbox.library.folder, target, page, version(HERE), self.world and self.world.lock)
+        with self.saving:
+            return savefile.save(toolbox.home, toolbox.library.folder, target, page, version(HERE), self.world and self.world.lock)
 
     def restart(self, why, change, page=None):
         """Wait for the owner's own work, keep a copy of everything, make the change and start again."""

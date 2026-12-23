@@ -108,7 +108,7 @@ class UpdateTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.home, self.folder = self.root / "home", self.root / "Arbor AI-main"
+        self.home, self.folder = self.root / "hömé", self.root / "Arbor AI-main (é)"
         self.home.mkdir()
         self.net = Internet()
         self.addCleanup(self.net.close)
@@ -259,6 +259,63 @@ class UpdateTests(unittest.TestCase):
             state = self.start(wait=tries == 3)
         self.assertEqual(state["made"], 1000)
 
+    def newer(self, title="Better", **changes):
+        """Update to version B, without waiting for it. Returns the run that ends."""
+        self.release(B, title, **changes)
+        run = self.ask(body={"do": "check"})["run"]
+        self.ask(body={"do": "update"})
+        return run
+
+    def test_more_windows_while_a_new_version_loads(self):
+        self.start()
+        run = self.newer(**{"Spedicus.py": spoiled("home = print('loading', flush=True) or time.sleep(6) or Path.home()")})
+        while "loading" not in self.said():
+            time.sleep(0.1)
+        first = self.process
+        for _ in range(update.TRIES + 1):  # Impatient. Each would have counted as a start that failed.
+            self.start(wait=False)
+            self.assertNotEqual(self.process.wait(30), 0)
+        self.process = first
+        self.assertEqual(self.after(run)["made"], 2000)
+        self.assertEqual(self.said().count("in another window"), update.TRIES + 1)
+
+    def test_going_back_when_nothing_can_be_noted(self):
+        self.start()
+        # The disk is full, say. A folder with the name of the draft has the same effect.
+        run = self.newer(**{"Spedicus.py": spoiled("(Path.home() / '.spedicus/program/state.json.tmp').mkdir(), 1 / 0")})
+        self.assertEqual(self.after(run)["made"], 1000)
+        self.assertIn("Could not note", self.said())
+
+    def test_an_old_version_that_no_longer_starts(self):
+        self.start()
+        run = self.newer()
+        self.assertEqual(self.after(run)["made"], 2000)
+        self.close()
+        (self.folder / "spedicus/agent/tools.py").unlink()  # The launcher in this folder needs none of that.
+        state = self.start()
+        self.assertEqual(state["made"], 2000)
+        self.ask(body={"do": "back"})
+        self.assertEqual(self.after(state["run"])["made"], 2000)
+        self.assertIn("did not start", self.said())
+
+    def test_an_older_folder_starts_the_newest_version(self):
+        self.start()
+        self.after(self.newer())
+        self.close()
+        old, self.folder = self.folder, self.root / "second"
+        self.release(C)
+        for name, data in self.net.versions[C].items():
+            savefile.put(data, self.folder / name)
+        self.assertEqual(self.start()["made"], 3000)
+        self.close()
+        self.folder = old  # The old shortcut.
+        self.assertEqual(self.start()["made"], 2000)
+
+    def test_the_old_name_is_still_carried_over(self):
+        savefile.put(b'["Likes oaks"]', self.home / ".arbor" / "memory.json")
+        self.start()
+        self.assertEqual((self.home / ".spedicus" / "memory.json").read_bytes(), b'["Likes oaks"]')
+
     def test_a_git_checkout_is_left_alone_but_can_load_a_save_file(self):
         (self.folder / ".git").mkdir()
         self.release(B)
@@ -342,9 +399,9 @@ class SaveFileTests(Base):
         self.assertEqual(savefile.unpack(self.file, other, notes), {"look": {"hue": 5}})
         self.assertFalse(savefile.finish(other, notes))  # Not accepted yet.
         savefile.unpack(self.file, other, notes)
-        savefile.accept(other)
         savefile.put(b'["old"]', other / "memory.json")
         savefile.put(b'[]', other / "suggestions.json")
+        savefile.accept(other, notes)
         with mock.patch.object(savefile, "put", side_effect=[None, OSError("The power fails")]), self.assertRaises(OSError):
             savefile.finish(other, notes)
         self.assertTrue(savefile.finish(other, notes))
@@ -353,6 +410,59 @@ class SaveFileTests(Base):
         self.assertFalse((other / "suggestions.json").exists())
         self.assertEqual((notes / "Sub" / "Nöte.md").read_text(encoding="utf-8"), "Ünï")
         self.assertFalse(savefile.finish(other, notes))
+
+    def test_one_bad_thing_does_not_make_the_rest_useless(self):
+        with contextlib.closing(sqlite3.connect(self.home / "chats.db")) as db, db:
+            db.execute("INSERT INTO chats VALUES ('aa', 'cut off', '', 1, '[{\"ro', '[]')")
+        savefile.put(b"", self.home / "world/models/cut.glb")
+        savefile.put(b"", self.home / "boss.json")
+        os.utime(self.library / "Sub" / "Nöte.md", (0, 0))  # Before 1980, which a zip cannot say.
+        savefile.save(self.home, self.library, self.file)
+        with zipfile.ZipFile(self.file) as z:
+            self.assertLessEqual({"damaged/chats.jsonl", "damaged/world/models/cut.glb", "damaged/boss.json"}, set(z.namelist()))
+        other, notes = self.root / "other", self.root / "notes"
+        savefile.unpack(self.file, other, notes)
+        savefile.accept(other, notes)
+        self.assertTrue(savefile.finish(other, notes))
+        self.assertEqual([c["title"] for c in Chats(other / "chats.db").list()], [c["title"] for c in self.chats.list() if c["id"] != "aa"])
+        self.assertTrue((notes / "Sub" / "Nöte.md").exists())
+
+    def test_what_was_added_after_the_copy_stays(self):
+        savefile.save(self.home, self.library, self.file)
+        savefile.put(b"old", self.library / "Old.md")
+        savefile.unpack(self.file, self.home, self.library)
+        savefile.accept(self.home, self.library)
+        savefile.put(b"new", self.library / "New.md")  # Spedicus was not started again at once.
+        self.assertTrue(savefile.finish(self.home, self.library))
+        self.assertEqual([(self.library / n).exists() for n in ("Old.md", "New.md")], [False, True])
+
+    def test_a_full_disk(self):
+        savefile.save(self.home, self.library, self.file)
+        with mock.patch.object(savefile.shutil, "copyfileobj", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaisesRegex(savefile.SaveError, "No space left"):  # Not that the file is damaged.
+                savefile.unpack(self.file, self.home, self.library)
+            with self.assertRaises(OSError):
+                savefile.put(self.file, self.root / "copy")
+        self.assertFalse((self.root / "copy.tmp").exists())
+        savefile.unpack(self.file, self.home, self.library)
+        with mock.patch.object(savefile.shutil, "disk_usage", return_value=mock.Mock(free=1000)), self.assertRaisesRegex(savefile.SaveError, "too full"):
+            savefile.accept(self.home, self.library)
+        self.assertFalse(savefile.finish(self.home, self.library))
+        self.assertFalse((self.home / "loading.part").exists())
+
+    def test_chats_from_a_newer_version(self):
+        with contextlib.closing(sqlite3.connect(self.home / "chats.db")) as db, db:
+            db.execute("ALTER TABLE chats ADD COLUMN mood TEXT")
+        new = self.chats.save(None, "", [{"role": "user", "content": "hi"}], [{"role": "user", "text": "hi"}])
+        self.assertIn(new, [c["id"] for c in self.chats.list()])
+
+    def test_a_bent_file_is_always_called_damaged(self):
+        savefile.save(self.home, self.library, self.file)
+        whole = self.file.read_bytes()
+        for place in range(0, len(whole), 7):
+            self.file.write_bytes(whole[:place] + bytes([whole[place] ^ 0x55]) + whole[place + 1:])
+            with contextlib.suppress(savefile.SaveError):  # And nothing else.
+                savefile.unpack(self.file, self.home, self.library)
 
     def refused(self, **files):
         """A save file with these entries is refused, and changes nothing."""

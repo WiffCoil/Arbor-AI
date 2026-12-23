@@ -26,7 +26,9 @@ gets it, checks it, keeps a copy of your things and starts Spedicus again. The p
   program. Before each update a save file goes to `.spedicus/saves`; the last five are kept.
 - **If the new version does not start**, the last one comes back by itself. **Go back to the last version** in
   Settings does the same. If the page itself does not work, open a command window in the folder of
-  `Spedicus.cmd` and run `Spedicus.cmd --last-version`.
+  `Spedicus.cmd` and run `Spedicus.cmd --last-version`. Going back changes the program, not your things. If the
+  older version cannot show something that the newer one made, load the last file called "before an update" from
+  `.spedicus/saves` with **Load a save file**. If it does not start at all, the newer one comes back.
 - **Keep the folder you downloaded** and start Spedicus from there as always. New versions are put beside your
   data, in `.spedicus/program`, so the files in the folder you downloaded stay as they are.
 - **If you changed program files**, your changes go along. If the new version changed the same file, Spedicus
@@ -34,6 +36,7 @@ gets it, checks it, keeps a copy of your things and starts Spedicus again. The p
 - It looks for updates at every start and once a day, and tells GitHub nothing about you. With `--offline` it
   does not look. A copy made with git is updated with `git pull`.
 - It waits until an answer or a video is finished. Close a private chat first.
+- Spedicus runs in one window at a time. A second one says so and stops.
 
 ## Save file
 
@@ -43,6 +46,8 @@ new PC: install Spedicus there and press **Load a save file**.
 
 - **Not in it:** your YouTube sign-in and the guest code, add-ons that download again by themselves, and files
   in `Spedicus-Workspace`, such as videos. Copy that folder yourself.
+- Something damaged, such as a chat that can no longer be read, goes along in the folder `damaged` of the zip,
+  but is not loaded.
 - **Loading replaces** what is on that PC. A copy of that is kept first, in `.spedicus/saves`. The file is
   checked completely before anything changes, and it is loaded all or not at all.
 - Anyone who has the file can read your chats. Deleting a chat does not remove it from save files, also not

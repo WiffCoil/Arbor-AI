@@ -3,6 +3,7 @@ import datetime
 import html
 import json
 import mimetypes
+import os
 import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +22,10 @@ PAGE = Path(__file__).with_name("page.html")
 WORLD, THREE = PAGE.with_name("world.html"), PAGE.with_name("three")
 MAX_UPLOAD = 2_000_000_000
 MAX_REQUEST = 1_000_000
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # On Windows it would let two programs have the same port.
 
 
 def make_server(agent, port=7860, desk=None, suggestions=None):
@@ -289,6 +294,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 updates.begin("Checking the file…", updates.load, file, page if isinstance(page, dict) else {})
                 self._send(200, updates.state())
             except (ValueError, OSError) as exc:
+                file.unlink(missing_ok=True)
                 self._send(400, {"error": str(exc)})
 
         def _receive(self, out, size):
@@ -384,6 +390,6 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     watching = False
                     agent.stop()
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     server.world, server.updates, updates.end = world, updates, server.shutdown
     return server

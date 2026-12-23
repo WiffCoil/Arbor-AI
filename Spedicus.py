@@ -11,7 +11,13 @@ import time
 import webbrowser
 from pathlib import Path
 
-from spedicus.agent import guard, savefile, update
+from spedicus.agent import update
+
+if __name__ == "__main__" and not os.environ.get("SPEDICUS_LAUNCHED"):
+    # This folder may be years older than the version that it starts, so it uses as little as it can.
+    sys.exit(update.launch())
+
+from spedicus.agent import guard, savefile
 from spedicus.agent.chats import Chats
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
@@ -214,4 +220,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(update.launch(main))
+    sys.exit(main())

@@ -100,7 +100,7 @@ paint();day.onchange=paint;
 <div class="row" style="margin-top:0"><button id="update" type="button">Update</button><button id="look" type="button">Check for updates</button><button id="back" type="button">Go back to the last version</button></div>
 <h3>Save file</h3>
 <p>Everything Spedicus knows, in one file: your chats, what it remembers and has learned, its character, its world with the 3D models, your corrections, your library notes and your colors. Use it as a backup, or to move to a new PC.</p>
-<p>Not in it: your YouTube sign-in and the code for guests, add-ons that Spedicus can download again, and files it made for you, such as videos. Copy the folder Spedicus-Workspace yourself to keep those. Anyone who has the file can read your chats.</p>
+<p>Not in it: your YouTube sign-in and the code for guests, add-ons and pictures that Spedicus can download again, and files it made for you, such as videos. Copy the folder Spedicus-Workspace yourself to keep those. Anyone who has the file can read your chats.</p>
 <p id="saved" role="status"></p>
 <div class="row" style="margin-top:0"><button id="save" type="button">Save everything to a file</button><button id="load" type="button">Load a save file</button><input id="savefile" type="file" accept=".zip,application/zip" hidden></div>
 <h3>Posting</h3>
@@ -203,7 +203,7 @@ function versions(s){if(!run){run=s.run;mine=s.made}$('newer').hidden=!s.offer||
     s.failed?`The version of ${when(s.newer.made)} did not start here, so the one before it came back. You can try again.`:s.newer?`There is a newer one, of ${when(s.newer.made)}. Your chats and everything else stay. New in it:`:
     !s.online?'Spedicus was started with --offline, so it does not look for new ones.':s.checked?'That is the newest.':''].filter(Boolean).join(' ')}
 async function follow(place){followed=place;for(;;){await new Promise(r=>setTimeout(r,700));let s;try{s=await(await fetch('/api/update')).json()}catch{$(place).textContent='Starting again. This can take a minute. If it takes long, look at the black window.';continue}
-  if(s.run!=run){sessionStorage.again=JSON.stringify({chat:current,text:$('prompt').value,place,failed:place=='version'&&s.made==mine});return location.reload()}
+  if(s.run!=run){sessionStorage.again=JSON.stringify({chat:current,text:$('prompt').value,place,failed:place=='version'&&s.made==mine,made:mine});return location.reload()}
   versions(s);if(s.page)keep_look(s.page);if(place=='saved')$(place).textContent=s.doing||s.problem;
   if(!s.doing)return s}}
 // The file may come from a stranger, so only what makes sense is used.
@@ -217,10 +217,10 @@ async function update(sure){settings();if(!$('settings').open)$('settings').show
   catch(e){$('version').textContent=e.message}}
 $('newer').onclick=$('update').onclick=()=>update(false);
 $('look').onclick=()=>{$('version').textContent='Looking…';ask_update({do:'check'}).catch(e=>{$('version').textContent=e.message})};
-$('back').onclick=()=>{if(confirm('Go back to the last version? Your chats and everything else stay.'))ask_update({do:'back'}).then(()=>follow('version')).catch(e=>{$('version').textContent=e.message})};
+$('back').onclick=()=>{if(confirm('Go back to the last version? Your chats and everything else stay, and a copy of them is kept first.'))ask_update({do:'back'}).then(()=>follow('version')).catch(e=>{$('version').textContent=e.message})};
 $('save').onclick=async()=>{$('save').disabled=true;$('saved').textContent='Making the file…';
   try{const {left}=await(await post('/api/save',{page:page_settings()})).json();const a=document.createElement('a');a.href='/api/save';a.download='';a.click();
-    $('saved').textContent='The file is in your downloads.'+(left?` ${left} file${left==1?'':'s'} in Spedicus-Library ${left==1?'is':'are'} not in it, because Spedicus cannot read ${left==1?'it':'them'}.`:'')}
+    $('saved').textContent='The file is in your downloads.'+(left?` ${left} file${left==1?'':'s'} in Spedicus-Library ${left==1?'is':'are'} not in it, because only text notes with ordinary names go along.`:'')}
   catch(e){$('saved').textContent=e.message}$('save').disabled=false};
 $('load').onclick=()=>$('savefile').click();
 $('savefile').onchange=async()=>{const f=$('savefile').files[0];$('savefile').value='';
@@ -232,7 +232,7 @@ const see_versions=()=>fetch('/api/update').then(r=>r.json()).then(s=>{versions(
 setInterval(()=>see_versions().catch(()=>{}),600000);setTimeout(()=>see_versions().catch(()=>{}),15000);
 async function again(){const s=await see_versions(),before=JSON.parse(sessionStorage.again||'null');sessionStorage.removeItem('again');if(!before)return;
   if(before.place=='version'&&before.chat)await go('/api/open',{chat:before.chat});$('prompt').value=before.text;
-  add('div','note',before.place=='saved'?`Your save file is loaded. A copy of what was here before is in ${s.saves}.`:before.failed?'The new version did not start, so the last one is back. Nothing is lost.':`This is now the version of ${when(s.made)}.`)}
+  add('div','note',before.place=='saved'?`Your save file is loaded. A copy of what was here before is in ${s.saves}.`:before.failed?'The new version did not start, so the last one is back. Nothing is lost.':`This is now the version of ${when(s.made)}.`+(s.made<before.made?` If it cannot show something that the newer one made, load the last file called "before an update" from ${s.saves}.`:''))}
 function choose(change){Object.assign(look,change);localStorage.look=JSON.stringify(look);paint();settings()}
 function settings(){for(const r of $('mode').querySelectorAll('input')){r.checked=r.value==look.mode;r.onchange=()=>choose({mode:r.value})}
   $('hue').value=look.hue;$('hue').oninput=()=>choose({color:'Custom',hue:+$('hue').value});

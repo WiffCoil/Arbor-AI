@@ -10,8 +10,10 @@ import os
 import re
 import shutil
 import sqlite3
+import struct
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from .chats import Chats
@@ -38,15 +40,20 @@ def put(data, target):
     """Write a file whole or not at all, also if the power fails. data is bytes, or a file to copy."""
     target.parent.mkdir(parents=True, exist_ok=True)
     draft = target.with_name(target.name + ".tmp")
-    with open(draft, "wb") as out:
-        if isinstance(data, bytes):
-            out.write(data)
-        else:
-            with open(data, "rb") as source:
-                shutil.copyfileobj(source, out, 1 << 20)
-        out.flush()
-        os.fsync(out.fileno())
-    _patiently(lambda: draft.replace(target))
+    try:
+        with open(draft, "wb") as out:
+            if isinstance(data, bytes):
+                out.write(data)
+            else:
+                with open(data, "rb") as source:
+                    shutil.copyfileobj(source, out, 1 << 20)
+            out.flush()
+            os.fsync(out.fileno())
+        _patiently(lambda: draft.replace(target))
+    except OSError:  # A full disk needs the room.
+        with contextlib.suppress(OSError):
+            draft.unlink(missing_ok=True)
+        raise
 
 
 def _patiently(change):
@@ -92,7 +99,7 @@ KNOWN = {r"memory\.json": _facts, r"boss\.json": _decisions, r"suggestions\.json
 def _fits(data, check):
     try:
         return check(json.loads(data))
-    except (ValueError, RecursionError):
+    except (ValueError, TypeError, KeyError, RecursionError):
         return False
 
 
@@ -109,9 +116,9 @@ def _ours(home):
 def _notes(library):
     """The notes in the library, and how many other files there are."""
     files = {p.relative_to(library).as_posix(): p for p in sorted(library.rglob("*")) if p.is_file() and not p.is_symlink()}
-    notes, seen = {}, set()
+    notes, seen, whole = {}, set(), library.resolve()
     for name, path in files.items():
-        if path.suffix.lower() in KINDS and safe(name) and name.lower() not in seen:
+        if path.suffix.lower() in KINDS and safe(name) and name.lower() not in seen and path.resolve().is_relative_to(whole):
             seen.add(name.lower())
             notes[name] = path
     return notes, len(files) - len(notes)
@@ -120,30 +127,37 @@ def _notes(library):
 # Saving
 
 def save(home, library, target, page=None, made=("", 0), lock=None):
-    """Write everything to a zip. Returns how many files in the library were left out."""
+    """Write everything to a zip. Returns how many files in the library were left out.
+    What `unpack` would refuse goes under damaged/: it is kept, but one bad thing must not make the rest useless."""
     home, library, target = Path(home), Path(library), Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     draft = target.with_name(target.name + ".part")
     try:
-        with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as pack:
+        with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED, compresslevel=1, strict_timestamps=False) as pack:
             pack.writestr("spedicus.json", json.dumps({
                 "spedicus": "save file", "format": FORMAT, "version": list(made), "page": page or {},
                 "time": datetime.datetime.now().isoformat(timespec="seconds")}))
+            damaged = []
             if (home / "chats.db").exists():
                 with contextlib.closing(sqlite3.connect(home / "chats.db", timeout=10)) as db, pack.open(
                         "chats.jsonl", "w", force_zip64=True) as out:
                     for row in db.execute(f"SELECT {', '.join(CHATS)} FROM chats"):  # One moment, whatever is saved meanwhile.
-                        out.write(json.dumps(dict(zip(CHATS, row))).encode() + b"\n")
+                        line = json.dumps(dict(zip(CHATS, row)), default=repr).encode() + b"\n"
+                        out.write(line) if len(line) <= MAX_TEXT and _fits(line, _chat) else damaged.append(line)
+            if damaged:
+                pack.writestr("damaged/chats.jsonl", b"".join(damaged))
             with lock or contextlib.nullcontext():  # The world and what was learned in it have to fit together.
                 texts = {name: path.read_bytes() for name, path in _ours(home).items() if not name.endswith(".glb")}
             for name, data in texts.items():
                 if name.endswith(".jsonl"):  # Without a line that is cut off.
                     data = b"".join(line for line in data.splitlines(True) if _fits(line, _world))
-                # What is damaged is kept too, but not loaded again.
-                pack.writestr(("home/" if name.endswith(".jsonl") or _fits(data, _kind(name)) else "damaged/") + name, data)
+                fine = len(data) <= MAX_TEXT and (name.endswith(".jsonl") or _fits(data, _kind(name)))
+                pack.writestr(("home/" if fine else "damaged/") + name, data)
             for name, path in _ours(home).items():
                 if name.endswith(".glb"):
-                    pack.write(path, "home/" + name)
+                    with open(path, "rb") as model:
+                        fine = model.read(4) == b"glTF"
+                    pack.write(path, ("home/" if fine else "damaged/") + name)
             notes, others = _notes(library)
             for name, path in notes.items():
                 pack.write(path, "library/" + name)
@@ -217,7 +231,10 @@ def unpack(file, home, library):
     except SaveError:
         shutil.rmtree(draft, ignore_errors=True)
         raise
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, EOFError, zipfile.BadZipFile, sqlite3.Error) as exc:
+    except (OSError, sqlite3.OperationalError) as exc:  # A full disk, not a bad file.
+        shutil.rmtree(draft, ignore_errors=True)
+        raise SaveError(f"The save file could not be read or unpacked: {exc}.") from exc
+    except (ValueError, TypeError, KeyError, RuntimeError, EOFError, OverflowError, zipfile.BadZipFile, zlib.error, struct.error, sqlite3.Error) as exc:
         shutil.rmtree(draft, ignore_errors=True)
         raise SaveError("This file is damaged, or it is not a save file of Spedicus.") from exc
 
@@ -245,11 +262,18 @@ def _chat(chat):
     return [chat[name] for name in CHATS]
 
 
-def accept(home):
-    """From here on the file will be loaded, whatever happens."""
-    ready = Path(home) / "loading"
+def accept(home, library):
+    """From here on the file will be loaded, whatever happens. A copy of what is there was just made."""
+    home, library = Path(home), Path(library)
+    draft, ready = home / "loading.part", home / "loading"
+    need = sum(p.stat().st_size for p in draft.rglob("*") if p.is_file()) + 10_000_000
+    free = min(shutil.disk_usage(p).free for p in (home, library) if p.is_dir())
+    if free < need:
+        shutil.rmtree(draft, ignore_errors=True)
+        raise SaveError(f"This disk is too full. Make at least {(need - free) / 1e6:.0f} MB of room first.")
+    put(json.dumps([sorted(_ours(home)), sorted(_notes(library)[0])]).encode(), draft / "old.json")
     shutil.rmtree(ready, ignore_errors=True)
-    _patiently(lambda: (Path(home) / "loading.part").rename(ready))
+    _patiently(lambda: draft.rename(ready))
 
 
 def finish(home, library):
@@ -263,14 +287,16 @@ def finish(home, library):
         return False
     for name in ("chats.db-journal", "library-index.db"):  # These belong to the old files.
         (home / name).unlink(missing_ok=True)
-    for source, target, old in ((ready / "home", home, _ours(home)), (ready / "library", library, _notes(library)[0] if library.is_dir() else {})):
+    # Only what the copy has goes: something may have been added since, if this start is a late one.
+    ours, notes = json.loads((ready / "old.json").read_text(encoding="utf-8"))
+    for source, target, old in ((ready / "home", home, ours), (ready / "library", library, notes)):
         new = {p.relative_to(source).as_posix(): p for p in source.rglob("*") if p.is_file()}
         for name, path in new.items():
             put(path, target / name)
         there = {name.lower() for name in new}
         for name in old:
             if name.lower() not in there:
-                _patiently((target / name).unlink)
+                _patiently(lambda: (target / name).unlink(missing_ok=True))
     done = home / "loading.part"  # Renamed first, so that a half deleted one is never loaded.
     _patiently(lambda: ready.rename(done))
     shutil.rmtree(done, ignore_errors=True)
