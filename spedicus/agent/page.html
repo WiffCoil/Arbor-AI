@@ -3,8 +3,24 @@
 <style>
 :root{color-scheme:dark;--bg:#0e1514;--panel:#18211e;--line:#2c3a35;--text:#e8efed;--dim:#9eaea7;--leaf:#8acdad;--bad:#f0a08c}
 *{box-sizing:border-box}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
-header,main>*,form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
+body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+#talk{flex:1;min-width:0;display:flex;flex-direction:column}
+aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-right:1px solid var(--line);background:#111a18}
+#list{flex:1;overflow-y:auto;margin-inline:-4px;padding-inline:4px}
+#list h2{display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--dim);margin:14px 0 4px}
+#list h2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list h2 button,.chat .more{border:0;padding:2px 8px;color:var(--dim)}
+.chat{display:flex;border-radius:8px}.chat:hover{background:var(--panel)}.chat.now{background:#1a3931}
+.chat .open{flex:1;min-width:0;border:0;text-align:left;padding:7px 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list h2 button:hover,.chat .more:hover{color:var(--leaf)}
+#menu{display:none}
+input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,92vw)}
+dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
+dialog form{padding:0}#remove{color:var(--bad);margin-right:auto}
+@media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:2;width:min(300px,86vw);display:none}
+ body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}}
+header,main>*,#form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
 header{display:flex;align-items:center;gap:14px;padding-block:14px}
 h1{font-size:20px;margin:0}
 #info{flex:1;min-width:0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
@@ -23,19 +39,24 @@ summary{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 summary b{color:var(--leaf);font-weight:600}.failed summary b{color:var(--bad)}
 details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--panel);border-radius:8px;padding:12px;margin:6px 0}
 #rate{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:4px 14px;font-size:14px;color:var(--dim)}
-#rate button{padding:4px 12px}#rate input{flex:1;min-width:200px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-form{padding-block:14px}
+#rate button{padding:4px 12px}#rate input{flex:1;min-width:200px}
+#form{padding-block:14px}
 textarea{display:block;width:100%;resize:none;height:76px;padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit}
 select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-left:4px}
 .row{display:flex;align-items:center;gap:10px;margin-top:10px}
 label{flex:1;color:var(--dim);font-size:14px}
-#send{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
+#send,#keep{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
 </style></head><body>
-<header><h1>Spedicus</h1><div id="info"></div><button id="new" type="button">New chat</button></header>
+<aside aria-label="Chats"><button id="new" type="button">New chat</button>
+<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav></aside>
+<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div></header>
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
-<button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form>
+<button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
+<dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
+<label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
+<div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
 const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
@@ -49,7 +70,8 @@ function show(e,text){let h=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function say(text){show(add('div','say'),text)}
 function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
   b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
-function working(on){$('send').disabled=$('new').disabled=on;$('stop').disabled=!on}
+let current=null,chats=[];
+function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=on;$('stop').disabled=!on}
 async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
@@ -83,10 +105,39 @@ async function send(){const text=$('prompt').value.trim();if(!text||$('send').di
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 $('stop').onclick=()=>post('/api/stop').catch(()=>{});
-$('new').onclick=()=>post('/api/new').then(()=>{log.textContent='';$('prompt').focus()}).catch(e=>handle({type:'error',text:e.message}));
-async function state(){const s=await(await fetch('/api/state')).json();
+const oops=e=>handle({type:'error',text:e.message});
+async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}
+const fresh=folder=>go('/api/new',{folder}).then(()=>$('prompt').focus());
+$('new').onclick=()=>fresh('');
+$('menu').onclick=e=>{e.stopPropagation();document.body.classList.add('menu');$('new').focus()};
+$('talk').onclick=()=>document.body.classList.remove('menu');
+onkeydown=e=>{if(e.key=='Escape')document.body.classList.remove('menu')};
+function sidebar(found){const list=$('list');list.textContent='';const folders=new Map([['',[]]]);
+  for(const c of found)folders.has(c.folder)?folders.get(c.folder).push(c):folders.set(c.folder,[c]);
+  const names=[...folders.keys()].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+  for(const name of [...names,'']){const inside=folders.get(name);if(!inside.length)continue;
+    const h=document.createElement('h2'),s=document.createElement('span');s.textContent=name||(names.length?'No folder':'Chats');h.append(s);
+    if(name){const plus=button('+',()=>fresh(name));plus.setAttribute('aria-label','New chat in '+name);plus.title='New chat in this folder';h.append(plus)}
+    list.append(h);
+    for(const c of inside){const row=document.createElement('div');row.className='chat'+(c.id==current?' now':'');
+      const open=button(c.title,()=>go('/api/open',{chat:c.id}));open.className='open';open.title=c.title;if(c.id==current)open.setAttribute('aria-current','true');
+      const more=button('⋯',()=>edit(c));more.className='more';more.setAttribute('aria-label','Edit '+c.title);row.append(open,more);list.append(row)}}
+  if(!found.length){const p=document.createElement('p');p.className='note';p.textContent=$('search').value?'No chats match.':'Your chats are saved here.';list.append(p)}
+  $('folders').replaceChildren(...[...new Set(chats.map(c=>c.folder))].filter(Boolean).map(n=>new Option(n)));
+  if($('send').disabled)working(true)}
+let typing;async function refresh(){const q=$('search').value.trim();
+  if(!q)return sidebar(chats);const r=await fetch('/api/search?q='+encodeURIComponent(q));if(r.ok&&q==$('search').value.trim())sidebar(await r.json())}
+$('search').oninput=()=>{clearTimeout(typing);typing=setTimeout(()=>refresh().catch(oops),200)};
+function edit(c){$('title').value=c.title;$('folder').value=c.folder;$('edit').showModal();
+  $('edit').querySelector('form').onsubmit=()=>{go('/api/edit',{chat:c.id,title:$('title').value,folder:$('folder').value})};
+  $('remove').onclick=()=>{if(confirm(`Delete "${c.title}"? This cannot be undone.`)){$('edit').close();go('/api/delete',{chat:c.id})}}}
+$('cancel').onclick=()=>$('edit').close();
+function past(m){if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
+  else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
+function show_all(s){log.textContent='';bubble=thought=tool=null;s.messages.forEach(past);log.scrollTop=log.scrollHeight;status(s)}
+function status(s){current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
-    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ');return s}
-state().then(s=>{
-  s.messages.forEach(m=>m.role=='user'?user(m.text):say(m.text));$('stop').disabled=!s.busy});
+    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
+async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
+state().then(s=>{show_all(s);$('stop').disabled=!s.busy});
 </script></body></html>

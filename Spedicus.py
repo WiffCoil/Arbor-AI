@@ -1,12 +1,14 @@
 """Start Spedicus's local agent and open it in your browser."""
 import argparse
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
 import webbrowser
 from pathlib import Path
 
+from spedicus.agent.chats import Chats
 from spedicus.agent.llm import ModelError, Ollama
 from spedicus.agent.loop import Agent
 from spedicus.agent.server import make_server
@@ -92,9 +94,14 @@ def main():
     home = Path.home()
     keep_old_data(home / ".arbor", home / ".spedicus")
     keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
-    agent = Agent(llm, Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus",
-                               library=args.library or home / "Spedicus-Library",
-                               online=not args.offline))
+    toolbox = Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus",
+                      library=args.library or home / "Spedicus-Library", online=not args.offline)
+    try:
+        chats = Chats(home / ".spedicus" / "chats.db")
+    except sqlite3.Error as exc:
+        sys.exit(f"Could not open your saved chats: {exc}\nThey are in {home / '.spedicus' / 'chats.db'}. "
+                 "To start with none, move that file somewhere else.")
+    agent = Agent(llm, toolbox, chats)
     try:
         ready(llm)
         # Left over from last time, it would push this one off the graphics card.

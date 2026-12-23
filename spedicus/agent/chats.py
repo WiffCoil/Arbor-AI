@@ -1,0 +1,67 @@
+"""Saved conversations, in one file on this computer."""
+import json
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+
+
+class Chats:
+    def __init__(self, path):
+        self.path = Path(path)
+        with closing(self._open()) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, "
+                       "folder TEXT, updated REAL, messages TEXT, shown TEXT)")
+
+    def _open(self):
+        return sqlite3.connect(self.path, timeout=10)
+
+    def list(self, search=""):
+        """Every chat, or those containing the search words, newest first."""
+        query, values = "SELECT id, title, folder, updated FROM chats", []
+        words = search.split()
+        if words:
+            query += " WHERE " + " AND ".join(["(title || ' ' || shown) LIKE ? ESCAPE '\\'"] * len(words))
+            for word in words:
+                for special in "\\%_":
+                    word = word.replace(special, "\\" + special)
+                values.append(f"%{word}%")
+        with closing(self._open()) as db:
+            rows = db.execute(query + " ORDER BY updated DESC", values).fetchall()
+        return [dict(zip(("id", "title", "folder", "updated"), row)) for row in rows]
+
+    def load(self, chat):
+        with closing(self._open()) as db:
+            row = db.execute("SELECT folder, messages, shown FROM chats WHERE id = ?", (chat,)).fetchone()
+        if not row:
+            raise KeyError(chat)
+        return row[0], json.loads(row[1]), json.loads(row[2])
+
+    def save(self, chat, folder, messages, shown):
+        """Save a conversation and return its id. A new one is named after its first message."""
+        messages, asked = json.dumps(messages, ensure_ascii=False), shown[0]["text"]
+        shown = json.dumps(shown, ensure_ascii=False)
+        with closing(self._open()) as db, db:
+            if chat and db.execute("UPDATE chats SET messages = ?, shown = ?, updated = ? WHERE id = ?",
+                                   (messages, shown, time.time(), chat)).rowcount:
+                return chat
+            chat, title = secrets.token_hex(8), " ".join(asked.split())
+            title = title if len(title) <= 60 else title[:59].rstrip() + "…"
+            db.execute("INSERT INTO chats VALUES (?, ?, ?, ?, ?, ?)",
+                       (chat, title, folder, time.time(), messages, shown))
+        return chat
+
+    def edit(self, chat, title, folder):
+        title, folder = " ".join(title.split())[:100], " ".join(folder.split())[:60]
+        if not title:
+            raise ValueError("A chat needs a name.")
+        with closing(self._open()) as db, db:
+            if not db.execute("UPDATE chats SET title = ?, folder = ? WHERE id = ?",
+                              (title, folder, chat)).rowcount:
+                raise KeyError(chat)
+
+    def delete(self, chat):
+        with closing(self._open()) as db, db:
+            if not db.execute("DELETE FROM chats WHERE id = ?", (chat,)).rowcount:
+                raise KeyError(chat)
