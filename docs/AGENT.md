@@ -52,6 +52,9 @@ sends your speech to its maker, and Spedicus asks you before that happens the fi
 
 Spedicus can search the web and read pages. No account or key is needed. Searches go to
 DuckDuckGo, or to Wikipedia if that does not answer, and those sites see the search words.
+DuckDuckGo sometimes decides a program is a robot and gives nothing. Spedicus then says so and has
+only Wikipedia, which is good for facts but not for news or prices. It can still read any page whose
+address you give it.
 Pages that need a login or a real browser will not work.
 
 Web pages can contain hidden orders meant for an AI. Spedicus reads each page in a separate

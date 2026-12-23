@@ -4,6 +4,7 @@ import ipaddress
 import json
 import re
 import socket
+import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
@@ -11,13 +12,14 @@ from urllib.parse import parse_qs, quote_plus, urljoin, urlsplit
 
 AGENT = "Mozilla/5.0 (compatible; Spedicus personal assistant)"
 MAX_BYTES = 3_000_000
+LONGEST_WAIT = 30  # Seconds to wait when a site asks for a pause.
 SEARCH = "https://html.duckduckgo.com/html/?q="
 WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
              "&srlimit=6&srsearch=")
 
 
 class WebError(Exception):
-    pass
+    wait = None  # Seconds the site asked us to wait, if it did.
 
 
 def check_address(url):
@@ -59,7 +61,11 @@ def fetch(url):
                 text = raw.decode("utf-8", "replace")
             return reply.geturl(), kind, text
     except urllib.error.HTTPError as exc:
-        raise WebError(f"The site answered with error {exc.code}.") from exc
+        problem = WebError("The site says it is getting too many requests." if exc.code == 429
+                           else f"The site answered with error {exc.code}.")
+        after = exc.headers.get("Retry-After") or ""
+        problem.wait = int(after) if exc.code == 429 and after.isdigit() else None
+        raise problem from exc
     except (OSError, ValueError) as exc:
         raise WebError(f"Could not open the page: {getattr(exc, 'reason', exc)}") from exc
 
@@ -148,17 +154,26 @@ def parse_results(source):
 def search(query, limit=6):
     """Return (where the results came from, [(title, address, summary)])."""
     try:
-        found = parse_results(fetch(SEARCH + quote_plus(query))[2])
+        page = fetch(SEARCH + quote_plus(query))[2]
+        found = parse_results(page)
         if found:
             return "DuckDuckGo", found[:limit]
-        problem = "it gave no results"
+        problem = ("It asked for proof that a person is searching." if "anomaly" in page
+                   else "It gave no results.")
     except WebError as exc:
         problem = str(exc)
     # DuckDuckGo sometimes turns programs away. Take the no, and use Wikipedia.
     try:
-        hits = json.loads(fetch(WIKIPEDIA + quote_plus(query))[2])["query"]["search"]
+        try:
+            reply = fetch(WIKIPEDIA + quote_plus(query))
+        except WebError as exc:
+            if exc.wait is None or exc.wait > LONGEST_WAIT:
+                raise
+            time.sleep(exc.wait + 1)
+            reply = fetch(WIKIPEDIA + quote_plus(query))
+        hits = json.loads(reply[2])["query"]["search"]
     except (WebError, ValueError, KeyError, TypeError) as exc:
         raise WebError(f"Search is not working. DuckDuckGo: {problem} Wikipedia: {exc}") from exc
-    return "Wikipedia only (DuckDuckGo did not answer)", [
+    return f"Wikipedia only (DuckDuckGo: {problem})", [
         (h["title"], "https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
          _plain(h.get("snippet", ""))) for h in hits[:limit]]
