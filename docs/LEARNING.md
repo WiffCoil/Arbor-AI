@@ -1,6 +1,6 @@
 # How Spedicus learns
 
-There are three levels. The first two work now. The third is prepared, not built.
+There are four ways. The first three are notes that it keeps and reads: the model itself does not change. Only the last one changes the model.
 
 ## 1. Knowledge: works now
 
@@ -17,12 +17,26 @@ wrong, because web pages and small models both make mistakes.
 Under each answer are two buttons.
 
 - **Not right** asks what to do differently. Spedicus remembers what you type in every later chat.
-- **Good answer** saves the conversation as an example for level 3.
+- **Good answer** saves the conversation as an example for number 4.
 
 Both are stored in `.spedicus/feedback.jsonl` in your home folder. They stay on your PC, and
 can include text from files it read.
 
-## 3. Training the model itself: prepared
+## 3. School in its own world: works now
+
+In its [world](AGENT.md#school) a teacher gives Spedicus lessons. This is learning by checked notes:
+
+- The program makes the tasks and knows the answers, or a source does. The AI never judges itself.
+- What Spedicus writes down after a mistake is tested on new tasks, with and without it. What does harm goes.
+- In the chat, a question about something it had at school takes the fitting rule along.
+
+A rule can help it to use what it can do already. It does not make the model smarter, and some mistakes no rule repairs. **Take the test**
+under **School** shows honestly how much the rules help with your model.
+
+Answers that were proven right, with working out that holds up too, are saved in `.spedicus/lessons.jsonl` in your home folder, one per
+line. They are examples for number 4.
+
+## 4. Training the model itself: prepared
 
 Fine-tuning changes the model using your good examples. It can teach a style or a habit. It
 is a poor way to teach facts; use the library for those.

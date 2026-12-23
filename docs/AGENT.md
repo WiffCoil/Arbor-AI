@@ -147,6 +147,7 @@ workshop and a lookout tower. Spedicus names the place, chooses its own body, an
   what it learned, and it reads that before each next choice.
 - **It gets a character.** It also writes down what shows who it is, from what it does there and from the names of your saved chats. The
   chat knows this too, and what happened in its world, so it is the same Spedicus in both places.
+- **It goes to school.** A second figure lives there: Juniper, an owl, its teacher. About one move in three is a lesson. See below.
 - **You can be there.** Press **Join in** and walk with the arrow keys or WASD, or tap the ground. Say something, and Spedicus drops what
   it is doing to answer. Press **Like**, **Dislike** or **Remove** under **Things**: it remembers what you like.
 - **Drag** to look around and **scroll** to come closer.
@@ -159,6 +160,28 @@ What it learned and who it has become is under **Mind**, where you can make it f
 `.spedicus/world` in your home folder, apart from the model, so it stays when you change to another model. This is learning by notes: the
 model itself does not change. [LEARNING.md](LEARNING.md) is about that. In its world it cannot touch your files or run commands. With
 `--offline` it only builds. A private chat is never used for any of this.
+
+### School
+
+Juniper gives Spedicus a task, looks at the answer, shows how it is done if it was wrong, and lets it try again. The subjects are sums,
+percentages, units, clock times, weekdays, letters, alphabetical order, puzzles, reading closely, building, and facts about what stands in
+its world. After a mistake Spedicus writes one short rule for itself. New tasks are then answered with and without that rule, and it only
+stays if it does not make things worse. A rule that makes no difference in the long run goes too. Lessons get harder when they go well
+and easier when they do not.
+
+Teacher and pupil are the same AI model, and a model that learns from its own unchecked answers learns its own mistakes. So the AI never
+decides what is right here. The program makes the tasks and checks the answers, and a fact is only taught as it stands in a source: a file
+in your library, or Wikipedia. Without internet it teaches facts from your library only.
+
+Open **School** in the world to see each subject with its level, its last lessons and its rule. There you can:
+
+- press **Teach now** for five lessons in a row, or turn school off;
+- press **Forget** next to a rule or a fact that you do not want it to keep;
+- press **Take the test**: 30 tasks that it never practises, always the same ones, answered with and without its rules. This shows whether
+  the rules really help. On a PC without a graphics card it takes a good while.
+
+You can teach too: say "learn about whales", and that becomes the next lesson. When you ask something in the chat that fits a subject it had,
+the rule or the facts go along with your question. Your chat still always goes first, and stops a lesson.
 
 The 3D models come from [Objaverse](https://huggingface.co/datasets/allenai/objaverse), made by people who shared them on Sketchfab
 under CC BY 4.0 or CC0. **Things** names the maker of each one; name them too if you show the world to others. The list leaves out
