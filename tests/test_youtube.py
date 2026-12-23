@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from spedicus.agent import youtube
+from spedicus.agent import shorts, youtube
 from tests.test_agent import Base
 from tests.test_reading import UploadTests
 
@@ -98,6 +98,19 @@ class PostTests(Base):
         self.assertIn("Already posted", self.bad("post_video", video="Shorts/Hearts"))
         self.ok("post_video", video="Shorts/Hearts", visibility="private", again=True)
         self.assertIn("Visibility", self.bad("post_video", video="Shorts/Hearts", visibility="everyone", again=True))
+
+    def test_unconfirmed_facts_are_not_posted(self):
+        self.connect()
+        facts = self.box.folder / "Shorts/Hearts/facts.txt"
+        facts.write_text(f"{shorts.UNCONFIRMED}\n\nOK: Fine.\nNOT CONFIRMED: It has nine lives.\n", encoding="utf-8")
+        problem = self.bad("post_video", video="Shorts/Hearts")
+        self.assertIn("nine lives", problem)
+        self.assertNotIn("Fine", problem)
+        self.assertEqual(self.google.got, b"")
+        self.ok("post_video", video="Shorts/Hearts", unconfirmed=True)
+        facts.write_text(shorts.CONFIRMED, encoding="utf-8")
+        self.google.got = b""
+        self.ok("post_video", video="Shorts/Hearts", again=True)
 
     def test_it_goes_on_after_trouble(self):
         self.connect()

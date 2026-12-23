@@ -78,12 +78,14 @@ SPECS = [
           seconds=("integer", "Length, 15 to 60. Default 30."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
+          look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george.")),
     _spec("post_video", "Post a finished video to the user's YouTube channel. Only when the user asked for it to "
           "be posted. The title and text come from post.txt next to the video.", ["video"],
           video=("string", "The video file, such as Shorts/Title/video.mp4."),
           visibility=("string", "public (default), unlisted or private."),
-          again=("boolean", "Only if the user wants a video posted a second time.")),
+          again=("boolean", "Only if the user wants a video posted a second time."),
+          unconfirmed=("boolean", "Only if the user was told which facts are not confirmed and still wants it posted.")),
     _spec("run_command",
           f"Run a {Path(SHELL).name} command and return its output. "
           "Use this to run programs, and to copy, delete or search files. Not for renaming. "
@@ -307,16 +309,17 @@ class Toolbox:
         return text, (f"\n[Pages {first} to {last} of {book['total']}. Continue with first_page={last + 1}]"
                       if last < book["total"] else "")
 
-    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart"):
+    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
-            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(), pictures.strip(), voice)
+            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
+                                            pictures.strip(), voice, look)
         self.made.append(folder / "video.mp4")
         return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt.\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
 
-    def post_video(self, video, visibility="public", again=False):
+    def post_video(self, video, visibility="public", again=False, unconfirmed=False):
         path = self._path(video)
         path = path / "video.mp4" if path.is_dir() else path
         if not path.is_file():
@@ -328,6 +331,13 @@ class Toolbox:
         record = path.with_name(f"{path.stem} posted.txt")
         if record.exists() and not again:
             raise ValueError(f"Already posted: {record.read_text(encoding='utf-8').strip()}")
+        facts = path.with_name("facts.txt")
+        if facts.is_file() and not unconfirmed:
+            found = facts.read_text(encoding="utf-8")
+            if found.startswith(shorts.UNCONFIRMED):
+                bad = [l for l in found.splitlines() if l.startswith("NOT CONFIRMED: ")][1:]
+                raise ValueError("Not posted, because these facts could not be confirmed. Show them to the user and ask "
+                                 "whether to post it anyway:\n" + ("\n".join(bad) or "All of them: no source could be reached."))
         title, text = youtube.read_post(path.parent)
         address = self.youtube.post(path, title, text, visibility, self.stopping, self.tell)
         with open(record, "a", encoding="utf-8") as file:

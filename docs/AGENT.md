@@ -55,20 +55,27 @@ photos of text, using the same model it chats with. Nothing leaves your PC.
 ## Short videos
 
 Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
-job after another: research, write the script, check it against the sources, record the voiceover,
-find pictures, edit, and check the finished video. You get a 1080x1920 video with moving pictures
-and captions that follow the voice, and `post.txt` with a title, caption and hashtags. Both are in
-`Shorts` in the current folder.
+job after another: research, write the script, check the facts, record the voiceover, draw the
+animation, edit, and check the finished video. You get a 1080x1920 video with captions that follow
+the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
+folder.
 
-- **Your own words:** give it the exact script and it will not change them.
+- **Animation:** each line shows what it talks about, such as an octopus swimming or hearts beating.
+  The drawings are Google's free Noto emoji. Their maker has to be named, which `post.txt` does, so
+  keep that part when you post. It cannot draw things that have no emoji.
+- **Facts:** every line and the caption are compared with the words of the sources, one by one. A line
+  that adds something the sources do not say is written again, or left out. `facts.txt` shows what
+  each line rests on. Spedicus does not post a video with unconfirmed facts unless you say so.
+- **Your own words:** give it the exact script and it will not change them. It does tell you which
+  lines it could not confirm.
 - **Your own pictures or clips:** say which folder. It looks at the photos and matches them to the
   lines. Clips are used in order.
-- **Other pictures** come from Wikimedia Commons, only ones that may be used freely. If their maker
-  has to be named, that is in `post.txt`, so keep that part when you post. Without pictures you get
-  colored backgrounds.
+- **Real photos:** ask for photos. They come from Wikimedia Commons, only ones that may be used
+  freely, with their makers in `post.txt`. Lines without a good photo are animated.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
 - The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
-- Watch each video before you post it: the check catches made-up facts, but not all of them.
+- Watch each video before you post it. The check is strict, but a small model can still miss a mistake,
+  and it only knows what its sources say.
 
 ### Posting to YouTube
 

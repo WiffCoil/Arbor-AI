@@ -1,11 +1,12 @@
 import json
 import os
+import pathlib
 import re
 import shutil
 import unittest
 from unittest import mock
 
-from spedicus.agent import shorts, web
+from spedicus.agent import art, shorts, web
 from spedicus.agent.loop import Agent
 from tests.test_agent import Base, FakeModel, call
 from tests.test_reading import UploadTests
@@ -66,11 +67,11 @@ class ShortTests(Base):
     def test_pictures_are_looked_at_and_gaps_are_filled(self):
         pages = {"octopus": [{"address": "map", "credit": "1"}, {"address": "good", "credit": "2"}],
                  "octopus swimming": [], "sea floor": [{"address": "floor", "credit": "3"}]}
-        line = self.line(yes=lambda data: data != b"map")
+        line = self.line({"lines": []}, yes=lambda data: data != b"map")
         with mock.patch.object(shorts, "find_pictures", pages.get), \
                 mock.patch.object(web, "download", lambda address: address.encode()):
-            got = line.pictures(SCRIPT["lines"], "")
-        self.assertEqual([credit for _, credit in got], ["2", "2", "2", "3"])
+            got = line.pictures(SCRIPT["lines"], "", "photos")
+        self.assertEqual([credit for _, credit in got], ["2", art.CREDIT, art.CREDIT, "3"])
         self.assertEqual(got[0][0].read_bytes(), b"good")
 
     def test_a_site_that_is_down_is_not_asked_for_ever(self):
@@ -80,31 +81,87 @@ class ShortTests(Base):
             asked.append(words)
             raise web.WebError("no")
         lines = [{"say": "x", "show": str(n)} for n in range(8)]
-        line = self.line()
-        with mock.patch.object(shorts, "find_pictures", down):
-            self.assertEqual(line.pictures(lines, ""), [(None, "")] * 8)
+        line = self.line({"lines": []})
+        with mock.patch.object(shorts, "find_pictures", down), mock.patch.object(web, "download", down):
+            self.assertEqual(line.pictures(lines, "", "photos"), [({"place": "plain", "motion": "pop", "art": []}, "")] * 8)
         self.assertEqual(len(asked), 2)
-        self.assertIn("colored backgrounds", line.notes[0])
+        self.assertIn("it is animated", line.notes[0])
+        self.assertIn("without pictures", line.notes[1])
+
+    NOTES = ("From Octopus:\nOctopuses have three hearts. The systemic heart becomes inactive when the animal is swimming. "
+             "Thus the octopus tires quickly and prefers to crawl.")
+
+    def said(self, right=True, copied="Octopuses have three hearts.", truth=""):
+        return {"copied": copied, "missing": "", "right": right, "truth": truth}
+
+    def added(self, adds, *names, notes="inactive"):
+        return {"words": [{"a_word": n, "b_notes": notes, "c_adds": adds} for n in names]}
+
+    def test_a_line_needs_its_words_in_the_source(self):
+        # The model says yes, but quotes something that the source does not say.
+        self.assertFalse(self.line(self.said(copied="Squid evolved nine separate brains long ago.")).confirm("x", self.NOTES)["ok"])
+        self.assertTrue(self.line(self.said()).confirm("Octopuses have three hearts.", self.NOTES)["ok"])
+        # A made-up reason uses words that are not in the source, so the model is asked about those.
+        claim = "Its heart stops when swimming to conserve energy."
+        self.assertEqual(shorts.new_words(claim, self.NOTES), ["stops", "conserve", "energy"])
+        self.assertFalse(self.line(self.said(), self.added(True, "energy")).confirm(claim, self.NOTES)["ok"])
+        self.assertFalse(self.line(self.said(), self.added(False, "energy", notes="none")).confirm(claim, self.NOTES)["ok"])
+        self.assertTrue(self.line(self.said(), self.added(False, "stops")).confirm("Its heart stops.", self.NOTES)["ok"])
 
     def test_doubtful_lines_are_rewritten_or_left_out(self):
-        def wrong(**better):
-            return {"lines": [{"line": n, "notes": "", "right": f"n{n}" not in better, "truth": better.get(f"n{n}", "")}
-                              for n in (1, 2, 3, 4, 5, 99)]}
-        script = json.loads(json.dumps(SCRIPT))
-        line = self.line(wrong(n2="It also has blue blood.", n99="x"), wrong())
-        self.assertEqual([l["say"] for l in line.check(script, "notes")["lines"]][1], "It also has blue blood.")
-        self.assertEqual(line.notes, [])
-        # The caption is checked too.
-        line = self.line(wrong(n5="One heart stops."), wrong(), wrong(n5=""), wrong(n5=""))
-        for caption in ("One heart stops.", SCRIPT["title"]):
-            script = line.check(json.loads(json.dumps(SCRIPT)), "notes")
-            self.assertEqual((script["caption"], len(script["lines"]), line.notes), (caption, 4, []))
-        line = self.line(wrong(n2=""), wrong(n2=""), wrong(n1="", n2=""), wrong(n1="", n2=""))
-        script = line.check(json.loads(json.dumps(SCRIPT)), "")
-        self.assertEqual(len(script["lines"]), 3)
+        def fresh():
+            script = json.loads(json.dumps(SCRIPT))
+            script["lines"] = [{"say": s, "show": "octopus"} for s in ("Octopuses have three hearts.", "It has nine lives.",
+                               "The octopus tires quickly.", "The octopus prefers to crawl.")]
+            return {**script, "caption": "Octopuses crawl."}
+        good, bad = self.said(), self.said(False)
+        better = self.said(False, truth="Octopuses have three hearts.")
+        line = self.line(good, better, good, good, good, good)
+        self.assertEqual(line.check(fresh(), self.NOTES)["lines"][1]["say"], "Octopuses have three hearts.")
+        self.assertEqual((line.notes, line.sure), ([], True))
+        self.assertTrue(line.report().startswith(shorts.CONFIRMED))
+        # Still wrong after it was written again, and the caption is wrong too.
+        line = self.line(good, better, bad, good, good, bad)
+        script = line.check(fresh(), self.NOTES)
+        self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, SCRIPT["title"], True))
         self.assertIn("nine lives", line.notes[0])
-        self.assertEqual(len(line.check(script, "notes")["lines"]), 3)
-        self.assertIn("Check the script", line.notes[1])
+        self.assertNotIn("nine lives", line.report())
+        # Too little is left, or the user wrote the words: keep them and say so.
+        for final, answers in ((False, [good, bad, bad, good, good]), (True, [good, better, good, good, good])):
+            line = self.line(*answers)
+            self.assertEqual(len(line.check(fresh(), self.NOTES, final)["lines"]), 4)
+            self.assertFalse(line.sure)
+            self.assertIn("NOT CONFIRMED: It has nine lives.", line.report())
+        # Without sources nothing counts as confirmed.
+        line = self.line(*[good] * 5)
+        line.check(fresh(), "")
+        self.assertTrue(line.report().startswith(shorts.UNCONFIRMED))
+
+    def test_scenes_show_what_is_said(self):
+        self.assertEqual([art.by_name(w) for w in ("octopus swimming", "blood drops", "the rocket", "qwerty")],
+                         ["\U0001f419", "\U0001fa78", "\U0001f680", ""])
+        asked = []
+
+        def download(address):
+            asked.append(address)
+            if "1f680" in address and "gstatic" in address:
+                raise web.WebError("This page does not exist.")
+            return b"picture"
+        plan = {"lines": [{"motion": "beat", "place": "body", "things": ["\U0001fac0\U0001fac0", "\U0001fac0"]},
+                          {"motion": "zoom", "place": "space", "things": ["a rocket \U0001f680"]},
+                          {"motion": "swim", "place": "ocean", "things": ["an octopus"]}]}
+        self.box.online = True
+        line = self.line(plan)
+        with mock.patch.object(web, "download", download):
+            got = line.pictures(SCRIPT["lines"], "")
+        names = [[pathlib.Path(a).name for a in scene["art"]] for scene, _ in got]
+        self.assertEqual(names[:3], [["1fac0.webp"] * 3, ["1f680.png"], ["1f419.webp"]])
+        self.assertIn("Google", got[0][1])
+        self.assertEqual(len(asked), len(set(asked)))
+        before, self.box.online = len(asked), False  # The artwork is kept.
+        with mock.patch.object(web, "download", download):
+            self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
+        self.assertEqual(len(asked), before)
 
     def test_own_pictures_are_matched_to_the_lines(self):
         for name in ("a.jpg", "b.png", "notes.txt"):
@@ -120,10 +177,14 @@ class ShortTests(Base):
     def test_the_real_thing(self):
         """Installs the voice and the editor, so it needs the internet, and makes a video."""
         self.box.online = True
-        self.box.asker = lambda role, request, shape: {"title": "Tea: a test/try", "caption": "Cap.",
-                                                       "hashtags": ["tea time"], "show": ["tea"]}
-        self.box.judge = None
-        with mock.patch.object(shorts, "find_pictures", side_effect=web.WebError("no")):
+        self.box.library.add("Tea", "Tea is old. People drink it hot, or cold.")
+        answers = {id(shorts.CLAIM): self.said(copied="Tea is old. People drink it hot, or cold."),
+                   id(shorts.WORDS): self.added(False, "cap", notes="tea"),
+                   id(shorts.SHOTS): {"title": "Tea: a test/try", "caption": "Cap.", "hashtags": ["tea time"], "show": ["tea"]},
+                   id(art.PLAN): {"lines": [{"motion": "zoom", "place": "nature", "things": ["\u2615"]},
+                                            {"motion": "swim", "place": "ocean", "things": ["\U0001f419", "\u2615", "\u2615"]}]}}
+        self.box.asker, self.box.judge = lambda role, request, shape: answers[id(shape)], None
+        with mock.patch.object(web, "search", side_effect=web.WebError("no")):
             text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.")
         folder = self.box.folder / "Shorts" / "Tea a testtry"
         self.assertGreater((folder / "video.mp4").stat().st_size, 50_000)
@@ -133,7 +194,9 @@ class ShortTests(Base):
         self.assertIn("#teatime", (folder / "post.txt").read_text(encoding="utf-8"))
         self.assertEqual((folder / "script.txt").read_text(encoding="utf-8"),
                          "Tea is old.\nPeople drink it hot, or cold.\n")
-        self.assertIn("colored backgrounds", text)
+        self.assertNotIn("Tell the user", text)
+        self.assertIn("Google", (folder / "post.txt").read_text(encoding="utf-8"))
+        self.assertTrue((folder / "facts.txt").read_text(encoding="utf-8").startswith(shorts.CONFIRMED))
         self.assertTrue(re.search(r"Made a [3-8] second video", text), text)
         self.assertIn("no voice called zork", self.bad("make_short", topic="tea", script="Hi there.", voice="zork"))
         line = self.line()
