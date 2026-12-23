@@ -29,6 +29,13 @@ FILES = [ROOT / name for name in ("Spedicus.py", "Spedicus.cmd", "README.md")] +
     p for p in (ROOT / "spedicus").rglob("*") if p.is_file() and "__pycache__" not in p.parts]
 
 
+def spoiled(line):
+    """Spedicus.py with this at the start of its work."""
+    source, home = (ROOT / "Spedicus.py").read_text(encoding="utf-8"), "    home = Path.home()\n"  # Also with the line endings of Windows.
+    assert source.count(home) == 1
+    return source.replace(home, f"    {line}\n").encode()
+
+
 def program(github, made, **changes):
     """The files of a version, that looks for new ones at a pretended GitHub."""
     files = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in FILES}
@@ -187,8 +194,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual((self.folder / "README.md").read_text(encoding="utf-8"), "mine")
         self.assertEqual(len(list((self.home / ".spedicus" / "saves").glob("* before an update.zip"))), 1)
         # The next one crashes at the start, so the last one comes back by itself.
-        broken = (ROOT / "Spedicus.py").read_bytes().replace(b"    home = Path.home()\n", b"    raise RuntimeError('broken')\n")
-        self.release(C, "Oops", **{"Spedicus.py": broken})
+        self.release(C, "Oops", **{"Spedicus.py": spoiled("raise RuntimeError('broken')")})
         self.ask(body={"do": "check"})
         self.ask(body={"do": "update"})
         self.after(state["run"])
@@ -242,8 +248,7 @@ class UpdateTests(unittest.TestCase):
 
     def test_a_version_that_never_gets_ready_is_left_after_some_tries(self):
         self.start()
-        self.release(B, "Hangs", **{"Spedicus.py": (ROOT / "Spedicus.py").read_bytes().replace(
-            b"    home = Path.home()\n", b"    print('hanging', flush=True), time.sleep(99)\n")})
+        self.release(B, "Hangs", **{"Spedicus.py": spoiled("print('hanging', flush=True), time.sleep(99)")})
         self.ask(body={"do": "check"})
         self.ask(body={"do": "update"})
         for tries in range(1, 4):
@@ -296,12 +301,13 @@ class UpdateTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "Windows gives Ctrl+C to the whole window.")
     def test_ctrl_c_while_a_new_version_loads_is_not_a_failure(self):
         state = self.start()
-        self.release(B, "Slow", **{"Spedicus.py": (ROOT / "Spedicus.py").read_bytes().replace(
-            b"    home = Path.home()\n", b"    print('slow', flush=True), time.sleep(99)\n")})
+        self.release(B, "Slow", **{"Spedicus.py": spoiled("print('slow', flush=True), time.sleep(99)")})
         self.ask(body={"do": "check"})
         self.ask(body={"do": "update"})
-        while "slow" not in self.said():
+        end = time.monotonic() + 40
+        while "slow" not in self.said() and time.monotonic() < end:
             time.sleep(0.1)
+        self.assertIn("slow", self.said())
         os.killpg(self.process.pid, signal.SIGINT)
         self.process.wait(20)
         self.assertNotIn("Going back", self.said())
@@ -437,7 +443,7 @@ class FetchTests(unittest.TestCase):
 
     def test_strange_downloads_are_refused(self):
         self.assertEqual(self.fetched(pack({"a/b.py": b"1"}, A[0])), {"a/b.py": b"1"})
-        for name in ("../evil.py", "a/../../evil.py", "C:/evil.py", "a\\b.py", "nul"):
+        for name in ("../evil.py", "..\\\\evil.py", "a/../../evil.py", "C:/evil.py", "nul") + (() if sys.platform == "win32" else ("a\\b.py",)):  # Windows itself reads that as a/b.py.
             with self.assertRaises(update.UpdateError):
                 self.fetched(pack({name: b"1"}, A[0]))
         for data in (pack({"a.py": b"1"}, B[0]), pack({"a.py": b"1"}, A[0])[:-60], b"<html>"):
