@@ -13,13 +13,13 @@ from arbor.checkpoint import load_checkpoint
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="arbor-core-v0.5.pt")
+    parser.add_argument("--model", default="arbor-core-v0.6.pt")
     parser.add_argument("--neural-only", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(2)
     model = load_checkpoint(args.model)
     print("Arbor Core | experimental single-turn model | /quit to exit")
-    print("Try: What is your name?  or  Is 42 greater than 17?")
+    print("Try: Factors of 36  or  Is 7 a factor of 49?")
     while True:
         try:
             prompt = input("You> ").strip()

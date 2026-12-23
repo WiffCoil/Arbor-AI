@@ -1,4 +1,6 @@
-# Arbor AI — independent local language model (experimental v0.5)
+# Arbor AI — independent local language model (experimental v0.6)
+
+See [factor training and evaluation](docs/FACTORS.md) for v0.6, including how to run the trained checkpoint.
 
 Run `python Basics.py` for offline math and logic with standard Python. See the [v0.5 guide](docs/BASICS.md) for examples, neural scores and solver limits.
 

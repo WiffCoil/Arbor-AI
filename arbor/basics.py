@@ -4,7 +4,7 @@ from fractions import Fraction
 import math
 import re
 
-from . import logic_engine, math_engine
+from . import factors, logic_engine, math_engine
 
 
 def discrete(q):
@@ -82,7 +82,7 @@ def solve(text):
     text = " ".join(text.split())
     if not text:
         return None
-    for engine in (discrete, logic_engine.solve, math_engine.solve):
+    for engine in (factors.solve, discrete, logic_engine.solve, math_engine.solve):
         try:
             answer = engine(text)
         except (ValueError, ArithmeticError, RecursionError):
