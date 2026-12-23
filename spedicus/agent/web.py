@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, quote_plus, urljoin, urlsplit
 
 AGENT = "Mozilla/5.0 (compatible; Spedicus personal assistant)"
 MAX_BYTES = 3_000_000
+MAX_PICTURE = 25_000_000
 LONGEST_WAIT = 30  # Seconds to wait when a site asks for a pause.
 SEARCH = "https://html.duckduckgo.com/html/?q="
 WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
@@ -44,22 +45,57 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
 def fetch(url):
     """Return (final address, content type, text)."""
+    return _open(url, _as_text)
+
+
+def download(url):
+    """Return the bytes of a picture."""
+    def as_picture(reply):
+        if not reply.headers.get_content_type().startswith("image/"):
+            raise WebError("This is not a picture.")
+        raw = reply.read(MAX_PICTURE + 1)
+        if len(raw) > MAX_PICTURE:
+            raise WebError("This picture is too large.")
+        return raw
+    return patiently(lambda: _open(url, as_picture))
+
+
+def patiently(attempt):
+    """Try once more if a site asks for a short pause."""
+    try:
+        return attempt()
+    except WebError as exc:
+        if exc.wait is None or exc.wait > LONGEST_WAIT:
+            raise
+        time.sleep(exc.wait + 1)
+        return attempt()
+
+
+def patient_fetch(url):
+    return patiently(lambda: fetch(url))
+
+
+def _as_text(reply):
+    kind = reply.headers.get_content_type()
+    if not (kind.startswith("text/") or "json" in kind or "xml" in kind):
+        raise WebError(f"This is a {kind} file, not a page that can be read.")
+    raw = reply.read(MAX_BYTES)
+    charset = reply.headers.get_content_charset() or "utf-8"
+    try:
+        text = raw.decode(charset, "replace")
+    except LookupError:
+        text = raw.decode("utf-8", "replace")
+    return reply.geturl(), kind, text
+
+
+def _open(url, use):
     check_address(url)
     request = urllib.request.Request(url, headers={
         "User-Agent": AGENT, "Accept": "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
         "Accept-Language": "en"})
     try:
         with urllib.request.build_opener(_Redirects).open(request, timeout=20) as reply:
-            kind = reply.headers.get_content_type()
-            if not (kind.startswith("text/") or "json" in kind or "xml" in kind):
-                raise WebError(f"This is a {kind} file, not a page that can be read.")
-            raw = reply.read(MAX_BYTES)
-            charset = reply.headers.get_content_charset() or "utf-8"
-            try:
-                text = raw.decode(charset, "replace")
-            except LookupError:
-                text = raw.decode("utf-8", "replace")
-            return reply.geturl(), kind, text
+            return use(reply)
     except urllib.error.HTTPError as exc:
         problem = WebError("The site says it is getting too many requests." if exc.code == 429
                            else f"The site answered with error {exc.code}.")
@@ -164,13 +200,7 @@ def search(query, limit=6):
         problem = str(exc)
     # DuckDuckGo sometimes turns programs away. Take the no, and use Wikipedia.
     try:
-        try:
-            reply = fetch(WIKIPEDIA + quote_plus(query))
-        except WebError as exc:
-            if exc.wait is None or exc.wait > LONGEST_WAIT:
-                raise
-            time.sleep(exc.wait + 1)
-            reply = fetch(WIKIPEDIA + quote_plus(query))
+        reply = patient_fetch(WIKIPEDIA + quote_plus(query))
         hits = json.loads(reply[2])["query"]["search"]
     except (WebError, ValueError, KeyError, TypeError) as exc:
         raise WebError(f"Search is not working right now. DuckDuckGo: {problem} Wikipedia: {exc} "

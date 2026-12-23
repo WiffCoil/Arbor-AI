@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, web
+from . import addons, shorts, web
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -71,6 +71,13 @@ SPECS = [
           old=("string", "Text to replace. Must appear exactly once."),
           new=("string", "Text to put in its place.")),
     _MOVE,
+    _spec("make_short", "Make a finished vertical video for TikTok, Reels or Shorts, with a voiceover, captions "
+          "and pictures. It does everything from research to editing, and takes several minutes.", ["topic"],
+          topic=("string", "What it is about, as specific as possible."),
+          seconds=("integer", "Length, 15 to 60. Default 30."),
+          script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
+          pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
+          voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george.")),
     _spec("run_command",
           f"Run a {Path(SHELL).name} command and return its output. "
           "Use this to run programs, and to copy, delete or search files. Not for renaming. "
@@ -131,6 +138,7 @@ class Toolbox:
     # The agent fills this in.
     reader = None
     looker = None  # The same, for a picture.
+    asker = judge = None  # The same, with answers in a fixed shape. See shorts.py.
     tell = staticmethod(lambda text: None)  # Shows the user how a long job is going.
     private = False
     chat = None  # The saved chat being worked on, noted in the log so it can be wiped.
@@ -143,6 +151,7 @@ class Toolbox:
         self.approve = approve
         self.library = Library(library or self.home / "library", self.home / "library-index.db")
         self.online = online
+        self.made = []  # Finished files for the page to show.
         self.specs = SPECS + LIBRARY_SPECS + (WEB_SPECS if online else [])
         self.stopping = threading.Event()
 
@@ -290,6 +299,15 @@ class Toolbox:
         last = book["pages"][-1]["page"]
         return text, (f"\n[Pages {first} to {last} of {book['total']}. Continue with first_page={last + 1}]"
                       if last < book["total"] else "")
+
+    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart"):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            line = shorts.Line(self, self.asker, self.judge, temp)
+            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(), pictures.strip(), voice)
+        self.made.append(folder / "video.mp4")
+        return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt.\n"
+                f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
+                + "\n".join(f"Tell the user: {note}" for note in line.notes))
 
     def write_file(self, path, content):
         target = self._path(path)

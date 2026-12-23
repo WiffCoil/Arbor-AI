@@ -52,6 +52,25 @@ photos of text, using the same model it chats with. Nothing leaves your PC.
 - Check numbers that matter. It read our three test pictures without a mistake, but it can misread
   a bad photo, and handwriting is untested.
 
+## Short videos
+
+Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
+job after another: research, write the script, check it against the sources, record the voiceover,
+find pictures, edit, and check the finished video. You get a 1080x1920 video with moving pictures
+and captions that follow the voice, and `post.txt` with a title, caption and hashtags. Both are in
+`Shorts` in the current folder.
+
+- **Your own words:** give it the exact script and it will not change them.
+- **Your own pictures or clips:** say which folder. It looks at the photos and matches them to the
+  lines. Clips are used in order.
+- **Other pictures** come from Wikimedia Commons, only ones that may be used freely. If their maker
+  has to be named, that is in `post.txt`, so keep that part when you post. Without pictures you get
+  colored backgrounds.
+- **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
+- The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
+- It does not post by itself yet. Watch each video first: the check catches made-up facts, not all
+  of them. TikTok, Instagram and YouTube have rules about labelling AI-made content.
+
 ## Private chats
 
 **New private chat** works like a private browser window. The chat is never saved, nothing is

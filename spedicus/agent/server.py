@@ -1,5 +1,6 @@
 """The chat page and its local server."""
 import json
+import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -42,6 +43,35 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             self._send(403, {"error": "Only Spedicus's own page can use this."})
             return False
 
+        def _send_file(self, path):
+            """Send a video, or the part of it that the player asks for."""
+            try:
+                file = open(path, "rb")
+            except OSError:
+                return self._send(404, {"error": "That file is gone."})
+            with file:
+                size = file.seek(0, 2)
+                part = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+                first = int(part[1]) if part else 0
+                last = min(int(part[2]) if part and part[2] else size - 1, size - 1)
+                if first > last:
+                    return self._send(416, {"error": "There is no such part."})
+                self.send_response(206 if part else 200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(last - first + 1))
+                if part:
+                    self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+                self.end_headers()
+                file.seek(first)
+                left = last - first + 1
+                try:
+                    while left and (piece := file.read(min(left, 1 << 18))):
+                        self.wfile.write(piece)
+                        left -= len(piece)
+                except OSError:
+                    pass  # The player has seen enough.
+
         def _state(self):
             self._send(200, {
                 "model": agent.llm.model, "folder": str(agent.toolbox.folder),
@@ -59,6 +89,13 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(200, PAGE.read_bytes(), "text/html")
             elif url.path == "/api/state":
                 self._state()
+            elif url.path == "/file":
+                # Only files that Spedicus made and showed in this chat.
+                path = parse_qs(url.query).get("path", [""])[0]
+                if path in {m["path"] for m in list(agent.shown) if m["role"] == "file"}:
+                    self._send_file(Path(path))
+                else:
+                    self._send(404, {"error": "Not found"})
             elif url.path == "/api/search" and agent.chats:
                 self._send(200, agent.chats.list(parse_qs(url.query).get("q", [""])[0][:200]))
             else:

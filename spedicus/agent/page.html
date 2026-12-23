@@ -25,6 +25,7 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
 dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
+.film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 #remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
 #settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
@@ -96,7 +97,7 @@ paint();day.onchange=paint;
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -121,6 +122,7 @@ function handle(e){wait?.remove();wait=null;
   else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
+  else if(e.type=='file'){film(e.path);wait=busy()}
   else if(e.type=='progress'){add('div','note',e.text);wait=busy()}
   else if(e.type=='check'){bubble=thought=null;add('div','note','Checking that this was really done…');wait=busy()}
   else if(e.type=='done')finished=true;
@@ -201,7 +203,8 @@ function ideas(items){$('review').hidden=!items.length;$('review').textContent=`
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
 setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>ideas(s.suggestions)).catch(()=>{})},30000);
 let replaying=false;
-function past(m){if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
+function film(path){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove()}
+function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
 function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');log.scrollTop=log.scrollHeight;status(s)}
 function status(s){secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';

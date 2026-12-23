@@ -45,4 +45,12 @@ jobs:
           winget show -e --id Python.Python.3.13 --accept-source-agreements | Select-String "Found|No package"
           winget show -e --id Ollama.Ollama --accept-source-agreements | Select-String "Found|No package"
       - name: Run agent tests
-        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests tests.test_reading -v
+        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests tests.test_reading tests.test_shorts -v
+        env:
+          SPEDICUS_SAMPLE: sample.mp4
+      - name: Print frames of the video made on Windows, as a small JPEG in base64
+        shell: bash
+        run: |
+          python -m pip install -q imageio-ffmpeg==0.8.2
+          "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" -v error -y -i sample.mp4 -vf "fps=1,scale=216:-1,tile=4x1" -frames:v 1 -q:v 6 frames.jpg
+          echo "FRAMES $(base64 -w0 frames.jpg)"
