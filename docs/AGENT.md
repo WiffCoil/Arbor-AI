@@ -56,6 +56,31 @@ their sources. Drop in your own `.txt`, `.md`, `.csv`, `.json` or `.html` files 
 search those too. Edit or delete files whenever you like. See [LEARNING.md](LEARNING.md) for
 how it learns.
 
+## Letting other people talk to it
+
+Start it with guests turned on:
+
+```
+python Spedicus.py --guests
+```
+
+The black window shows an address and an invite code. Anyone on your Wi-Fi who has both can open
+the address and chat. Windows may ask whether to allow Python through the firewall; choose
+private networks only.
+
+- **Guests cannot reach your PC.** Their helper has no files, commands, internet, memories or
+  chats of yours. It can use a calculator and read the `Shared` folder inside
+  `Spedicus-Library`, so keep private things out of that folder.
+- **You decide what it learns.** What guests teach waits under *suggestions from guests* on your
+  page. *Teach it this* saves it in `Shared`, with their name. Read it first: people can be wrong
+  or up to mischief.
+- **You go first.** There is one model, so guests wait their turn, and your message interrupts theirs.
+- Delete `.spedicus/guest-code.txt` and restart to change the code. Restarting also signs everyone out.
+
+This is for your own network, and it is not encrypted. Reaching it from the internet needs a
+tunnel or hosting service, which is not set up here. If you add one, point it only at the guest
+port, 7861. **Never expose port 7860**: that page can run anything on your PC.
+
 ## How it behaves
 
 It is told to obey you without lecturing, never to lie, and to stay within its limits.
@@ -118,6 +143,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/loop.py` | Asks the model, runs its tools, repeats; also its instructions |
 | `spedicus/agent/tools.py` | The actions it can take |
 | `spedicus/agent/chats.py` | Saves conversations |
+| `spedicus/agent/guests.py`, `guest.html` | The separate door for guests |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |

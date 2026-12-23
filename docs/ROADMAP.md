@@ -5,11 +5,12 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
+- Guest access on your own network, with suggestions you approve
 
 ## Next
-1. **Guest access**: let other people talk to it safely, and suggest things to teach it
-2. **Voice**: talk to it and hear it answer
-3. **Image generation**: which model fits depends on the graphics card
+1. **Voice**: talk to it and hear it answer
+2. **Image generation**: which model fits depends on the graphics card
+3. **Guest access from the internet**: needs a tunnel or hosting service, and a decision on who may join
 4. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
 
 ## Housekeeping

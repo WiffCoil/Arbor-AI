@@ -1,14 +1,18 @@
 """Start Spedicus's local agent and open it in your browser."""
 import argparse
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
 
 from spedicus.agent.chats import Chats
+from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
+                                   shared_library)
 from spedicus.agent.llm import ModelError, Ollama
 from spedicus.agent.loop import Agent
 from spedicus.agent.server import make_server
@@ -49,6 +53,16 @@ def pick_model():
     return model
 
 
+def own_address():
+    """This computer's address on the home network. Nothing is sent."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return probe.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
 def ready(llm):
     """Make sure the engine is running and the model is downloaded."""
     if not llm.running():
@@ -83,6 +97,9 @@ def main():
                         help="folder of notes and documents it can search "
                              "(default: Spedicus-Library in your home folder)")
     parser.add_argument("--offline", action="store_true", help="turn off web search and reading")
+    parser.add_argument("--guests", action="store_true",
+                        help="let people on your network talk to it, without access to your PC")
+    parser.add_argument("--guest-port", type=int, default=7861)
     parser.add_argument("--context", type=int, default=16384,
                         help="tokens the model can hold at once; lower it if replies are slow")
     parser.add_argument("--port", type=int, default=7860)
@@ -114,14 +131,24 @@ def main():
     if llm.on_graphics_card() is False:
         print("Note: the model is not fully on a graphics card, so replies will be slow.\n"
               "See \"If it is slow\" in docs/AGENT.md.")
+    data, desk = home / ".spedicus", Desk()
+    suggestions = Suggestions(data / "suggestions.json", shared_library(toolbox.library.folder, data))
     try:
-        server = make_server(agent, args.port)
+        server = make_server(agent, args.port, desk, suggestions)
     except OSError:
         sys.exit(f"Port {args.port} is in use. Spedicus may already be open; "
                  f"if not, try: python Spedicus.py --port {args.port + 1}")
     address = f"http://127.0.0.1:{args.port}"
     print(f"Spedicus is running at {address}\n"
           "It acts without asking first. Press Ctrl+C here to quit.", flush=True)
+    if args.guests:
+        code = invite_code(data)
+        try:
+            guests = make_guest_server(llm, desk, data, suggestions, code, port=args.guest_port)
+        except OSError:
+            sys.exit(f"Port {args.guest_port} is in use. Try --guest-port {args.guest_port + 1}")
+        threading.Thread(target=guests.serve_forever, daemon=True).start()
+        print(f"Guests on your network: http://{own_address()}:{args.guest_port}  Invite code: {code}", flush=True)
     if not args.no_browser:
         webbrowser.open(address)
     try:

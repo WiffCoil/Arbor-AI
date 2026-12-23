@@ -30,4 +30,4 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run agent tests
-        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats -v
+        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests -v
