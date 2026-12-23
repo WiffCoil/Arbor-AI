@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, guard, shorts, web, youtube
+from . import addons, guard, paint, shorts, web, youtube
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -82,6 +82,13 @@ SPECS = [
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
+    _spec("make_picture", "Make a new picture, drawing or photo of anything, from a description. Use this whenever the user "
+          "wants an image. Takes from a few seconds to several minutes.", ["prompt"],
+          prompt=("string", "In English, everything that should be seen, in two or three sentences: what the user asked "
+                       "for, the surroundings, the light, and the style, such as photo, cartoon or oil painting. Put any "
+                       "words that should be in the picture in quotes."),
+          shape=("string", "square (default), tall or wide."),
+          file_name=("string", "Short, without an ending.")),
     _spec("post_video", "Post a finished video to the user's YouTube channel. Only when the user asked for it to "
           "be posted. The title and text come from post.txt next to the video.", ["video", "visibility"],
           video=("string", "The video file, such as Shorts/Title/video.mp4."),
@@ -150,6 +157,7 @@ class Toolbox:
     looker = None  # The same, for a picture.
     asker = judge = None  # The same, with answers in a fixed shape. See shorts.py.
     tell = staticmethod(lambda text: None)  # Shows the user how a long job is going.
+    rest = staticmethod(lambda: None)  # Takes the chat model off the graphics card for a while.
     private = False
     chat = None  # The saved chat being worked on, noted in the log so it can be wiped.
 
@@ -323,6 +331,18 @@ class Toolbox:
                 "and what each line rests on in facts.txt.\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
+
+    def make_picture(self, prompt, shape="square", file_name=""):
+        made, work, card = paint.paint(self, prompt, shape.strip().lower() or "square")
+        try:
+            name = file_name.strip() or " ".join(re.findall(r"\w+", prompt)[:6])
+            target = self.free_name(re.sub(r"\.(png|jpe?g|webp)$", "", name, flags=re.I) + ".png")
+            shutil.move(made, target)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        self.made.append(target)
+        return (f"Made the picture and showed it to the user: {target}"
+                + ("" if card else "\nTell the user: no graphics card could be used, so it was slow and the picture is small."))
 
     def _agreed(self, what):
         """Whether the user has spoken since this was refused. The model cannot agree for them."""

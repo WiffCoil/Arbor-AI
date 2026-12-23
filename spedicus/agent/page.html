@@ -25,7 +25,7 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
 dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
-.film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.film img{display:block;max-width:min(520px,100%);max-height:70vh;border-radius:12px}.film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 .protocol{margin:14px 18px;border:2px solid var(--bad);border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-weight:600}
 #bots{width:min(600px,calc(100vw - 24px))}#bots h2{flex:1}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision .row{margin-top:6px;flex-wrap:wrap}.decision input{flex:1;min-width:160px}#ruled{flex:1}a{color:var(--leaf)}
 #remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
@@ -107,7 +107,7 @@ paint();day.onchange=paint;
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',post_video:'Posted',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',make_picture:'Made a picture of',post_video:'Posted',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -129,7 +129,7 @@ function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
-  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
+  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.prompt??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
   else if(e.type=='file'){film(e.path);wait=busy()}
@@ -232,7 +232,8 @@ $('saverules').onclick=()=>boss({rules:$('rules').value}).then(s=>{$('rules').va
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
 setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>{ideas(s.suggestions);if(s.leak&&!leaked)handle({type:'protocol',text:s.leak})}).catch(()=>{})},30000);
 let replaying=false;
-function film(path){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove()}
+function film(path){if(/\.png$/i.test(path))return photo(path);const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove()}
+function photo(path){const i=document.createElement('img'),a=document.createElement('a'),d=add('div','film'),p=document.createElement('p');i.alt='The picture Spedicus made';i.src=a.href='/file?path='+encodeURIComponent(path);a.target='_blank';a.append(i);p.textContent=path;d.append(a,p);i.onerror=()=>a.remove()}
 function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
 function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');log.scrollTop=log.scrollHeight;status(s)}
