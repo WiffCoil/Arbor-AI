@@ -123,6 +123,7 @@ class Agent:
     guarded = True
     working = False
     character = staticmethod(lambda: "")  # Who it has become in its own world; see world.py.
+    learned = staticmethod(lambda text: "")  # What it learned at school there that helps with a question.
 
     def __init__(self, llm, toolbox, chats=None):
         self.llm = llm
@@ -319,7 +320,7 @@ class Agent:
 
     def _answer(self, text, think):
         hint = self.toolbox.library.hint(text)
-        note = f"\n\n[Possibly useful in the library: {', '.join(hint)}]" if hint else ""
+        note = (f"\n\n[Possibly useful in the library: {', '.join(hint)}]" if hint else "") + self.learned(text)
         self.messages.append({"role": "user", "content": text + note})
         self.shown.append({"role": "user", "text": text})
         try:

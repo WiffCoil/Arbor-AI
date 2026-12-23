@@ -255,6 +255,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     world.forget(data["forget"])
                 if data.get("remove") is True:
                     world.remove(data.get("thing"))
+                if isinstance(data.get("school"), dict):
+                    world.teach(on=data["school"].get("on"), lessons=data["school"].get("lessons") is True, test=data["school"].get("test") is True)
                 self._send(200, world.view(data.get("have")))
             except (ValueError, OSError) as exc:
                 self._send(400, {"error": str(exc)})

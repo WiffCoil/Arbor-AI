@@ -26,6 +26,7 @@ import urllib.request
 from pathlib import Path
 
 from .library import words
+from .teacher import LOOKS, NAME, School, touch
 
 SIZE = 40  # The world goes this far from the middle in each direction, in steps.
 MOST, KEPT, LESSONS, TRAITS = 90, 200, 12, 8  # Things in the world, lines in the diary, lessons, lines about itself.
@@ -150,12 +151,6 @@ All that you did there lately:
 {last}"""
 
 
-def _touch(one, other):
-    """Whether two parts share a face or a space. A part is [x, y, z, width, height, depth, ...] with x and z in its middle."""
-    return (abs(one[0] - other[0]) <= (one[3] + other[3]) / 2 and abs(one[2] - other[2]) <= (one[5] + other[5]) / 2
-            and one[1] <= other[1] + other[4] and other[1] <= one[1] + one[4])
-
-
 def _above(one, other):
     return abs(one[0] - other[0]) < (one[3] + other[3]) / 2 and abs(one[2] - other[2]) < (one[5] + other[5]) / 2
 
@@ -164,7 +159,7 @@ def settle(parts):
     """What the model draws often floats. Let each part that hangs in the air fall onto what is under it."""
     done = []
     for part in sorted(parts, key=lambda p: p[1]):
-        if part[1] > 0 and not any(_touch(part, other) for other in done):
+        if part[1] > 0 and not any(touch(part, other) for other in done):
             part = [*part]
             part[1] = max([other[1] + other[4] for other in done if _above(part, other)], default=0)
         done.append(part)
@@ -276,6 +271,7 @@ class World:
         for part, lines in (self._read(self.folder / "self.json") or {}).items():
             if part in self.mind and isinstance(lines, list) and all(isinstance(line, str) for line in lines):
                 self.mind[part] = lines
+        self.school = School(self)
         try:  # A damaged world must not keep Spedicus from starting, or the chat from working.
             self.character(), self.view(), self.state and (self.state["awake"], self.state["heard"])
         except (KeyError, TypeError, AttributeError, ValueError):
@@ -286,7 +282,7 @@ class World:
             except OSError:
                 pass
         self.seen = 0
-        agent.character = self.character
+        agent.character, agent.learned = self.character, self.school.hint
 
     @staticmethod
     def _read(path):
@@ -307,7 +303,7 @@ class World:
             state = self.state
             version = f"{state['born']}/{state['version']}" if state else ""
             return {"version": version, "awake": self.wanted, "doing": self.doing, "problem": self.problem, "size": SIZE,
-                    "world": json.loads(json.dumps({**state, **self.mind})) if state and version != have else None,
+                    "world": json.loads(json.dumps({**state, **self.mind, "school": self.school.view()})) if state and version != have else None,
                     "show": [t["id"] for t in state["things"] if t["look"] == "wanted" and t["id"] not in self.pictures] if state else []}
 
     def live(self, on):
@@ -347,7 +343,20 @@ class World:
         with self.lock:
             for part in ("lessons", "traits"):
                 self.mind[part] = [known for known in self.mind[part] if known != line]
+            self.school.forget(line)
             self._save()
+
+    def teach(self, **wish):
+        """The owner turns school on or off, or wants a row of lessons or a test now."""
+        with self.lock:
+            if not self.state:
+                raise ValueError("There is nobody there yet.")
+            self.school.ask_for(**wish)
+            self._save()
+        if wish.get("on") is False and self.doing.startswith(("at school", "taking a test")):
+            self._interrupt()
+        elif self.school.busy():
+            self.live(True)
 
     def hear(self, text, at=None):
         """The owner says something, perhaps from where their own figure stands. Spedicus drops what it is doing to answer."""
@@ -361,6 +370,7 @@ class World:
             elif at is None:  # They left, or never joined in.
                 self.state["owner"] = None
             self._note("owner", text)
+            self.school.heard(text)
             self._save()
         self._interrupt()
         self.wake.set()
@@ -429,19 +439,19 @@ class World:
                 if failed == 5:
                     self.problem, self.wanted, failed = f"Spedicus fell asleep. {exc}", False, 0
             self.doing = ""
-            self.wake.wait((REST if self._watched() else ALONE) * (1 + 2 * failed))
+            self.wake.wait((REST if self._watched() or self.school.busy() else ALONE) * (1 + 2 * failed))
 
     def _watched(self):
         return time.monotonic() - self.seen < WATCHED
 
-    def _ask(self, request, shape, pictures=None, role=ROLE):
+    def _ask(self, request, shape, pictures=None, role=ROLE, steady=None):
         if not self.desk.take_as_guest(self):
             raise RuntimeError("The model is busy.")
         try:
             self.agent.toolbox.stopping.clear()
             if self.called:  # Between two questions.
                 raise RuntimeError("Spedicus was interrupted.")
-            return self.agent._fill_in(role, request, shape, pictures, steady=role == BUILDER and shape != PLAN)
+            return self.agent._fill_in(role, request, shape, pictures, steady=role == BUILDER and shape != PLAN if steady is None else steady)
         finally:
             self.desk.leave()
 
@@ -449,7 +459,7 @@ class World:
         if self.state:
             self.state["version"] += 1
         self.folder.mkdir(parents=True, exist_ok=True)
-        for path, what in ((self.path, self.state), (self.folder / "self.json", self.mind)):
+        for path, what in ((self.path, self.state), (self.folder / "self.json", self.mind), (self.school.path, self.school.data)):
             if what is None:  # The owner started over.
                 continue
             draft = path.with_suffix(".tmp")
@@ -470,6 +480,8 @@ class World:
             return self._look(state, new)
         if state["turn"] and state["turn"] % THINK_EVERY == 0 and state["looked"] != state["turn"] and not state["heard"]:
             return self._look_back(state)
+        if not state["heard"] and self.school.due(state):
+            return self.school.step(state)
         self.doing, heard = "thinking", list(state["heard"])
         request = f"{self._around()}\n\n{NEXT}"
         if heard:
@@ -612,6 +624,7 @@ class World:
         things = "\n".join(f"- {t['name']} ({self._way(t)}{opinion[t['liked']]})" for t in near[:30])
         facts = "\n".join(f"- {fact}" for fact in self.agent.toolbox.facts()[-10:])
         return (f"Your world is called {state['name']}. {state['about']}\nYour body: {state['body']['about']}\n{self._traits()}"
+                + (f"{NAME}, an owl, lives here too and is your teacher.\n" if "teacher" in state else "") +
                 f"Your goal: {state['goal']}\n\nWhat stands in your world:\n{things}\n\nWhat happened last:\n{self._done(days, True)}\n\n"
                 f"What you learned here:\n{self._lessons()}" + (f"\n\nWhat you know about your owner:\n{facts}" if facts else ""))
 
@@ -632,7 +645,7 @@ class World:
             if not state:
                 return ""
             things = ", ".join(t["name"] for t in state["things"] if not t["given"]) or "nothing yet"
-            last = "\n".join([f"- {d['text']}" for d in state["diary"] if d["kind"] in ("move", "look", "rated")][-3:]) or "- nothing yet"
+            last = "\n".join([f"- {d['text'][:300]}" for d in state["diary"] if d["kind"] in ("move", "look", "rated", "school")][-3:]) or "- nothing yet"
             return (CHARACTER.format(name=state["name"], about=state["about"], body=state["body"]["about"], things=things, last=last)
                     + ("\n" + self._traits().strip() if self.mind["traits"] else ""))
 
@@ -640,9 +653,33 @@ class World:
 
     def _draw(self, state, what, advice=""):
         self.doing = f"building: {what}"
-        plan = self._ask(f"What you learned here:\n{self._lessons()}\n\n{DRAW.replace('{what}', what)}{advice}", PLAN, role=BUILDER)
-        return settle([[right, max(up, 0), front, *part["size"], part["shape"], COLORS[part["paint"]]]
-                       for part in plan["parts"] for right, up, front in [part["spot"]]])
+        rule = self.school.rule("building")
+        return self._stand(self.plan(what, f"What you learned here:\n{self._lessons()}" + (f"\n- {rule['text']}" if rule else "") + "\n\n", advice))
+
+    def plan(self, what, known, advice):
+        """The parts as the model wants them."""
+        plan = self._ask(f"{known}{DRAW.replace('{what}', what)}{advice}", PLAN, role=BUILDER)
+        return [[right, max(up, 0), front, *part["size"], part["shape"], part["paint"]] for part in plan["parts"] for right, up, front in [part["spot"]]]
+
+    @staticmethod
+    def _stand(parts):
+        return settle([[*part[:7], COLORS[part[7]]] for part in parts])
+
+    def put(self, state, what, parts):
+        """What it built at school stays, if there is room."""
+        made = {"parts": self._stand(parts)}
+        spot = None if self._find(what) or len(state["things"]) >= MOST else self._room("", *self._half(made))
+        if spot:
+            self._place(what, *spot, made)
+            state["path"] = []
+            self._go(state["things"][-1])
+            self.meet(state)
+
+    def meet(self, state):
+        """The teacher walks up to Spedicus."""
+        teacher = state.setdefault("teacher", {"x": -11, "z": 0, "path": [], "facing": [0, 0], "body": LOOKS})
+        self._go({"x": state["x"], "z": state["z"], "deep": 0}, teacher)
+        state["facing"] = [teacher["x"], teacher["z"]]
 
     def _bring(self, state, what):
         """Search the free 3D models, choose one and download it."""
@@ -749,9 +786,10 @@ class World:
         return next((s for s in spots if self._free(*s, wide, deep) and not (
             abs(s[0] - self.state["x"]) < wide + 1 and abs(s[1] - self.state["z"]) < deep + 1)), None)
 
-    def _go(self, thing):
-        """Walk up to a thing, around what is in the way."""
-        start = round(self.state["x"]), round(self.state["z"])
+    def _go(self, thing, who=None):
+        """Walk up to a thing, around what is in the way. Spedicus does, or the teacher."""
+        who = who or self.state
+        start = round(who["x"]), round(who["z"])
         x, z = thing["x"], thing["z"]
 
         def away(spot):  # In front is best: that is the side it was made to be seen from.
@@ -771,6 +809,6 @@ class World:
         while spot:
             path.append(spot)
             spot = came[spot]
-        self.state["path"] = [list(s) for s in reversed(path)]
-        self.state["x"], self.state["z"] = end
-        self.state["facing"] = [x, z]
+        who["path"] = [list(s) for s in reversed(path)]
+        who["x"], who["z"] = end
+        who["facing"] = [x, z]

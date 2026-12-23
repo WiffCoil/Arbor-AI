@@ -45,6 +45,7 @@ class WorldTests(Base):
         self.model.can_see = lambda: False
         self.agent = Agent(self.model, self.box)
         self.world = world.World(self.agent, Desk(), self.root / "world")
+        self.world.school.data["on"] = False  # See test_teacher.py.
         self.world.step()
         return self.world
 
