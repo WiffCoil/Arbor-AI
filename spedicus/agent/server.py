@@ -143,6 +143,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 agent.stop()
                 return self._send(200, {})
             if self.path == "/api/youtube":
+                if not self.headers.get("Origin"):  # Not from the page, so perhaps a bot with an account of its own.
+                    return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
                 try:
                     if data.get("client"):
                         back = f"http://127.0.0.1:{self.server.server_address[1]}/youtube"
@@ -216,7 +218,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
 
         def _boss(self, data):
             """Questions from other bots, and the owner's rules and corrections."""
-            texts = {k: data.get(k, "") for k in ("from", "question", "details", "rules", "id", "note")}
+            texts = {k: data.get(k, "") for k in ("from", "question", "details", "rules", "id", "note", "check")}
             if not all(isinstance(v, str) for v in texts.values()):
                 return self._send(400, {"error": "Bad request"})
             # Browsers say which page a request is from. This keeps a bot from approving itself by
@@ -226,6 +228,9 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             try:
                 if "rules" in data:
                     boss.set_rules(texts["rules"])
+                elif "check" in data:
+                    approved, why = boss.check(texts["check"], texts["question"], texts["details"])
+                    return self._send(200, {"approved": approved, "why": why})
                 elif texts["id"] and data.get("forget") is True:
                     boss.forget(texts["id"])
                 elif texts["id"]:

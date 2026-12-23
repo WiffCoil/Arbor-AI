@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from spedicus.agent import youtube
+from spedicus.agent import shorts, youtube
 from tests.test_agent import Base
 from tests.test_reading import UploadTests
 
@@ -83,57 +83,97 @@ class PostTests(Base):
             patch.start()
             self.addCleanup(patch.stop)
 
+        self.box.asked = "Post it again"
+
     def connect(self, refresh="keep"):
         self.box.youtube._save({"id": "me.apps", "secret": "shh", "refresh": refresh})
 
     def test_posting(self):
-        self.assertIn("open Settings", self.bad("post_video", video="Shorts/Hearts/video.mp4"))
+        self.assertIn("open Settings", self.bad("post_video", video="Shorts/Hearts/video.mp4", visibility="public"))
         self.connect()
-        self.assertIn("https://youtu.be/abc123", self.ok("post_video", video="Shorts/Hearts"))
+        self.assertIn("https://youtu.be/abc123", self.ok("post_video", video="Shorts/Hearts", visibility="public"))
         self.assertEqual(self.google.got, self.film)
         self.assertEqual(self.google.about["snippet"], {"title": "Three hearts", "description": "Odd but true.\n\n#ocean"})
         self.assertEqual(self.google.about["status"]["privacyStatus"], "public")
         self.assertIs(self.google.about["status"]["containsSyntheticMedia"], True)
         self.google.got = b""
-        self.assertIn("Already posted", self.bad("post_video", video="Shorts/Hearts"))
+        self.assertIn("Already posted", self.bad("post_video", video="Shorts/Hearts", visibility="public"))
         self.ok("post_video", video="Shorts/Hearts", visibility="private", again=True)
         self.assertIn("Visibility", self.bad("post_video", video="Shorts/Hearts", visibility="everyone", again=True))
+
+    def test_the_users_word_counts(self):
+        self.connect()
+
+        def posted(asked, **args):
+            self.box.asked, self.google.got = asked, b""
+            text = self.ok("post_video", video="Shorts/Hearts", **args)
+            return self.google.about["status"]["privacyStatus"], "as " + self.google.about["status"]["privacyStatus"] in text
+        self.assertEqual(posted("Post it privately", visibility="public"), ("private", True))
+        self.assertEqual(posted("Again, but not private: public", visibility="public", again=True), ("public", True))
+        self.box.asked = "Is it posted?"
+        self.assertIn("Already", self.bad("post_video", video="Shorts/Hearts", visibility="public", again="false"))
+        self.assertIn("Already", self.bad("post_video", video="Shorts/Hearts", visibility="public", again=True))
+        self.box.asked = "Put it up unlisted"
+        self.assertIn("Already", self.bad("post_video", video="Shorts/Hearts", visibility="unlisted", again=True))
+        self.box.turn += 1  # The user was asked, and agrees without saying who may see it.
+        self.assertEqual(posted("Yes", visibility="public", again=True), ("unlisted", True))
+
+    def test_unconfirmed_facts_are_not_posted(self):
+        self.connect()
+        facts = self.box.folder / "Shorts/Hearts/facts.txt"
+        facts.write_text(f"{shorts.UNCONFIRMED}\n\nOK: Fine.\nNOT CONFIRMED: It has nine lives.\n", encoding="utf-8")
+        problem = self.bad("post_video", video="Shorts/Hearts", visibility="public")
+        self.assertIn("nine lives", problem)
+        self.assertNotIn("Fine", problem)
+        self.assertEqual(self.google.got, b"")
+        # The model cannot agree for the user, and "false" is not a yes.
+        self.assertIn("nine lives", self.bad("post_video", video="Shorts/Hearts", visibility="public", unconfirmed=True))
+        self.box.turn += 1
+        self.assertIn("nine lives", self.bad("post_video", video="Shorts/Hearts", visibility="public", unconfirmed="false"))
+        self.ok("post_video", video="Shorts/Hearts", visibility="public", unconfirmed=True)
+        facts.write_text(shorts.CONFIRMED, encoding="utf-8")
+        self.google.got = b""
+        self.ok("post_video", video="Shorts/Hearts", visibility="public", again=True)
 
     def test_it_goes_on_after_trouble(self):
         self.connect()
         self.google.trouble = [(0, 503), (0, 500), (0, 503)]
-        self.ok("post_video", video="Shorts/Hearts/video.mp4")
+        self.ok("post_video", video="Shorts/Hearts/video.mp4", visibility="public")
         self.assertEqual(self.google.got, self.film)
         self.google.got, self.google.trouble = b"", [(4000, 503)]  # Part of it arrived.
-        self.ok("post_video", video="Shorts/Hearts/video.mp4", again=True)
+        self.ok("post_video", video="Shorts/Hearts/video.mp4", visibility="public", again=True)
         self.assertEqual(self.google.got, self.film)
         self.google.got, self.google.trouble = b"", [(0, 503)] * 9
-        self.assertIn("error 503", self.bad("post_video", video="Shorts/Hearts/video.mp4", again=True))
+        self.assertIn("error 503", self.bad("post_video", video="Shorts/Hearts/video.mp4", visibility="public", again=True))
 
     def test_problems_are_said_plainly(self):
         self.connect("old")
-        self.assertIn("Connect YouTube again", self.bad("post_video", video="Shorts/Hearts"))
+        self.assertIn("Connect YouTube again", self.bad("post_video", video="Shorts/Hearts", visibility="public"))
         self.connect()
         self.google.trouble = [(0, 403)]
-        self.assertIn("Google refused with error 403. Busy.", self.bad("post_video", video="Shorts/Hearts"))
+        self.assertIn("Google refused with error 403. Busy.", self.bad("post_video", video="Shorts/Hearts", visibility="public"))
         self.assertFalse((self.box.folder / "Shorts/Hearts/video posted.txt").exists())
         (self.box.folder / "Shorts/Hearts/post.txt").unlink()
-        self.assertIn("no post.txt", self.bad("post_video", video="Shorts/Hearts"))
-        self.assertIn("no video", self.bad("post_video", video="Shorts/Other/video.mp4"))
+        self.assertIn("no post.txt", self.bad("post_video", video="Shorts/Hearts", visibility="public"))
+        self.assertIn("no video", self.bad("post_video", video="Shorts/Other/video.mp4", visibility="public"))
 
 
 class SignInTests(UploadTests):
     test_upload = None
 
-    def send(self, path, body=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
-        conn.request("GET" if body is None else "POST", path, body and json.dumps(body), {"Content-Type": "application/json"})
+    def send(self, path, body=None, owner=True):
+        port = self.server.server_address[1]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        conn.request("GET" if body is None else "POST", path, body and json.dumps(body),
+                     {"Content-Type": "application/json", **({"Origin": f"http://127.0.0.1:{port}"} if owner else {})})
         reply = conn.getresponse()
         return reply.status, reply.read().decode()
 
     def test_signing_in_and_out(self):
         google = Google(self)
         self.assertEqual(self.send("/api/youtube", {"client": "{}"})[0], 400)
+        for own in ({"client": CLIENT}, {"x": 1}):  # A bot may not put its own account there, or sign the user out.
+            self.assertEqual(self.send("/api/youtube", own, owner=False)[0], 403)
         address = json.loads(self.send("/api/youtube", {"client": CLIENT})[1])["address"]
         asked = {k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}
         self.assertTrue(address.startswith("https://accounts.google.com/"))

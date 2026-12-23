@@ -27,8 +27,9 @@ class FakeModel:
     def __init__(self, *script):
         self.script, self.seen, self.thought = list(script), [], []
 
-    def chat(self, messages, tools, think=False, limit=None, shape=None):
+    def chat(self, messages, tools, think=False, limit=None, shape=None, steady=False):
         self.thought.append(think)
+        self.steady = steady
         self.seen.append(json.loads(json.dumps(messages)))
         reply = self.script.pop(0) if len(self.script) > 1 else self.script[0]
         if isinstance(reply, Exception):

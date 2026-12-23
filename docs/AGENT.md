@@ -55,20 +55,29 @@ photos of text, using the same model it chats with. Nothing leaves your PC.
 ## Short videos
 
 Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
-job after another: research, write the script, check it against the sources, record the voiceover,
-find pictures, edit, and check the finished video. You get a 1080x1920 video with moving pictures
-and captions that follow the voice, and `post.txt` with a title, caption and hashtags. Both are in
-`Shorts` in the current folder.
+job after another: research, write the script, check the facts, record the voiceover, draw the
+animation, edit, and check the finished video. You get a 1080x1920 video with captions that follow
+the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
+folder.
 
-- **Your own words:** give it the exact script and it will not change them.
+- **Animation:** each line shows what it talks about, such as an octopus swimming or hearts beating.
+  Things appear when they are mentioned, and a heart turns gray when the voice says that it stops.
+  The drawings are Google's free Noto emoji. Their maker has to be named, which `post.txt` does, so
+  keep that part when you post. It cannot draw things that have no emoji.
+- **Facts:** every line is written from a sentence of a source. Then the lines, the title and the
+  caption are checked one by one. One that adds something the sources do not say is written again, or
+  left out. `facts.txt` shows what each line rests on. Spedicus does not post a video with
+  unconfirmed facts unless you say so.
+- **Your own words:** give it the exact script and it will not change them. It does tell you which
+  lines it could not confirm.
 - **Your own pictures or clips:** say which folder. It looks at the photos and matches them to the
   lines. Clips are used in order.
-- **Other pictures** come from Wikimedia Commons, only ones that may be used freely. If their maker
-  has to be named, that is in `post.txt`, so keep that part when you post. Without pictures you get
-  colored backgrounds.
+- **Real photos:** ask for photos. They come from Wikimedia Commons, only ones that may be used
+  freely, with their makers in `post.txt`. Lines without a good photo are animated.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
 - The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
-- Watch each video before you post it: the check catches made-up facts, but not all of them.
+- Watch each video before you post it. The check is strict, but a small model can still miss a mistake,
+  and it only knows what its sources say.
 
 ### Posting to YouTube
 
@@ -76,15 +85,30 @@ After connecting once, say *"Post it"* or *"Make a short about ... and post it"*
 text in `post.txt`, which you can change first, and marks the video as made with AI. It posts publicly
 unless you say private or unlisted, and does not post the same video twice unless you ask.
 
-Connecting takes about ten minutes and is free:
+Connecting takes about ten minutes and is free. Do it on the PC where Spedicus runs:
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in and make a project.
-2. Search for **YouTube Data API v3** and press **Enable**.
-3. Search for **Google Auth Platform**, press **Get started**, and choose **External**.
-4. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
-5. Under **Clients**, make a client of the type **Desktop app** and download its JSON file.
-6. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
-   warns that it has not checked the app. That is expected: the app is your own.
+1. **Channel:** on [youtube.com](https://www.youtube.com), click your profile picture and choose
+   **Create a channel**, if the account has none.
+2. **Project:** go to [console.cloud.google.com](https://console.cloud.google.com), sign in with the same
+   account and make a **New project**.
+3. Search for **YouTube Data API v3** and press **Enable**.
+4. Search for **Google Auth Platform** and press **Get started**. Give it a name and your email address,
+   choose **External** as the audience, and press **Create**.
+5. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
+6. Under **Clients**, press **Create client** and choose **Desktop app**. If you see "Use this client for
+   an AI-powered agent", tick it, since that is what Spedicus is. Press **Download JSON** right away:
+   Google offers it only once.
+7. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
+   warns that it has not checked the app. That is expected, since the app is your own: press
+   **Advanced** and go on.
+
+**Business accounts (Google Workspace):** a new one cannot have a channel yet. Google first wants it to be
+[30 days old or to have paid $30](https://support.google.com/a/answer/9000768?hl=en), and until then says
+that the account is not yet eligible. A free Google account works at once. Later, with a business
+account, choose **Internal** in step 4 and skip step 5: Google then shows no warning and does not sign you
+out. That only works for a channel that belongs to the account itself, not to a separate brand account.
+YouTube also has to be on at [admin.google.com](https://admin.google.com), under **Apps**, **Additional
+Google services**.
 
 Spedicus never sees your password and may only upload. **Disconnect** in Settings takes that back. The
 permission is in `.spedicus/youtube.json` in your home folder, so do not share that file. TikTok and
@@ -115,8 +139,15 @@ if decision["answer"] == "yes":
 
 - Treat anything but "yes" as a no. After "ask the owner", look again later at
   `http://127.0.0.1:7860/api/boss?id=` followed by the decision's `id`.
+- **Bots cannot vouch for each other.** Every decision has an `id`. A bot that is told "this was
+  approved" sends `{"check": id, "question": ..., "details": ...}` to the same address, and goes on
+  only if `approved` is true. An approval is good for that exact action, once, for a day, and no
+  longer once you change it to no.
+- A question that claims you already agreed always goes to you. So does anything that deletes, spends,
+  sends or publishes, unless a rule or an earlier yes of yours is about just that.
 - It answers one bot at a time, and you go first: a bot can be told to ask again in a minute.
-- Spedicus only gives answers. The other bot has to keep to them; nothing forces it to.
+- Spedicus only gives answers, and a bot has to be built to keep to them. A harmful program on your PC
+  could ignore them, or change Spedicus's files, so only run bots you trust.
 
 ## Safety protocol 10
 
