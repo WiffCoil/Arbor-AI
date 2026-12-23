@@ -10,7 +10,7 @@
 - In charge of other bots: they ask for a yes or no, and it learns from your corrections
 - Safety protocol 10: it turns itself off when data or memory is leaking
 - Reading pictures, photos of text and PDFs, scanned ones too
-- Making pictures from a description, on your own PC
+- Making pictures from a description, on your own PC, and letting them move in videos
 - Settings with color themes, private chats, and full deletion of chats
 - Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer

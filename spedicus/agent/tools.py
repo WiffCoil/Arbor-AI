@@ -82,7 +82,7 @@ SPECS = [
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
           look=("string", "animated (default): moving drawings of what is said. photos: real photos. "
                 "painted: new cartoon pictures that you make, slow. If the user names another style, put it after "
-                "it, as in painted: oil painting."),
+                "it, as in painted: oil painting. video: the same, but everything really moves, even slower."),
           voice=("string", "Only if the user asked for one. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
@@ -334,7 +334,8 @@ class Toolbox:
         if story and not re.search(r"\d\s*-?\s*s(ec|\b)", self.asked, re.I):
             seconds = max(35, seconds)  # People like these to last half a minute or more.
         if story:  # Its own look and a voice that suits the hero, unless the user said otherwise.
-            look = look if re.search(r"\bphoto", self.asked, re.I) or ":" in look else "painted"
+            look = look if re.search(r"\bphoto", self.asked, re.I) or ":" in look else (
+                "painted" if re.search(r"\b(still|picture|image)s?\b", self.asked, re.I) else "video")
             voice = voice if voice.lower() in self.asked.lower() or "voice" in self.asked.lower() else ""
         style = set(re.findall(r"\w{4,}", look.partition(":")[2].lower()))
         if style and not style & set(re.findall(r"\w{4,}", self.asked.lower())):

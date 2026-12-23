@@ -404,6 +404,41 @@ class ShortTests(Base):
             _ for _ in ()).throw(RuntimeError("The model did not give a usable answer."))
         self.assertTrue(self.paint(line)[1][3].startswith("sea floor. Style: "))
 
+    def test_a_painted_picture_is_made_to_move(self):
+        scenes = [{"scene": f"Sea {n}.", "moves": f"The octopus jumps {n} times."} for n in range(4)]
+        for fails, moving in (((), [0, 1, 2, 3]), ((1,), [0, 2, 3]), ((1, 2, 3), [0])):
+            line, asked = self.line(self.LOOKS, *scenes), []
+            line.lasts = {0: 2.5, 1: 3.5}
+
+            def move(box, picture, description, seconds):
+                asked.append((picture.name, seconds))
+                self.assertIn(f"The octopus jumps {picture.stem[-1]} times.", description)
+                if int(picture.stem[-1]) in fails:
+                    raise paint.PaintError("It broke.")
+                work = pathlib.Path(tempfile.mkdtemp(dir=self.root / "work"))
+                (work / "clip.avi").write_bytes(b"clip")
+                return work / "clip.avi", work, 2.75, True
+            with mock.patch.object(paint, "move", move):
+                got, _ = self.paint(line, look="video: clay")
+            self.assertEqual([n for n, (f, _) in enumerate(got) if f.name == f"moving{n}.avi"], moving)
+            self.assertEqual([n for n, (_, credit) in enumerate(got) if credit == shorts.ACTING], moving)
+            self.assertEqual(asked[:2], [("painted0.png", 2.5), ("painted1.png", 3.5)])
+            self.assertEqual(len(asked), 3 if len(fails) == 3 else 4)  # Two in a row, and it stops trying.
+            self.assertEqual([n.split(" scenes")[0] for n in line.notes], [f"{4 - len(moving)} of the 4"] if fails else [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_a_clip_is_slowed_down_to_its_line(self):
+        line = self.line()
+        line._program = lambda: shutil.which("ffmpeg")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=96x168:r=16", "-frames:v", "33", "-c:v", "mjpeg",
+                        line.temp / "moving0.avi"], check=True)
+        line.useful = {0: (33 - paint.SETTLES) / paint.PACE}
+        for frames in (20, 90):  # Shorter and longer than the clip.
+            line.scene(0, line.temp / "moving0.avi", frames)
+            said = subprocess.run(["ffmpeg", "-i", line.temp / "scene0.mp4", "-f", "null", "-"], capture_output=True, text=True).stderr
+            self.assertIn("1080x1920", said)
+            self.assertEqual(re.findall(r"frame=\s*(\d+)", said)[-1], str(frames))
+
     def test_stop_ends_the_painting(self):
         scenes = [{"scene": "The sea."}] * 4
         for when in ("describing", "painting"):
@@ -453,7 +488,7 @@ class ShortTests(Base):
         # The hero looks the same everywhere, and is never called a hero, which would be painted with a cape.
         scenes = [{"scene": s} for s in ["People in a street."] * 3 + ["The narrator stands still."] * 3]
         line.ask = self.line(*scenes).ask
-        described = line.describe(script["lines"], "clay")
+        described = [d for d, _ in line.describe(script["lines"], "clay")]
         self.assertEqual(["tired woman in a green coat" in d for d in described], [False] * 3 + [True] * 3)
         self.assertNotRegex(" ".join(described), "(?i)narrator|hero")
 
@@ -479,16 +514,17 @@ class ShortTests(Base):
         line.pictures = lambda lines, place, look: seen.update(look=look) or [(None, "")] * len(lines)
         line.edit, line.inspect, line.pack = mock.Mock(), mock.Mock(return_value=9), mock.Mock()
         line.make("x", 15, "", "", "", story=True)
-        self.assertEqual(seen, {"voice": "bella", "look": f"painted: {shorts.BLOCKS}"})
+        self.assertEqual(seen, {"voice": "bella", "look": f"video: {shorts.BLOCKS}"})
         self.assertEqual(line.report(), shorts.MADE_UP + "\n")
         self.assertFalse(line.report().startswith(shorts.UNCONFIRMED))  # So it can be posted.
 
     def test_the_users_words_decide_the_kind_and_the_style(self):
         for asked, args, story, look in (
-                ("make a video like the viral in this town ones", {"look": "photos", "voice": "bella"}, True, "painted"),
-                ("in this school everybody sleeps", {"kind": "facts"}, True, "painted"),
+                ("make a video like the viral in this town ones", {"look": "photos", "voice": "bella"}, True, "video"),
+                ("an in this town story with still pictures", {}, True, "painted"),
+                ("in this school everybody sleeps", {"kind": "facts"}, True, "video"),
                 ("a video about the oldest house in this city", {}, False, "animated"),
-                ("a funny made-up one", {"kind": "story", "look": "photos"}, True, "painted"),
+                ("a funny made-up one", {"kind": "story", "look": "photos"}, True, "video"),
                 ("an in this town story with real photos", {"look": "photos"}, True, "photos"),
                 ("paint cartoon pictures", {"look": "painted: watercolor"}, False, "painted"),
                 ("paint it in watercolor", {"look": "painted: watercolor"}, False, "painted: watercolor")):

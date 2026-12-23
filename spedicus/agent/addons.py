@@ -45,6 +45,15 @@ ADDONS["paint-model"] = {"about": "picture model FLUX.2 klein", "packages": [], 
      "a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors",
      "ea4273f02d1fafbf8e1d1c2cf6018ed8748652eb0bf34f2dd91171f16f15ab62", 249519092)]}
 
+HUGGING = "https://huggingface.co/"
+ADDONS["move-model"] = {"about": "video model FastWan 2.2", "packages": [], "files": {}, "large": [
+    ("motion.gguf", HUGGING + "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF/resolve/3e8fe5537b1200654868aa24ea8d0f4012fb3a1e/"
+     "FastWan2.2-TI2V-5B-q6_k.gguf", "416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc", 4210247200),
+    ("words.gguf", HUGGING + "city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_S.gguf",
+     "4a3176f32fd70c0a335b4419fcbf8c86cc875e23498c0fc06f5b4aa0930889e0", 3497596768),
+    ("colors.pth", HUGGING + "Runware/taew22/resolve/58ed436994f781d7c7ee71bbf2fe84192e4301d5/taew2_2.pth",
+     "1e0696f452137b5f252b508ecf55d2a4022b0b12c767389c758b905bbc2fa074", 22884021)]}
+
 
 class AddonError(Exception):
     pass

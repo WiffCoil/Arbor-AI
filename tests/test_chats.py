@@ -131,7 +131,11 @@ class PrivateTests(ServerTests):
         self.post("/api/new", private=True)
         self.post("/api/close")
         self.assertEqual(self.post("/api/chat", message="secret", private=True)[0], 409)
-        self.post("/api/new", private=True)
+        for _ in range(50):  # The answer can arrive just before the server is free again.
+            if self.post("/api/new", private=True)[0] == 200:
+                break
+            time.sleep(0.02)
+        self.assertTrue(self.box.private)
         self.assertEqual(self.post("/api/chat", message="not private")[0], 409)
         self.assertEqual(self.agent.messages, [])
 

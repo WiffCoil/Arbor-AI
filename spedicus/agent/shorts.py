@@ -68,6 +68,7 @@ PAGES = {"type": "object", "required": ["about"], "properties": {
 FIND = {"type": "object", "required": ["search", "thing"], "properties": {"search": {"type": "string"}, "thing": {"type": "string"}}}
 MAIN = {"type": "object", "required": ["looks", "name"], "properties": {"looks": {"type": "string"}, "name": {"type": "string"}}}
 SCENE = {"type": "object", "required": ["scene"], "properties": {"scene": {"type": "string"}}}
+ACTED = {"type": "object", "required": ["scene", "moves"], "properties": {"scene": {"type": "string"}, "moves": {"type": "string"}}}
 RULE = {"type": "object", "required": ["rule", "hero"], "properties": {"rule": {"type": "string"}, "hero": {"type": "string"}}}
 STORY = {"type": "object", "required": ["examples", "title", "post", "hashtags"], "properties": {
     "examples": {"type": "array", "minItems": 3, "maxItems": 5, "items": {"type": "string"}},
@@ -116,8 +117,11 @@ ARTIST = """You think up the pictures for a short video. An artist who has not r
 words alone. So write in plain English, whatever the language of the script, and name only things that can be seen: \
 who or what, what it does, where, and the light. Never ask for words, letters, numbers, signs, charts or screens."""
 CARTOON = "bold colorful cartoon, thick clean outlines, bright flat colors, simple background"
+MOVES = ("\n- \"moves\": one or two sentences, at most 30 words: what those people, animals and things do during the next three "
+         "seconds. Big, clear, funny movements of the whole body, such as jumping, running, falling, waving or shouting.")
 FRAMED = "One tall scene, with the main thing large and a little above the middle, and without any text."
 PAINTED = "Made with AI (FLUX.2 klein) for this video. They are not photos."
+ACTING = "Made with AI (FLUX.2 klein and FastWan 2.2) for this video. Nothing in it was filmed."
 
 
 class ShortError(Exception):
@@ -267,6 +271,7 @@ class Line:
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
         self.music, self.topic, self.story, self.hero = "auto", "", False, ""
+        self.lasts, self.useful = {}, {}  # Seconds of each line, and of each moving picture.
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -576,8 +581,8 @@ class Line:
             self.notes.append("The artwork could not be reached, so it has moving backgrounds without pictures.")
         return [(s, art.CREDIT if s["art"] else "") for s in scenes]
 
-    def describe(self, lines, style):
-        """What to paint for each line. Small models describe a thing differently each time, so the main one is
+    def describe(self, lines, style, moving=False):
+        """What to paint for each line, and what moves in it: [(description, moves)]. Small models describe a thing differently each time, so the main one is
         described once, and code puts those words in every picture that shows it."""
         listed = "\n".join(l["say"] for l in lines)
         script = f"The video is about: {self.topic}\nIts script:\n{listed}\n\n"
@@ -602,20 +607,24 @@ class Line:
             self.box.tell(f"5. Planning picture {number} of {len(lines)}.")
             scene = form(f"Describe the picture for line {number}: {line['say']}\n- \"scene\": one or two sentences, at most 40 "
                          "words, that show what this line says. Not the same view as for the other lines."
-                         + (f" If the {name} is in it, call it \"{name}\"." if name else ""), SCENE, {"scene": ""})["scene"]
-            scene = " ".join(scene.split()[:60]) or line["show"]
+                         + (f" If the {name} is in it, call it \"{name}\"." if name else "")
+                         + MOVES * moving, ACTED if moving else SCENE, {"scene": ""})
+            moves, scene = " ".join(scene.get("moves", "").split()[:45]), " ".join(scene["scene"].split()[:60]) or line["show"]
             seen = f" Main subject: {looks}." if name and looks and shown.search(scene) else ""
             if self.hero:
                 scene = re.sub(r"\bnarrator\b", "main character", scene, flags=re.I)
             # What stands in quotes would be written in the picture.
-            described.append(re.sub('["\u201c\u201d]', "", f"{scene.rstrip('.')}.{seen} Style: {style}. {FRAMED}"))
+            described.append([re.sub('["\u201c\u201d]', "", text) for text in (
+                f"{scene.rstrip('.')}.{seen} Style: {style}. {FRAMED}",
+                f"{moves or 'Everybody moves and talks.'} {scene.rstrip('.')}. Lively movement, steady camera. Style: {style}.")])
         return described
 
-    def painted(self, lines, style):
-        """A new picture for each line: [(file or None, credit)]. All are described first, since painting takes
-        the chat model off the graphics card. They show no facts, so nothing is checked against them."""
+    def painted(self, lines, style, moving=False):
+        """A new picture for each line, `moving` or not: [(file or None, credit)]. All are described first, since painting
+        takes the chat model off the graphics card. They show no facts, so nothing is checked against them."""
         chosen, down, why, slow, box = [], 0, "", False, copy.copy(self.box)
-        for number, description in enumerate(self.describe(lines, style)):
+        described = self.describe(lines, style, moving)
+        for number, (description, _) in enumerate(described):
             self._go_on()
             pick, step = (None, ""), f"5. Picture {number + 1} of {len(lines)}."
             box.tell = lambda text, step=step: self.box.tell(f"{step} {text}")
@@ -633,8 +642,34 @@ class Line:
             chosen.append(pick)
         if slow:
             self.notes.append("No graphics card could be used, so painting took very long and the pictures are less sharp.")
+        if moving:
+            chosen = self.acted(chosen, [moves for _, moves in described], box)
         if missing := sum(not file for file, _ in chosen):
             self.notes.append(f"{missing} of the {len(chosen)} pictures could not be painted, so those lines are animated. {why}")
+        return chosen
+
+    def acted(self, chosen, moves, box):
+        """Let the painted pictures move. One that cannot stays as it is."""
+        wanted, done, down, why = [n for n, (file, _) in enumerate(chosen) if file], [], 0, ""
+        for number in wanted:
+            self._go_on()
+            box.tell = lambda text, number=number: self.box.tell(f"5. Moving scene {number + 1} of {len(chosen)}. {text}")
+            if down == 2:
+                break
+            try:
+                made, work, self.useful[number], _ = paint.move(box, chosen[number][0], moves[number], self.lasts.get(number, 4))
+                try:
+                    chosen[number] = Path(shutil.move(made, self.temp / f"moving{number}.avi")), ACTING
+                finally:
+                    shutil.rmtree(work, ignore_errors=True)
+                done.append(number)
+                down = 0
+            except (addons.AddonError, paint.PaintError, OSError) as exc:
+                self._go_on()
+                down, why = down + 1, str(exc)
+        if len(done) < len(wanted):
+            self.notes.append(f"{len(wanted) - len(done)} of the {len(chosen)} scenes could not be made to move, so they are "
+                              f"pictures. {why}")
         return chosen
 
     def pictures(self, lines, place, look="animated"):
@@ -642,8 +677,8 @@ class Line:
         if place:
             return [(file, "") for file in self.match(lines, self.own_pictures(place))]
         look, _, style = (part.strip() for part in look.partition(":"))
-        if look.lower() == "painted":
-            return self.filled(lines, self.painted(lines, style or CARTOON))
+        if look.lower() in ("painted", "video"):
+            return self.filled(lines, self.painted(lines, style or CARTOON, look.lower() == "video"))
         if look != "photos" or not self.box.online:
             return self.drawn(lines)
         self.box.tell("5. Finding pictures that may be used freely.")
@@ -724,6 +759,12 @@ class Line:
                   f"[back][front]overlay=0:(H-h)/2-60,setsar=1")
         if file == self.temp / f"painted{number}.png":  # Made in the shape of the screen, so it fills it.
             layers = f"[0:v]{fill},setsar=1"
+        if file == self.temp / f"moving{number}.avi":  # Slowed down to last as long as the line, with new steps in between.
+            slower = max(1, frames / RATE / self.useful[number])
+            self._ffmpeg("-i", file, "-vf", f"trim=start_frame={paint.SETTLES},setpts=(PTS-STARTPTS)*{slower:.4f},"
+                         f"minterpolate=fps={RATE}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,{fill.replace(',crop', ':flags=lanczos,crop')},"
+                         "unsharp=5:5:0.5,setsar=1,tpad=stop_mode=clone:stop_duration=2", *end)
+            return name
         if file.suffix.lower() in FILMS:
             self._ffmpeg("-stream_loop", -1, "-i", file, "-filter_complex", f"{layers},fps={RATE}[v]", "-map", "[v]", *end)
             return name
@@ -838,7 +879,9 @@ class Line:
         if story:
             script = self.plan(words) if words else self.tell_story(topic, seconds)
             voice = voice or ("bella" if re.search(r"\b(woman|girl|lady|grandma|she|her)\b", self.hero, re.I) else "puck")
-            look = look if look.lower().startswith(("painted:", "photos")) else f"painted: {BLOCKS}"
+            look = look if look.lower().startswith(("painted", "video:", "photos")) else f"video: {BLOCKS}"
+            if look.lower() == "painted":
+                look = f"painted: {BLOCKS}"
         elif words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)
@@ -852,6 +895,7 @@ class Line:
         self._go_on()
         lines = [l["say"] for l in script["lines"]]
         spoken = self.speak(lines, voice or "heart")
+        self.lasts = {number: v["lasts"] + GAP for number, v in enumerate(spoken)}
         pictures = self.pictures(script["lines"], place, look)
         video = self.edit(lines, spoken, pictures)
         length = self.inspect(video, sum(v["lasts"] + GAP for v in spoken))
