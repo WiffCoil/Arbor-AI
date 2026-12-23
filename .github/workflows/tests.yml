@@ -33,7 +33,7 @@ jobs:
         shell: cmd
         run: |
           call Spedicus.cmd --help || exit /b 1
-          set "PATH=C:\Windows\System32;C:\Windows"
+          set "PATH=C:\Windows\System32"
           set "LOCALAPPDATA=C:\nowhere"
           (echo N&echo.) | cmd /c Spedicus.cmd > out.txt 2>&1
           type out.txt
