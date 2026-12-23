@@ -27,6 +27,9 @@ class FakeModel:
     def __init__(self, *script):
         self.script, self.seen, self.thought = list(script), [], []
 
+    def unload(self):
+        pass
+
     def chat(self, messages, tools, think=False, limit=None, shape=None, steady=False):
         self.thought.append(think)
         self.steady = steady

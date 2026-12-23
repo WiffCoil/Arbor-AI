@@ -1,6 +1,7 @@
 """The chat page and its local server."""
 import html
 import json
+import mimetypes
 import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,7 +63,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 if first > last:
                     return self._send(416, {"error": "There is no such part."})
                 self.send_response(206 if part else 200)
-                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "video/mp4")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(last - first + 1))
                 if part:
