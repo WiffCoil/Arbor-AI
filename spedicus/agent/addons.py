@@ -50,13 +50,14 @@ class AddonError(Exception):
     pass
 
 
-def run(argv, stopping, timeout=600, folder=None, both=False):
+def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
     """Run a program to its end, or until the user presses Stop. Returns what it printed,
-    or with `both` also its messages."""
+    or with `both` also its messages. One that is not `watched` may use a lot of memory."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as problems:
         process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder,
                                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
-        guard.started.add(process.pid)
+        if watched:
+            guard.started.add(process.pid)
         deadline = time.monotonic() + timeout
         while process.poll() is None:
             late = time.monotonic() > deadline
@@ -71,6 +72,17 @@ def run(argv, stopping, timeout=600, folder=None, both=False):
         if process.returncode:
             raise AddonError((out if both else problems).read().decode("utf-8", "replace").strip()[-600:] or "It failed without saying why.")
         return out.read().decode("utf-8", "replace")
+
+
+def _settle(draft, folder):
+    """Give a finished folder its name. Virus scanners hold on to new files for a moment."""
+    for attempt in range(10):
+        try:
+            return draft.rename(folder)
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(1)
 
 
 def _download(address, target, expected, stopping):
@@ -130,7 +142,7 @@ def _get_large(folder, wanted, stopping, tell):
     tell(f"Downloading the {wanted['about']}, {need / 1e9:.1f} GB. This happens once and can take a while.")
     for name, address, digest, size in missing:
         _download_large(address, draft / name, digest, size, stopping, tell)
-    draft.rename(folder)
+    _settle(draft, folder)
     return folder
 
 
@@ -168,7 +180,7 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
             (draft / "it.zip").unlink()
             for file in draft.iterdir():
                 file.chmod(0o755)
-        draft.rename(folder)
+        _settle(draft, folder)
     except (OSError, zipfile.BadZipFile, AddonError) as exc:
         raise AddonError(f"Could not install the {wanted['about']}: {exc}") from exc
     finally:

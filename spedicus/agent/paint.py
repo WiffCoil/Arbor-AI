@@ -28,10 +28,10 @@ class PaintError(Exception):
 
 
 def devices(program, stopping):
-    """The graphics cards that the program can use."""
+    """The graphics cards that the program can use. llvmpipe only pretends to be one."""
     listed = addons.run([program / PROGRAM, "--list-devices"], stopping, 60, program)
     return [line.split("\t")[1].strip() for line in listed.splitlines()
-            if "\t" in line and not line.startswith("CPU")]
+            if "\t" in line and not line.startswith("CPU") and "llvmpipe" not in line]
 
 
 def paint(box, description, shape):
@@ -48,7 +48,7 @@ def paint(box, description, shape):
     cards = devices(program, box.stopping)
     wide, high = (SIZES if cards else SLOW)[shape]
     box.tell(f"Making the picture on {cards[0]}." if cards else
-             "Making the picture without a graphics card. This takes several minutes, and the picture is smaller.")
+             "Making the picture without a graphics card. This takes 5 to 15 minutes, and the picture is smaller.")
     box.rest()  # The chat model and the picture model rarely fit on one card. It loads again by itself.
     # Short names, seen from the addons folder: the program cannot open every name that Windows allows.
     base = program.parent
@@ -60,7 +60,7 @@ def paint(box, description, shape):
             "--vae", f"{model.name}/colors.safetensors", "--prompt-file", f"{work.name}/text.txt",
             "-o", f"{work.name}/picture.png", "-W", wide, "-H", high, "--steps", STEPS, "--cfg-scale", "1.0",
             "--sampling-method", "euler", "-s", secrets.randbelow(2 ** 31), "--offload-to-cpu", "--attn-type", "flash",
-            "--disable-image-metadata"], box.stopping, 3600, base, both=True)
+            "--disable-image-metadata"], box.stopping, 3600, base, both=True, watched=False)
         made = work / "picture.png"
         if not made.is_file() or made.stat().st_size < 1000:
             raise PaintError(f"The program made no picture. It said: {said.strip()[-400:]}")

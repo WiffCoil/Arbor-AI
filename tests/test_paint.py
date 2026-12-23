@@ -46,7 +46,7 @@ class PaintTests(unittest.TestCase):
         for name in ("paint", "paint-model"):
             (base / name).mkdir(parents=True, exist_ok=True)
 
-        def run(argv, stopping, timeout=600, folder=None, both=False):
+        def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
             argv = [str(a) for a in argv]
             self.calls.append(argv)
             if "--list-devices" in argv:

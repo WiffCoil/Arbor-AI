@@ -52,6 +52,21 @@ photos of text, using the same model it chats with. Nothing leaves your PC.
 - Check numbers that matter. It read our three test pictures without a mistake, but it can misread
   a bad photo, and handwriting is untested.
 
+## Making pictures
+
+Ask *"Make a picture of a fox reading a newspaper, cartoon style"*. Say **tall** or **wide** if it
+should not be square. The picture appears in the chat and is saved in the current folder.
+
+- The first picture downloads the model: 5.2 GB, once. If the download breaks off, ask again and it
+  carries on where it stopped. After that it works offline.
+- It uses your graphics card, whether NVIDIA, AMD or Intel. Without one it still works, but takes
+  several minutes and makes a smaller picture.
+- The chat model leaves the graphics card while it draws, so the next answer takes a little longer.
+- The program is [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), which runs
+  Stable Diffusion and its successors. The model is FLUX.2 klein 4B, by the people who made Stable
+  Diffusion. Its Apache 2.0 license lets you use the pictures for anything, also to earn money.
+- It refuses one thing: sexual pictures of children.
+
 ## Short videos
 
 Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
