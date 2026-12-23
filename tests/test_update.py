@@ -270,12 +270,15 @@ class UpdateTests(unittest.TestCase):
     def test_more_windows_while_a_new_version_loads(self):
         self.start()
         run = self.newer(**{"Spedicus.py": spoiled("home = print('loading', flush=True) or time.sleep(6) or Path.home()")})
-        while "loading" not in self.said():
+        end = time.monotonic() + 40
+        while "loading" not in self.said() and time.monotonic() < end:
             time.sleep(0.1)
         first = self.process
         for _ in range(update.TRIES + 1):  # Impatient. Each would have counted as a start that failed.
             self.start(wait=False)
-            self.assertNotEqual(self.process.wait(30), 0)
+            code = self.process.wait(30)
+            if sys.platform != "win32":  # There, Spedicus.cmd waits for a key, and then its code is 0.
+                self.assertEqual(code, update.NOT_ITS_FAULT)
         self.process = first
         self.assertEqual(self.after(run)["made"], 2000)
         self.assertEqual(self.said().count("in another window"), update.TRIES + 1)
