@@ -42,7 +42,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          winget show -e --id Python.Python.3.13 --accept-source-agreements | Select-Object -First 4
-          winget show -e --id Ollama.Ollama --accept-source-agreements | Select-Object -First 4
+          winget show -e --id Python.Python.3.13 --accept-source-agreements | Select-String "Found|No package"
+          winget show -e --id Ollama.Ollama --accept-source-agreements | Select-String "Found|No package"
       - name: Run agent tests
         run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests -v
