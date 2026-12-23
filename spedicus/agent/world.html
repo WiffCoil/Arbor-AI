@@ -96,7 +96,7 @@ function dress(b,x,z){
 function live(me,t,dt,going=false){const g=me.group,moving=me.path.length||going;
  if(me.path.length){const next=me.path[0],to=new T.Vector3(next[0],0,next[1]),gap=to.clone().sub(me.at),step=dt*(me.path.length>25?7:3.6);
   if(gap.length()<=step){me.at.copy(to);me.path.shift()}else{me.face=Math.atan2(gap.x,gap.z);me.at.add(gap.setLength(step))}
-  if(!me.path.length&&me.look)me.face=Math.atan2(me.look[0]-me.at.x,me.look[1]-me.at.z)}
+  if(!me.path.length){me.until=t+7;if(me.look)me.face=Math.atan2(me.look[0]-me.at.x,me.look[1]-me.at.z)}}
  const turn=((me.face-g.rotation.y+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;g.rotation.y+=turn*Math.min(1,dt*9);
  const act=!moving&&t<me.until?me.act:'',dance=act=='dance',wave=act=='wave';g.position.copy(me.at);g.position.y=dance?Math.abs(Math.sin(t*6))*.35:me.kind=='octopus'?.06+Math.sin(t*2)*.05:0;if(dance)g.rotation.y+=dt*4;
  me.limbs.forEach((l,n)=>{if(l.userData.arm!=null)l.children.concat(l).forEach(o=>o.traverse(s=>{if(s.userData.k!=null)s.rotation.x=-.42+s.userData.k*.18+Math.sin(t*(moving?9:2.2)+n*.8-s.userData.k*.7)*(moving||dance?.3:.12)-(wave&&n<1?.7:0)}));
@@ -105,21 +105,21 @@ function live(me,t,dt,going=false){const g=me.group,moving=me.path.length||going
 // Your own figure: walk with the arrow keys or WASD, or tap the ground
 const keys=new Set(),WALK={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
 const typing=()=>/INPUT|TEXTAREA/.test(document.activeElement?.tagName);let goal=null;
-addEventListener('keydown',e=>{if(WALK[e.code]&&!typing()&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();keys.add(e.code);goal=null}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
-function join(){if(you||!world)return;const x=Math.round(me.at.x)+3,z=Math.round(me.at.z)+3;let spot=[x,z];for(let far=0;far<30&&!clear(...spot);far++)spot=[x+(far%6),z+Math.floor(far/6)*2];
+addEventListener('keydown',e=>{if(you&&WALK[e.code]&&!typing()&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();keys.add(e.code);goal=null}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+function join(){if(you||!world)return;let spot=[0,0],near=999;for(let x=-40;x<=40;x++)for(let z=-40;z<=40;z++){const far=Math.hypot(x-me.at.x-3,z-me.at.z-3);if(far<near&&clear(x,z)){near=far;spot=[x,z]}}
  you=dress({kind:'person',skin:'#e0ac86',shirt:'#3a73c9',trousers:'#26375f',hat:'cap',hat_color:'#ee8a35'},...spot);you.leads=true;you.face=Math.atan2(me.at.x-spot[0],me.at.z-spot[1]);$('join').textContent='Leave'}
 const clear=(x,z)=>Math.abs(x)<=40&&Math.abs(z)<=40&&!world.things.some(t=>Math.abs(x-t.x)<t.wide+.45&&Math.abs(z-t.z)<t.deep+.45);
 function steer(dt){let x=0,z=0;for(const k of keys){x+=WALK[k][0];z+=WALK[k][1]}
  if(x||z){const c=Math.cos(cam.turn),s=Math.sin(cam.turn);[x,z]=[x*c+z*s,z*c-x*s]}else if(goal){x=goal.x-you.at.x;z=goal.z-you.at.z;if(Math.hypot(x,z)<.15){goal=null;return false}}
- const far=Math.hypot(x,z);if(!far)return false;you.leads=true;you.face=Math.atan2(x,z);const step=Math.min(dt*6,goal?far:1),a=you.at.x+x/far*step,b=you.at.z+z/far*step;
- const inside=!clear(you.at.x,you.at.z);if(inside||clear(a,b)){you.at.x=a;you.at.z=b}else if(clear(a,you.at.z))you.at.x=a;else if(clear(you.at.x,b))you.at.z=b;else goal=null;return true}
+ const far=Math.hypot(x,z);if(!far)return false;you.leads=true;you.face=Math.atan2(x,z);const step=Math.min(dt*6,goal?far:1),{x:c,z:d}=you.at,a=c+x/far*step,b=d+z/far*step;
+ const inside=!clear(you.at.x,you.at.z);if(inside||clear(a,b)){you.at.x=a;you.at.z=b}else if(clear(a,you.at.z))you.at.x=a;else if(clear(you.at.x,b))you.at.z=b;if(goal&&Math.hypot(you.at.x-c,you.at.z-d)<step/9)goal=null;return true}
 function tap(e){if(!you)return;const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);const at=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(at&&Math.abs(at.x)<=40&&Math.abs(at.z)<=40)goal=at}
 
 // The camera follows Spedicus, or you. Drag to look around, scroll to come closer.
 const cam={turn:.5,tilt:.42,far:17,at:new T.Vector3()};let held=new Map(),pinch=0,down=[0,0];const view=$('view');
 view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);held.set(e.pointerId,[e.clientX,e.clientY]);down=[e.clientX,e.clientY];document.activeElement?.blur()};view.onpointerup=view.onpointercancel=e=>{if(e.type=='pointerup'&&held.size==1&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<6)tap(e);held.delete(e.pointerId);pinch=0};
 view.onpointermove=e=>{const was=held.get(e.pointerId);if(!was)return;held.set(e.pointerId,[e.clientX,e.clientY]);
- if(held.size==2){const[a,b]=held.values(),d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;return}
+ if(held.size==2){const[a,b]=held.values(),d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;down=[];return}
  cam.turn-=(e.clientX-was[0])*.006;cam.tilt=Math.min(1.45,Math.max(.06,cam.tilt+(e.clientY-was[1])*.005))};
 const zoom=by=>cam.far=Math.min(95,Math.max(4,cam.far*by));view.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0012))},{passive:false});
 function size(){const w=innerWidth,h=innerHeight,narrow=w<=760;renderer.setSize(w,h,false);camera.aspect=w/h;
@@ -139,7 +139,9 @@ function show(s){awake=s.awake;const text=s.problem||(s.doing?s.doing[0].toUpper
  $('doing').textContent=text;$('live').textContent=s.awake?'Pause':'Wake up';
  if(s.world){const first=!world||world.born!=s.world.born,before=world;world=s.world;version=s.version;asked.clear();if(first){empty(world);if(me)scene.remove(me.group);me=dress(world.body,world.x,world.z);cam.at.copy(me.at);if(you)scene.remove(you.group);you=null}
   $('start').hidden=true;$('side').hidden=false;if(first)size();place(world,!first);$('name').textContent=world.name;$('about').textContent=world.about;
-  if(!first&&(before.x!=world.x||before.z!=world.z||before.turn!=world.turn)){me.path=world.path.slice(1);me.look=world.facing}
+  if(!first&&(before.x!=world.x||before.z!=world.z||before.turn!=world.turn)){const from=world.path[0]||[world.x,world.z],end=me.path.at(-1)||[me.at.x,me.at.z];
+   if(end[0]!=from[0]||end[1]!=from[1]){me.path=[];me.at.set(from[0],0,from[1])}  // The page missed a move.
+   me.path.push(...world.path.slice(1));me.look=world.facing}
   if(said!=world.turn){said=world.turn;me.act=world.did.act;me.until=time+7;speak(me,world.said)}
   list()}
  for(const id of s.show){const it=things.get(id);if(it&&it.ready&&!asked.has(id)){asked.add(id);send({thing:id,picture:photograph(it)}).catch(()=>{})}}}
