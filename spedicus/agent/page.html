@@ -26,6 +26,7 @@ dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}
 dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
 .film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.protocol{margin:14px 18px;border:2px solid var(--bad);border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-weight:600}
 #remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
 #settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
@@ -114,7 +115,7 @@ async function post(path,body={}){const r=await fetch(path,{method:'POST',keepal
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
   clock=setInterval(()=>{const s=Math.round((Date.now()-t)/1000);if(s>2)e.textContent=`Working… ${s}s`;if(!e.isConnected)clearInterval(clock)},1000);return e}
-let bubble,said,thought,tool,wait,finished;
+let leaked=false,bubble,said,thought,tool,wait,finished;
 function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
@@ -125,6 +126,7 @@ function handle(e){wait?.remove();wait=null;
   else if(e.type=='file'){film(e.path);wait=busy()}
   else if(e.type=='progress'){add('div','note',e.text);wait=busy()}
   else if(e.type=='check'){bubble=thought=null;add('div','note','Checking that this was really done…');wait=busy()}
+  else if(e.type=='protocol'){leaked=true;add('div','protocol',e.text).setAttribute('role','alert');speak(e.text)}
   else if(e.type=='done')finished=true;
   else if(e.type=='stopped')add('div','note','Stopped.');
   else if(e.type=='error'){add('div','note bad',e.text);speak(e.text)}
@@ -201,7 +203,7 @@ function ideas(items){$('review').hidden=!items.length;$('review').textContent=`
     d.append(b,p,n,button('Teach it this',()=>pick(true)),button('Reject',()=>pick(false)));return d}));
   if(!items.length)$('ideas').close()}
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
-setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>ideas(s.suggestions)).catch(()=>{})},30000);
+setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>{ideas(s.suggestions);if(s.leak&&!leaked)handle({type:'protocol',text:s.leak})}).catch(()=>{})},30000);
 let replaying=false;
 function film(path){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove()}
 function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);

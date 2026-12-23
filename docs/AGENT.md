@@ -71,6 +71,30 @@ and captions that follow the voice, and `post.txt` with a title, caption and has
 - It does not post by itself yet. Watch each video first: the check catches made-up facts, not all
   of them. TikTok, Instagram and YouTube have rules about labelling AI-made content.
 
+## Safety protocol 10
+
+If data or memory starts leaking, Spedicus stops what it is doing, writes *"Data leakage detected.
+Safety protocol 10 initiated."* (or *"Memory leakage detected..."*) in the chat with the reason, and
+turns itself off. The chat is saved, so start it again and carry on.
+
+**Data.** Before it searches, opens a page or runs a command that reaches the internet, it compares
+what would go out with what it has read on your computer and remembers about you. It turns off
+*before* sending:
+- a password, key or card number;
+- more than 400 characters copied from your files during one request;
+- a file, to an address you did not mention.
+
+What you typed in the chat is yours to send. *"Upload notes.txt to example.com"* works, because you
+named the place.
+
+**Memory.** It turns off if a program it runs uses more than 60% of the computer's memory, or if
+Spedicus itself stays above 1.5 GB. The AI model is not counted, since it needs several GB.
+
+**What it cannot do:** it is a smoke alarm, not a wall. A program can send things in ways that cannot
+be seen from its text, and a password without a digit, or without a word such as "password" before
+it, may not be recognized. If it gets in the way of something you want, start Spedicus with
+`--no-leak-check`.
+
 ## Private chats
 
 **New private chat** works like a private browser window. The chat is never saved, nothing is

@@ -6,6 +6,7 @@
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
 - Short videos from a topic or script, with voiceover, captions and pictures
+- Safety protocol 10: it turns itself off when data or memory is leaking
 - Reading pictures, photos of text and PDFs, scanned ones too
 - Settings with color themes, private chats, and full deletion of chats
 - Easy setup: it installs what it needs, so friends can download their own copy

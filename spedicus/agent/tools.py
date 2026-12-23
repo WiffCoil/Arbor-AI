@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, shorts, web
+from . import addons, guard, shorts, web
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -26,7 +26,8 @@ LIMIT = 6000  # Characters of a result shown to the model.
 
 
 def allow_everything(name, args):
-    """GUARDRAILS GO HERE. Return True to allow, or a reason (text) to refuse."""
+    """GUARDRAILS GO HERE. Return True to allow, or a reason (text) to refuse.
+    What turns Spedicus off when data or memory leaks is in guard.py."""
     return True
 
 
@@ -380,6 +381,7 @@ class Toolbox:
         with tempfile.TemporaryFile() as out:
             process = subprocess.Popen(argv, cwd=self.folder, stdin=subprocess.DEVNULL,
                                        stdout=out, stderr=subprocess.STDOUT, **extra)
+            guard.started.add(process.pid)
             deadline, ended = time.monotonic() + max(1, int(timeout)), ""
             while process.poll() is None:
                 if self.stopping.is_set():
@@ -390,6 +392,7 @@ class Toolbox:
                     self._kill(process)
                     break
                 time.sleep(0.05)
+            guard.started.discard(process.pid)
             out.seek(0)
             text = out.read().decode("utf-8", "replace").strip()
         if ended or process.returncode:
