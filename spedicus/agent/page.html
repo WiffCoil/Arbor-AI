@@ -207,7 +207,8 @@ async function follow(place){followed=place;for(;;){await new Promise(r=>setTime
   versions(s);if(s.page)keep_look(s.page);if(place=='saved')$(place).textContent=s.doing||s.problem;
   if(!s.doing)return s}}
 // The file may come from a stranger, so only what makes sense is used.
-function keep_look(page){const l=page.look;if(l&&['dark','light','auto'].includes(l.mode)&&(l.color=='Custom'||Object.hasOwn(COLORS,l.color)))
+const KEPT=['voice','manner'],page_settings=()=>({look,...Object.fromEntries(KEPT.map(k=>[k,localStorage[k]]))});
+function keep_look(page){for(const k of KEPT)if(/^[\w-]{1,60}$/.test(page[k]??''))localStorage[k]=page[k];const l=page.look;if(l&&['dark','light','auto'].includes(l.mode)&&(l.color=='Custom'||Object.hasOwn(COLORS,l.color)))
   localStorage.look=JSON.stringify({mode:l.mode,color:l.color,hue:Math.min(359,Math.max(0,Math.round(+l.hue)||0))})}
 const ask_update=body=>post('/api/update',body).then(r=>r.json()).then(versions);
 async function update(sure){settings();if(!$('settings').open)$('settings').showModal();$('versions').scrollIntoView();
@@ -218,14 +219,14 @@ $('newer').onclick=$('update').onclick=()=>update(false);
 $('look').onclick=()=>{$('version').textContent='Looking…';ask_update({do:'check'}).catch(e=>{$('version').textContent=e.message})};
 $('back').onclick=()=>{if(confirm('Go back to the last version? Your chats and everything else stay.'))ask_update({do:'back'}).then(()=>follow('version')).catch(e=>{$('version').textContent=e.message})};
 $('save').onclick=async()=>{$('save').disabled=true;$('saved').textContent='Making the file…';
-  try{const {left}=await(await post('/api/save',{page:{look}})).json();const a=document.createElement('a');a.href='/api/save';a.download='';a.click();
+  try{const {left}=await(await post('/api/save',{page:page_settings()})).json();const a=document.createElement('a');a.href='/api/save';a.download='';a.click();
     $('saved').textContent='The file is in your downloads.'+(left?` ${left} file${left==1?'':'s'} in Spedicus-Library ${left==1?'is':'are'} not in it, because Spedicus cannot read ${left==1?'it':'them'}.`:'')}
   catch(e){$('saved').textContent=e.message}$('save').disabled=false};
 $('load').onclick=()=>$('savefile').click();
 $('savefile').onchange=async()=>{const f=$('savefile').files[0];$('savefile').value='';
   if(!f||!confirm(`Load ${f.name}? It takes the place of the chats, memories, world, corrections and library notes on this PC. A copy of those is kept first.\n\nOnly load a file that you made yourself. One from somebody else can change how Spedicus behaves.`))return;
   $('saved').textContent='Reading the file…';$('load').disabled=true;
-  try{const r=await fetch('/api/load?page='+encodeURIComponent(JSON.stringify({look})),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),s=await r.json();if(!r.ok)throw new Error(s.error);await follow('saved')}
+  try{const r=await fetch('/api/load?page='+encodeURIComponent(JSON.stringify(page_settings())),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),s=await r.json();if(!r.ok)throw new Error(s.error);await follow('saved')}
   catch(e){$('saved').textContent=e.message;$('load').disabled=false}};
 const see_versions=()=>fetch('/api/update').then(r=>r.json()).then(s=>{versions(s);return s});
 setInterval(()=>see_versions().catch(()=>{}),600000);setTimeout(()=>see_versions().catch(()=>{}),15000);

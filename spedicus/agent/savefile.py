@@ -86,7 +86,7 @@ def _world(what):  # world.py looks closer, and puts a damaged world aside.
 
 
 KNOWN = {r"memory\.json": _facts, r"boss\.json": _decisions, r"suggestions\.json": _suggestions,
-         r"(feedback|actions)\.jsonl": "lines", r"world/[\w-]+\.json": _world, r"world/models/[\w-]+\.glb": "model"}
+         r"(feedback|actions|lessons)\.jsonl": "lines", r"world/[\w-]+\.json": _world, r"world/models/[\w-]+\.glb": "model"}
 
 
 def _fits(data, check):
