@@ -1,18 +1,18 @@
-"""Train a new Arbor LM from random weights on a local UTF-8 .txt corpus."""
+"""Train a new Spedicus LM from random weights on a local UTF-8 .txt corpus."""
 import argparse
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
-from arbor import ArborConfig, ArborLM, ByteTokenizer
-from arbor.checkpoint import save_checkpoint
+from spedicus import SpedicusConfig, SpedicusLM, ByteTokenizer
+from spedicus.checkpoint import save_checkpoint
 
 
 def run(args):
     torch.manual_seed(args.seed)
     device = args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
-    cfg = ArborConfig(block_size=args.context, n_layer=args.layers,
+    cfg = SpedicusConfig(block_size=args.context, n_layer=args.layers,
                       n_head=args.heads, n_embd=args.dim)
     text = Path(args.data).read_text(encoding="utf-8")
     encoded = ByteTokenizer().encode(text)
@@ -22,7 +22,7 @@ def run(args):
     cut = int(0.9 * len(data))
     train_data = data[:cut]
     val_data = data[cut:] if len(data) - cut > cfg.block_size + 1 else train_data
-    model = ArborLM(cfg).to(device)
+    model = SpedicusLM(cfg).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.1)
     print(f"Training from random initialization: {sum(p.numel() for p in model.parameters()):,} parameters, {device=}", flush=True)
 

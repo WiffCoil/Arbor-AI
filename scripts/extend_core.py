@@ -9,7 +9,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.build_curriculum import _pool, OPERATIONS, split_problems, render_example
 from scripts.autotrain import atomic_save, model_payload
-from arbor.checkpoint import load_checkpoint
+from spedicus.checkpoint import load_checkpoint
 
 FACTS = [
     ("Hello", "Hello!"),

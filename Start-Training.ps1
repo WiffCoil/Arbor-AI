@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Start a bounded, local-only Arbor training session and automatically resume if possible.
+Start a bounded, local-only Spedicus training session and automatically resume if possible.
 .DESCRIPTION
 Requires an existing .venv with PyTorch installed. No software installation,
 driver changes, administrator rights, scheduled tasks, or network calls.

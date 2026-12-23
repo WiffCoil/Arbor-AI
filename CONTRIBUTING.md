@@ -1,6 +1,6 @@
 # Contributing
 
-Arbor AI is an experimental, open-source learning project. Contributions that
+Spedicus AI is an experimental, open-source learning project. Contributions that
 improve correctness, data-license tracking, model evaluation, usability, and
 reproducibility are welcome.
 

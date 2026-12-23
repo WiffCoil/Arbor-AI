@@ -1,4 +1,4 @@
-# Arbor Core v0.4 CPU training
+# Spedicus Core v0.4 CPU training
 
 This run continued the 151,872-parameter v0.3 checkpoint for 10,000 updates.
 Each update sampled 24 examples with replacement. The sampler used 33,894

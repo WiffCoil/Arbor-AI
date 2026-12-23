@@ -1,4 +1,4 @@
-# Arbor Core v0.6
+# Spedicus Core v0.6
 
 Extract the entire ZIP and open a terminal in the extracted folder. Use Python 3.10+.
 Run `python Basics.py` for offline calculations with no dependencies. Try these prompts.

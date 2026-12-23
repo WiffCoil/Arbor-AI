@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Request a graceful checkpointed stop of the local Arbor trainer.
+Request a graceful checkpointed stop of the local Spedicus trainer.
 .EXAMPLE
 .\STOP-TRAINING.ps1
 .EXAMPLE

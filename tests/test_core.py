@@ -2,15 +2,15 @@ import tempfile
 import unittest
 from pathlib import Path
 import torch
-from arbor import ArborConfig, ArborLM, ByteTokenizer
-from arbor.checkpoint import load_checkpoint, save_checkpoint
+from spedicus import SpedicusConfig, SpedicusLM, ByteTokenizer
+from spedicus.checkpoint import load_checkpoint, save_checkpoint
 
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
         torch.manual_seed(123)
-        self.cfg = ArborConfig(block_size=16, n_layer=2, n_head=2, n_embd=32)
-        self.model = ArborLM(self.cfg)
+        self.cfg = SpedicusConfig(block_size=16, n_layer=2, n_head=2, n_embd=32)
+        self.model = SpedicusLM(self.cfg)
 
     def test_utf8_round_trip(self):
         token = ByteTokenizer()

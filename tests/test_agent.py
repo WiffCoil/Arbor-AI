@@ -7,10 +7,11 @@ import time
 import unittest
 from pathlib import Path
 
-from arbor.agent.llm import ModelError
-from arbor.agent.loop import MAX_STEPS, Agent, fit
-from arbor.agent.server import make_server
-from arbor.agent.tools import Toolbox
+from Spedicus import keep_old_data
+from spedicus.agent.llm import ModelError
+from spedicus.agent.loop import MAX_STEPS, Agent, fit
+from spedicus.agent.server import make_server
+from spedicus.agent.tools import Toolbox
 
 
 def call(name, **args):
@@ -19,12 +20,13 @@ def call(name, **args):
 
 class FakeModel:
     """Plays back a script. Each entry is the list of pieces of one reply."""
-    model, context = "fake", 16384
+    model, context, speed = "fake", 16384, None
 
     def __init__(self, *script):
-        self.script, self.seen = list(script), []
+        self.script, self.seen, self.thought = list(script), [], []
 
-    def chat(self, messages, tools, think=False):
+    def chat(self, messages, tools, think=False, limit=None):
+        self.thought.append(think)
         self.seen.append(json.loads(json.dumps(messages)))
         reply = self.script.pop(0) if len(self.script) > 1 else self.script[0]
         if isinstance(reply, Exception):
@@ -33,6 +35,9 @@ class FakeModel:
 
     def cancel(self):
         pass
+
+    def on_graphics_card(self):
+        return None
 
 
 class Base(unittest.TestCase):
@@ -78,6 +83,18 @@ class ToolTests(Base):
             seen += body.splitlines()
             start = int(more.split("start_line=")[1].rstrip("]")) if more else None
         self.assertEqual(seen, lines)
+
+    def test_move_files(self):
+        for name in ("a.txt", "b c.txt", "d.txt"):
+            self.ok("write_file", path=name, content=name)
+        self.ok("move_files", moves=[{"from": "a.txt", "to": "new/deep/"},
+                                     {"from": "b c.txt", "to": "new/e.txt"}])
+        self.assertEqual((self.box.folder / "new/deep/a.txt").read_text(), "a.txt")
+        text = self.bad("move_files", moves=[{"from": "d.txt", "to": "new/e.txt"},
+                                             {"from": "gone.txt", "to": "x"},
+                                             {"from": "d.txt", "to": "D2.txt"}])
+        self.assertIn("Moved 1 of 3", text)
+        self.assertEqual((self.box.folder / "new/e.txt").read_text(), "b c.txt")
 
     def test_commands(self):
         self.assertIn("hello", self.ok("run_command", command="echo hello"))
@@ -159,6 +176,49 @@ class LoopTests(Base):
         self.assertLess(len(json.dumps(kept)), 1700)
         self.assertEqual([m["role"] for m in kept[1:]], ["assistant", "tool"] * ((len(kept) - 1) // 2))
         self.assertEqual(fit(messages, 10**6), messages)
+        self.assertLess(len(json.dumps(kept)), 1100)  # One big cut, not many small ones.
+
+    def test_auto_thinks_only_after_trouble(self):
+        script = ([call("read_file", path="none")], [call("list_files")], [{"content": "ok"}])
+        for think, expected in (("auto", [False, True, False]), (True, [True] * 3), (False, [False] * 3)):
+            model = FakeModel(*script)
+            list(Agent(model, self.box).ask("go", think))
+            self.assertEqual(model.thought, expected)
+
+    def test_endless_thinking_is_cut_short(self):
+        model = FakeModel([{"thinking": "hmm " * 500}] * 50, [{"content": "Fine."}])
+        events = list(Agent(model, self.box).ask("go", True))
+        self.assertEqual(model.thought, [True, False])
+        self.assertEqual([e["type"] for e in events[-2:]], ["text", "done"])
+
+    def test_silent_reply_gets_one_more_try(self):
+        model = FakeModel([{"thinking": "All done."}], [{"content": "Done."}])
+        events = list(Agent(model, self.box).ask("go", True))
+        self.assertEqual((model.thought, events[-2]["text"]), ([True, False], "Done."))
+        events = list(Agent(FakeModel([{"content": ""}]), self.box).ask("go"))
+        self.assertEqual([e["type"] for e in events], ["error", "done"])
+
+    def test_page_keeps_what_the_model_no_longer_sees(self):
+        model = FakeModel([{"content": "y" * 400}])
+        model.context = 1200
+        agent = Agent(model, self.box)
+        for i in range(12):
+            list(agent.ask(f"question {i}"))
+        self.assertEqual(len(agent.shown), 24)
+        self.assertLess(len(agent.messages), 24)
+
+
+class RenameTests(Base):
+    def test_old_folder_moves_once_and_never_replaces(self):
+        old, new = self.root / "old", self.root / "new"
+        old.mkdir()
+        (old / "memory.json").write_text("mine")
+        keep_old_data(old, new)
+        self.assertEqual((new / "memory.json").read_text(), "mine")
+        old.mkdir()
+        keep_old_data(old, new)
+        self.assertTrue(old.exists())
+        self.assertEqual((new / "memory.json").read_text(), "mine")
 
 
 class ServerTests(Base):
@@ -180,7 +240,7 @@ class ServerTests(Base):
         return reply.status, reply.read().decode()
 
     def test_chat_and_state(self):
-        self.assertIn("Arbor", self.request("GET", "/")[1])
+        self.assertIn("Spedicus", self.request("GET", "/")[1])
         status, body = self.request("POST", "/api/chat", '{"message": "hi"}')
         self.assertEqual((status, [json.loads(x)["type"] for x in body.splitlines()]),
                          (200, ["text", "done"]))

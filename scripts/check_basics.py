@@ -1,4 +1,4 @@
-"""Score the deterministic solver separately from Arbor's neural model.
+"""Score the deterministic solver separately from Spedicus's neural model.
 
 Run from the repository root with python scripts/check_basics.py. The first
 suite reuses v0.4's 500 problems for comparison. The second is a separate,
@@ -88,7 +88,7 @@ def score(rows, solve, *, exact=False):
 
 
 if __name__ == "__main__":
-    from arbor.basics import solve
+    from spedicus.basics import solve
     from scripts.extend_core import dataset
 
     old = ((p.operation, p.prompt, p.answer) for p in dataset()[2])

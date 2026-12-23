@@ -2,7 +2,7 @@ import re
 import unittest
 from collections import Counter
 
-from arbor.basics import solve
+from spedicus.basics import solve
 from scripts.train_factors import factor_rows
 
 

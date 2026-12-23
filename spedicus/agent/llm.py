@@ -4,6 +4,11 @@ import json
 import socket
 from urllib.parse import urlsplit
 
+# Low randomness suits tool use. The penalties are off because they push a model
+# away from repeating itself, and exact paths and commands have to be repeated.
+SAMPLING = {"temperature": 0.6, "top_p": 0.9, "top_k": 20,
+            "presence_penalty": 0.0, "frequency_penalty": 0.0, "repeat_penalty": 1.0}
+
 
 class ModelError(Exception):
     """The engine is not reachable, or it reported a problem."""
@@ -15,6 +20,7 @@ class Ollama:
         self.context = context
         parts = urlsplit(url)
         self.host, self.port = parts.hostname, parts.port or 11434
+        self.speed = None  # Tokens written per second in the last reply.
         self._sock = None
         self._cancelled = False
 
@@ -49,13 +55,17 @@ class Ollama:
             self._sock = None
             conn.close()
 
-    def chat(self, messages, tools, think=False):
+    def chat(self, messages, tools, think=False, limit=None):
         """Yield pieces of the reply: dicts with thinking, content or tool_calls."""
         self._cancelled = False
         body = {"model": self.model, "messages": messages, "tools": tools,
-                "stream": True, "think": think, "keep_alive": "30m",
-                "options": {"num_ctx": self.context}}
+                "stream": True, "think": think, "keep_alive": "1h",
+                "options": {"num_ctx": self.context, **SAMPLING}}
+        if limit:
+            body["options"]["num_predict"] = limit
         for item in self._stream("POST", "/api/chat", body):
+            if item.get("done") and item.get("eval_count", 0) > 5 and item.get("eval_duration"):
+                self.speed = item["eval_count"] / item["eval_duration"] * 1e9
             yield item.get("message", {})
 
     def cancel(self):
@@ -73,6 +83,31 @@ class Ollama:
             return bool(list(self._stream("GET", "/api/version", timeout=5)))
         except ModelError:
             return False
+
+    def unload(self, model=None):
+        """Free the memory a model is using. Does nothing if it is not loaded."""
+        model = model or self.model
+        try:
+            loaded = {m.get("name") for item in self._stream("GET", "/api/ps", timeout=5)
+                      for m in item.get("models") or []}
+            if model in loaded or f"{model}:latest" in loaded:
+                for _ in self._stream("POST", "/api/generate",
+                                      {"model": model, "keep_alive": 0}, timeout=15):
+                    pass
+        except ModelError:
+            pass
+
+    def on_graphics_card(self):
+        """True if the loaded model is entirely on the graphics card, False if any
+        of it runs on the (much slower) processor, None if that is not known."""
+        try:
+            for item in self._stream("GET", "/api/ps", timeout=5):
+                for m in item.get("models") or []:
+                    if m.get("name") in (self.model, f"{self.model}:latest") and m.get("size"):
+                        return m.get("size_vram", 0) >= 0.99 * m["size"]
+        except ModelError:
+            pass
+        return None
 
     def installed(self):
         names = {m["name"] for item in self._stream("GET", "/api/tags", timeout=10)

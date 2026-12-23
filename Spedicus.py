@@ -1,0 +1,125 @@
+"""Start Spedicus's local agent and open it in your browser."""
+import argparse
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+
+from spedicus.agent.llm import ModelError, Ollama
+from spedicus.agent.loop import Agent
+from spedicus.agent.server import make_server
+from spedicus.agent.tools import Toolbox
+
+
+BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
+
+
+def keep_old_data(old, new):
+    """Spedicus used to be called Arbor. Carry its folders over to the new name."""
+    if old.is_dir() and not new.exists():
+        try:
+            old.rename(new)
+            print(f"Renamed {old} to {new}")
+        except OSError as exc:
+            print(f"Could not rename {old} to {new}: {exc}")
+
+
+def graphics_memory():
+    """Memory of the largest NVIDIA graphics card in GB, or 0 if none is found."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total",
+                              "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=15, check=True).stdout
+        return max(float(line) for line in out.splitlines() if line.strip()) / 1024
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
+def pick_model():
+    """The biggest model that fits entirely on the card. One that spills over onto
+    the processor is several times slower, which matters more than its size."""
+    memory = graphics_memory()
+    model = BIG if memory > 9 else SMALL
+    print(f"Graphics card: {f'{memory:.0f} GB' if memory else 'no NVIDIA card found'}. "
+          f"Using {model}.")
+    return model
+
+
+def ready(llm):
+    """Make sure the engine is running and the model is downloaded."""
+    if not llm.running():
+        program = shutil.which("ollama")
+        if not program:
+            sys.exit("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
+                     "Install it from https://ollama.com/download, then start Spedicus again.")
+        print("Starting Ollama...")
+        subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            time.sleep(0.5)
+            if llm.running():
+                break
+        else:
+            sys.exit("Ollama did not start. Open the Ollama app, then start Spedicus again.")
+    if not llm.installed():
+        print(f"Downloading {llm.model}. This is several GB and happens once.")
+        for item in llm.pull():
+            if item.get("total"):
+                done, total = item.get("completed", 0), item["total"]
+                print(f"\r{done / 1e9:6.2f} of {total / 1e9:.2f} GB", end="", flush=True)
+        print("\nDownloaded.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", help="any Ollama model that supports tools (default: chosen to fit your graphics card)")
+    parser.add_argument("--folder", default=None,
+                        help="folder Spedicus starts in (default: Spedicus-Workspace in your home folder)")
+    parser.add_argument("--context", type=int, default=16384,
+                        help="tokens the model can hold at once; lower it if replies are slow")
+    parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--ollama", default="http://127.0.0.1:11434")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+
+    llm = Ollama(args.model or pick_model(), args.ollama, args.context)
+    home = Path.home()
+    keep_old_data(home / ".arbor", home / ".spedicus")
+    keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
+    agent = Agent(llm, Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus"))
+    try:
+        ready(llm)
+        # Left over from last time, it would push this one off the graphics card.
+        for other in {BIG, SMALL} - {llm.model}:
+            llm.unload(other)
+        print("Loading the model, so that your first message is quick...", flush=True)
+        agent.warm()
+    except ModelError as exc:
+        sys.exit(f"\n{exc}")
+    if llm.on_graphics_card() is False:
+        print("Note: the model is not fully on a graphics card, so replies will be slow.\n"
+              "See \"If it is slow\" in docs/AGENT.md.")
+    try:
+        server = make_server(agent, args.port)
+    except OSError:
+        sys.exit(f"Port {args.port} is in use. Spedicus may already be open; "
+                 f"if not, try: python Spedicus.py --port {args.port + 1}")
+    address = f"http://127.0.0.1:{args.port}"
+    print(f"Spedicus is running at {address}\n"
+          "It acts without asking first. Press Ctrl+C here to quit.", flush=True)
+    if not args.no_browser:
+        webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Closing...")
+        agent.stop()
+        llm.unload()
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

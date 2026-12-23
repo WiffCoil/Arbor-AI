@@ -2,7 +2,7 @@
 from dataclasses import asdict
 from pathlib import Path
 import torch
-from .model import ArborLM, ArborConfig
+from .model import SpedicusLM, SpedicusConfig
 
 
 def save_checkpoint(path, model, *, extra=None):
@@ -20,7 +20,7 @@ def load_checkpoint(path, device="cpu"):
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
     if ckpt.get("tokenizer") != "utf8-bytes-256":
         raise ValueError("Unsupported tokenizer format")
-    model = ArborLM(ArborConfig(**ckpt["config"]))
+    model = SpedicusLM(SpedicusConfig(**ckpt["config"]))
     model.load_state_dict(ckpt["model_state"])
     model.to(device).eval()
     return model

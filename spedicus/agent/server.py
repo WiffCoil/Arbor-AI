@@ -26,7 +26,7 @@ def make_server(agent, port=7860):
             self.wfile.write(raw)
 
         def _from_our_page(self):
-            """Keep other websites out: Arbor can run commands, so only its own
+            """Keep other websites out: Spedicus can run commands, so only its own
             page may talk to it. This guards the door, not the agent."""
             port = self.server.server_address[1]
             ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -34,7 +34,7 @@ def make_server(agent, port=7860):
             if self.headers.get("Host") in ours and (
                     origin is None or origin in {f"http://{h}" for h in ours}):
                 return True
-            self._send(403, {"error": "Only Arbor's own page can use this."})
+            self._send(403, {"error": "Only Spedicus's own page can use this."})
             return False
 
         def do_GET(self):
@@ -46,9 +46,8 @@ def make_server(agent, port=7860):
                 self._send(200, {
                     "model": agent.llm.model, "folder": str(agent.toolbox.folder),
                     "busy": busy.locked(),
-                    "messages": [{"role": m["role"], "text": m["content"]}
-                                 for m in list(agent.messages)
-                                 if m["role"] != "tool" and m["content"].strip()]})
+                    "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
+                    "messages": list(agent.shown)})
             else:
                 self._send(404, {"error": "Not found"})
 
@@ -74,7 +73,7 @@ def make_server(agent, port=7860):
             if self.path not in ("/api/chat", "/api/new"):
                 return self._send(404, {"error": "Not found"})
             if not busy.acquire(blocking=False):
-                return self._send(409, {"error": "Arbor is still working. Stop it first."})
+                return self._send(409, {"error": "Spedicus is still working. Stop it first."})
             try:
                 if self.path == "/api/new":
                     agent.reset()
@@ -82,7 +81,7 @@ def make_server(agent, port=7860):
                 elif not text.strip():
                     self._send(400, {"error": "Empty message"})
                 else:
-                    self._chat(text, bool(data.get("think")))
+                    self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
             finally:
                 busy.release()
 

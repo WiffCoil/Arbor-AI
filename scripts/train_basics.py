@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.extend_core import FACTS, encode, dataset
 from scripts.build_curriculum import render_example
 from scripts.autotrain import atomic_save, model_payload
-from arbor.checkpoint import load_checkpoint
+from spedicus.checkpoint import load_checkpoint
 
 
 def extra_rows():

@@ -1,4 +1,4 @@
-"""The actions Arbor can take. Every one goes through Toolbox.run."""
+"""The actions Spedicus can take. Every one goes through Toolbox.run."""
 import datetime
 import json
 import os
@@ -37,6 +37,13 @@ def _spec(name, description, required, **properties):
             for key, (kind, text) in properties.items()}}}}
 
 
+_MOVE = _spec("move_files", "Move or rename any number of files in one go. Creates missing "
+              "folders. Never overwrites.", ["moves"], moves=("array", "Every move to make."))
+_MOVE["function"]["parameters"]["properties"]["moves"]["items"] = {
+    "type": "object", "required": ["from", "to"], "properties": {
+        "from": {"type": "string", "description": "Path now."},
+        "to": {"type": "string", "description": "New path, including the file name."}}}
+
 SPECS = [
     _spec("list_files", "List what is in a folder.", [],
           path=("string", "Folder path. Default: the current folder.")),
@@ -50,9 +57,10 @@ SPECS = [
           ["path", "old", "new"], path=("string", "File path."),
           old=("string", "Text to replace. Must appear exactly once."),
           new=("string", "Text to put in its place.")),
+    _MOVE,
     _spec("run_command",
           f"Run a {Path(SHELL).name} command and return its output. "
-          "Use this to move, copy, rename or delete files and to run programs. "
+          "Use this to run programs, and to copy, delete or search files. "
           "It cannot answer questions the command asks.", ["command"],
           command=("string", "The command."),
           timeout=("integer", "Seconds allowed. Default 120.")),
@@ -86,7 +94,7 @@ class Toolbox:
             verdict = self.approve(name, args)
             if verdict is not True:
                 raise PermissionError(f"Not allowed: {verdict or 'refused'}")
-            # Logged before it runs, so the log still shows an action that breaks Arbor.
+            # Logged before it runs, so the log still shows an action that breaks Spedicus.
             self._log("start", name, args)
             worked, text = True, tool(**args)
         except Exception as exc:  # The model needs to see any failure to recover.
@@ -156,6 +164,28 @@ class Toolbox:
                              "Read the file and copy the text exactly.")
         target.write_bytes(text.replace(old, new).encode("utf-8"))
         return f"Edited {target}"
+
+    def move_files(self, moves):
+        done, problems = 0, []
+        for move in moves:
+            source, target = self._path(move["from"]), self._path(move["to"])
+            if move["to"].endswith(("/", "\\")) or target.is_dir():
+                target = target / source.name
+            try:
+                if not source.exists():
+                    raise ValueError("there is no such file")
+                # Changing only capitals finds the file itself on Windows.
+                if target.exists() and not target.samefile(source):
+                    raise ValueError(f"{target} already exists")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(source, target)
+                done += 1
+            except (OSError, ValueError) as exc:
+                problems.append(f"{move['from']}: {exc}")
+        text = f"Moved {done} of {len(moves)}."
+        if problems:
+            raise RuntimeError(text + " Not moved:\n" + "\n".join(problems))
+        return text
 
     def run_command(self, command, timeout=120):
         if WINDOWS:

@@ -6,7 +6,7 @@ not on the user's Windows PC or NVIDIA GPU.
 
 ## Configuration
 
-- Random initialization; Arbor decoder-only transformer, UTF-8 byte tokenizer.
+- Random initialization; Spedicus decoder-only transformer, UTF-8 byte tokenizer.
 - `cpu-smoke` profile: 151,872 parameters, 2 layers, width 64, context 64 bytes.
 - Deterministic curriculum seed 42, 2,068 training examples (including 20
   project self-knowledge examples) and 256 held-out arithmetic/logic examples.

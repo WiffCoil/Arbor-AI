@@ -9,7 +9,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.extend_core import dataset, FACTS, OPERATIONS
 from scripts.evaluate_curriculum import greedy_answer
-from arbor.checkpoint import load_checkpoint
+from spedicus.checkpoint import load_checkpoint
 
 
 def score(path):

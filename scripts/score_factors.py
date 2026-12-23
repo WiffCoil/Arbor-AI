@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.train_factors import factor_rows
 from scripts.score_core import score
 from scripts.evaluate_curriculum import greedy_answer
-from arbor.checkpoint import load_checkpoint
+from spedicus.checkpoint import load_checkpoint
 
 
 def evaluate(path):

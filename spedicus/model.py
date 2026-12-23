@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 
 @dataclass(frozen=True)
-class ArborConfig:
+class SpedicusConfig:
     vocab_size: int = 256
     block_size: int = 128
     n_layer: int = 2
@@ -36,7 +36,7 @@ class RMSNorm(nn.Module):
 
 
 class CausalSelfAttention(nn.Module):
-    def __init__(self, cfg: ArborConfig):
+    def __init__(self, cfg: SpedicusConfig):
         super().__init__()
         self.n_head = cfg.n_head
         self.head_dim = cfg.n_embd // cfg.n_head
@@ -60,7 +60,7 @@ class CausalSelfAttention(nn.Module):
 
 
 class FeedForward(nn.Module):
-    def __init__(self, cfg: ArborConfig):
+    def __init__(self, cfg: SpedicusConfig):
         super().__init__()
         hidden = 4 * cfg.n_embd
         self.up_gate = nn.Linear(cfg.n_embd, 2 * hidden, bias=False)
@@ -72,7 +72,7 @@ class FeedForward(nn.Module):
 
 
 class Block(nn.Module):
-    def __init__(self, cfg: ArborConfig):
+    def __init__(self, cfg: SpedicusConfig):
         super().__init__()
         self.ln1 = RMSNorm(cfg.n_embd)
         self.attn = CausalSelfAttention(cfg)
@@ -84,8 +84,8 @@ class Block(nn.Module):
         return x + self.ff(self.ln2(x))
 
 
-class ArborLM(nn.Module):
-    def __init__(self, cfg: ArborConfig):
+class SpedicusLM(nn.Module):
+    def __init__(self, cfg: SpedicusConfig):
         super().__init__()
         self.config = cfg
         self.token_embedding = nn.Embedding(cfg.vocab_size, cfg.n_embd)
