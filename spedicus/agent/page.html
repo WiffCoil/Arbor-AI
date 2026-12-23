@@ -68,6 +68,8 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .row{display:flex;align-items:center;gap:10px;margin-top:10px}
 label{flex:1;color:var(--dim);font-size:14px}
 #talkto[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
+.aloud{display:block;margin-top:4px;padding:2px 0;border:0;font-size:13px;color:var(--dim)}.aloud:hover,.aloud.on{color:var(--leaf)}
+#voices div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}#voices label{flex:1;min-width:0}#voices small{color:var(--dim);font-size:14px}#voices button{padding:4px 12px}
 #send,#keep{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
 </style>
 <script>
@@ -94,6 +96,13 @@ paint();day.onchange=paint;
 <h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
+<h3>Personality</h3>
+<p>How much of himself Spedicus puts into a chat. He does what you ask in all three.</p>
+<fieldset id="manner"><legend hidden>Personality</legend><label><input type="radio" name="manner" value="plain">Straight to the point</label><label><input type="radio" name="manner" value="himself">Himself</label><label><input type="radio" name="manner" value="extra">Extra</label></fieldset>
+<h3>Voice</h3>
+<p>What you hear with Talk and Read aloud.</p>
+<div id="voices" role="group" aria-label="Voices"></div>
+<p id="voicenews" role="status"></p><button id="getvoices" type="button">Get funny voices (170 MB download, 270 MB on your disk)</button>
 <h3>Posting</h3>
 <p id="tube" role="status"></p>
 <div class="row" style="margin-top:0"><button id="tubeon" type="button">Connect YouTube</button><button id="tubeoff" type="button">Disconnect</button><input id="client" type="file" accept=".json,application/json" hidden></div>
@@ -117,18 +126,20 @@ function user(text){const d=add('div','user');const p=document.createElement('p'
 function show(e,text){let h=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   e.innerHTML=h.split('```').map((s,i)=>i%2?'<pre>'+s.replace(/^\w*\n/,'')+'</pre>':
     s.replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')).join('')}
-function say(text){show(add('div','say'),text)}
+function say(text){const e=add('div','say');show(e,text);readable(e,text)}
 function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
   b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
 let current=null,chats=[],secret=false;
-function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on;$('stop').disabled=!on}
+function working(on){for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on;stoppable()}
+const stoppable=()=>{$('stop').disabled=!($('send').disabled||saying)};
 async function post(path,body={}){const r=await fetch(path,{method:'POST',keepalive:path=='/api/close',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
   clock=setInterval(()=>{const s=Math.round((Date.now()-t)/1000);if(s>2)e.textContent=`Working… ${s}s`;if(!e.isConnected)clearInterval(clock)},1000);return e}
-let leaked=false,bubble,said,thought,tool,wait,finished;
+let leaked=false,muted=false,bubble,said,thought,tool,wait,finished;
 function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  if(bubble&&e.type!='text')readable(bubble,said);
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
   else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.prompt??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
@@ -150,8 +161,8 @@ function rate(){$('rate')?.remove();const d=add('div','');d.id='rate';
     const go=()=>save(false,i.value.trim());i.onkeydown=e=>{if(e.key=='Enter')go()};d.replaceChildren(i,button('Save',go));i.focus()}));
   log.scrollTop=log.scrollHeight}
 async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;$('rate')?.remove();
-  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
-  try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret});
+  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;finished=muted=false;wait=busy();
+  try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret,manner});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
   }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Spedicus is not running. Start it again, then reload this page.':err.message})}
@@ -164,7 +175,7 @@ async function upload(files){for(const f of files){if($('send').disabled)return;
   catch(e){n.className='note bad';n.textContent=e.message=='Failed to fetch'?'Spedicus is not running.':e.message}}$('prompt').focus()}
 $('addfile').onclick=()=>$('files').click();$('files').onchange=()=>{upload([...$('files').files]).then(()=>$('files').value='')};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();upload([...e.dataTransfer.files])});
-$('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
+$('stop').onclick=()=>{const only=saying&&!$('send').disabled;hush();muted=true;if(!only)post('/api/stop').catch(()=>{})};
 const oops=e=>handle({type:'error',text:e.message});
 async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}
 const fresh=folder=>go('/api/new',{folder}).then(()=>$('prompt').focus());
@@ -176,7 +187,7 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
-$('gear').onclick=()=>{settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+$('gear').onclick=()=>{settings();voices();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();$('settings').onclose=()=>{if(!talking)hush()};
 function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
 $('tubeon').onclick=()=>$('client').click();
 $('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('client').value='';
@@ -248,19 +259,58 @@ async function state(){const s=await(await fetch('/api/state')).json();status(s)
 // Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again.
 const Ears=window.SpeechRecognition||window.webkitSpeechRecognition,mouth=window.speechSynthesis,lang=navigator.language||'en-US';
 let talking=false,ears=null,unsaid='',saying=0,quietly=()=>{};
+// The voice: one of those that Spedicus makes itself, or '' for the browser's. How much personality: see MANNERS in loop.py.
+let voice=localStorage.voice||'',manner=localStorage.manner||'himself',sound=null,playing=null,calls=new AbortController(),making=Promise.resolve(),lineup=making,mic=null;
 if(!Ears||!mouth)$('talkto').hidden=true;
 function talk_label(text){$('talkto').textContent=text;$('talkto').setAttribute('aria-pressed',talking)}
-function hush(){unsaid='';saying=0;mouth?.cancel();quietly()}
-function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').trim();
-  if(!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
+function hush(){unsaid='';saying=0;mouth?.cancel();calls.abort();calls=new AbortController();making=lineup=Promise.resolve();playing?.stop();playing=null;stoppable();quietly()}
+const said_one=()=>{if(saying&&!--saying){stoppable();quietly()}};
+function wake(){sound??=new AudioContext();sound.resume()} // Browsers allow sound only after a click.
+const spoken_as=(text,who,signal)=>fetch('/api/speech',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,voice:who})});
+function utter(text,who=voice){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+|\p{Extended_Pictographic}/gu,' ').trim();
+  if(!/[\p{L}\p{N}]/u.test(text))return;if(talking)talk_label('Speaking… (end)');
+  if(who)for(const part of text.split(/(?<=[.!?:;])\s+|\n+/))perform(part,who);else plainly(text);stoppable()}
+function plainly(text){if(!mouth)return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
   const voices=mouth.getVoices().filter(v=>v.lang.slice(0,2)==lang.slice(0,2));u.voice=voices.find(v=>v.localService&&v.default)||voices.find(v=>v.localService)||voices[0]||null;
-  saying++;u.onend=u.onerror=()=>{if(saying&&!--saying)quietly()};talk_label('Speaking… (end)');mouth.speak(u)}
+  const mine=calls.signal;saying++;u.onend=u.onerror=()=>{if(!mine.aborted)said_one()};mouth.speak(u)}
+// The next sentence is made while this one plays. They are asked for one at a time, so that Stop always gets through.
+function perform(text,who){if(!/[\p{L}\p{N}]/u.test(text))return;wake();const mine=calls.signal;if(!saying++&&talking)attend(mine);
+  const made=making=making.then(async()=>{if(mine.aborted)return;const r=await spoken_as(text,who,mine);if(!r.ok)throw new Error((await r.json()).error);return sound.decodeAudioData(await r.arrayBuffer())}).catch(e=>e);
+  lineup=lineup.then(async()=>{const b=await made;if(mine.aborted)return;
+    if(b instanceof AudioBuffer)await new Promise(done=>{playing=sound.createBufferSource();playing.buffer=b;playing.connect(sound.destination);playing.onended=done;playing.start()});
+    else{$('voicenews').textContent=b.message;plainly(text)} // Better another voice than silence.
+    if(!mine.aborted)said_one()})}
+// While it speaks during Talk, notice that the owner starts to speak: clearly louder than the room for a fifth of a second.
+async function attend(mine){try{mic??=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch{return}
+  if(!talking)return deaf();const from=sound.createMediaStreamSource(mic),meter=sound.createAnalyser(),wave=new Float32Array(meter.fftSize);from.connect(meter);let room=[],loud=0;
+  const t=setInterval(()=>{if(mine.aborted||!saying||!talking){clearInterval(t);return from.disconnect()}
+    if(!playing)return;meter.getFloatTimeDomainData(wave);const now=Math.sqrt(wave.reduce((s,v)=>s+v*v,0)/wave.length),usual=[...room].sort((a,b)=>a-b)[room.length>>1]||0;
+    loud=room.length>7&&now>Math.max(.03,usual*4)?loud+1:0;if(!loud)room=[...room.slice(-40),now];
+    if(loud==4){hush();muted=true;if($('send').disabled&&!tool)post('/api/stop').catch(()=>{})}},50)}
+function deaf(){mic?.getTracks().forEach(t=>t.stop());mic=null}
 // Speak whole sentences as they arrive, but never the middle of a block of code.
-function speak(text,last){if(!talking||replaying)return;unsaid+=text;
+function speak(text,last){if(!talking||replaying||muted)return;unsaid+=text;
   if(!last&&unsaid.split('```').length%2==0)return;
   const end=last?unsaid.length:Math.max(...[...unsaid.matchAll(/[.!?:]\s|\n/g)].map(m=>m.index+1),0);
   if(end){const now=unsaid.slice(0,end);unsaid=unsaid.slice(end);utter(now)}}
 const spoken=()=>saying?new Promise(r=>quietly=r):Promise.resolve();
+// Say one thing at the press of a button, which then becomes the button to stop it.
+function aloud(b,text,who){if(b.classList.contains('on'))return hush();if(talking)end_talk();hush();wake();const label=b.textContent;
+  b.classList.add('on');b.textContent='Stop';quietly=()=>{quietly=()=>{};b.classList.remove('on');b.textContent=label};utter(text,who);if(!saying)quietly()}
+function readable(e,text){if(e.querySelector('.aloud')||!mouth&&!voice||!/[\p{L}\p{N}]/u.test(text))return;
+  const b=button('Read aloud',()=>aloud(b,text));b.className='aloud';e.append(b)}
+let looking,hoping=false;const pick=id=>{localStorage.voice=voice=id};
+async function voices(){clearTimeout(looking);
+  for(const r of $('manner').querySelectorAll('input')){r.checked=r.value==manner;r.onchange=()=>{localStorage.manner=manner=r.value}}
+  let s;try{s=await(await fetch('/api/speech')).json()}catch{return}
+  $('getvoices').hidden=s.installed||s.installing;
+  $('voicenews').textContent=s.installing?'Getting the voices. This takes a few minutes, and you can go on using Spedicus.':s.problem||(s.installed?'':'Or let your PC make its own: '+s.voices.map(v=>`${v.name}, ${v.about}`).join('; ')+'.');
+  if(s.installing)looking=setTimeout(voices,2000);else if(hoping){hoping=false;if(s.installed)pick(s.suggested)}
+  const all=[...mouth?[{id:'',name:"Your browser's voice",about:''}]:[],...s.installed?s.voices:[]];
+  $('voices').replaceChildren(...all.map(v=>{const d=document.createElement('div'),l=document.createElement('label'),i=document.createElement('input'),t=document.createElement('span'),n=document.createElement('small');
+    i.type='radio';i.name='voice';i.value=v.id;i.checked=v.id==voice;i.onchange=()=>pick(v.id);n.textContent=(v.about?' '+v.about:'')+(v.id&&v.id==s.suggested?' (suggested)':'');t.append(v.name,n);l.append(i,t);
+    const b=button('Hear it',()=>aloud(b,"Hello, I'm Spedicus. This is how I would sound, and I regret nothing.",v.id));b.setAttribute('aria-label','Hear '+v.name);d.append(l,b);return d}))}
+$('getvoices').onclick=()=>{hoping=true;post('/api/speech',{install:true}).then(voices).catch(e=>{$('voicenews').textContent=e.message})};
 // Prefer listening on this computer. Otherwise the browser sends the sound to its maker, so ask first.
 async function on_device(){try{const want={langs:[lang],processLocally:true};let have=await Ears.available(want);
   if(have=='downloadable'||have=='downloading'){talk_label('Getting speech files…');if(await Ears.install(want))have=await Ears.available(want)}
@@ -276,9 +326,9 @@ function listen(){return new Promise(done=>{let words='',problem='';ears=new Ear
     if(problem&&problem!='no-speech'&&problem!='aborted'){add('div','note bad',problem=='not-allowed'?'The browser is not allowed to use the microphone. Click the icon next to the address to allow it.':problem=='network'?'Speech could not be written down: the browser could not reach its speech service.':'The microphone did not work: '+problem);end_talk()}
     done(words)};
   talk_label('Listening… (end)');ears.start()})}
-function end_talk(){talking=false;ears?.abort();hush();talk_label('Talk')}
+function end_talk(){talking=false;ears?.abort();deaf();hush();talk_label('Talk')}
 async function start_talk(){if($('send').disabled)return;$('talkto').disabled=true;const fine=await may_listen().catch(()=>false);$('talkto').disabled=false;
-  if(!fine)return talk_label('Talk');talking=true;let silent=0;
+  if(!fine)return talk_label('Talk');talking=true;let silent=0;if(voice){wake();spoken_as('Hm.',voice).catch(()=>{})} // Starts the voice program, so that it is ready to answer.
   while(talking){const words=await listen();if(!talking)break;
     if(!words){if(++silent==2)end_talk();continue}
     silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}

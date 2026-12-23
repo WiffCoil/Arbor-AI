@@ -241,15 +241,37 @@ folder. If the PC crashes, the folder is deleted the next time Spedicus starts.
 Your choice is kept in the browser. To add a theme, add a line to `COLORS` in
 `spedicus/agent/page.html`.
 
+## Personality
+
+In small talk Spedicus has opinions, jokes a little and may disagree with you. When there is work, it
+gets on with it. **Settings**, **Personality** has three strengths: **Straight to the point**,
+**Himself** and **Extra**. A new choice counts from your next message, also in a chat you are in; that
+one answer takes a little longer to start. It has no human life and is told never to make one up.
+The words are in `MANNERS` in `spedicus/agent/loop.py`.
+
 ## Talking to it
 
-Click **Talk** and speak. Spedicus answers aloud and then listens again. Click the same button to
-end, or stay quiet and it ends by itself. Use Chrome or Edge; the button is hidden in browsers
+Click **Talk** and speak. Spedicus answers aloud and then listens again. **Stop** cuts off what it is
+saying. Click the Talk button again to end, or stay quiet and it ends by itself. **Read aloud** under
+an answer reads just that one. Use Chrome or Edge; the button is hidden in browsers
 that cannot listen.
 
 Spedicus's voice and thinking stay on your PC. Turning your speech into text is done by the
 browser. Where the browser can do that on your PC, Spedicus uses it. Where it cannot, the browser
 sends your speech to its maker, and Spedicus asks you before that happens the first time.
+
+**Funny voices:** it starts with your browser's voice. **Settings**, **Voice** can get better ones
+that your PC makes itself: a 170 MB download, 270 MB on disk, the same one that videos use. They are
+Sprocket (a cheerful little robot, suggested), Fizzlewick (a tiny old wizard), Captain Grumble, Max
+Bolt (a cartoon hero), Pip (a mouse) and Sam (no tricks). **Hear it** plays each.
+
+- With these you can also just start talking to interrupt it. For that the page listens to how loud
+  the microphone is while Spedicus speaks; that sound stays in the page. If it cuts itself off, turn
+  the speakers down or use headphones.
+- They speak English only. Python 3.10 to 3.13 is needed.
+- They are made on the processor. If there are long gaps between sentences, your PC is too busy or
+  too slow for them; the browser's voice is quicker.
+- To make your own, add a line to `VOICES` in `spedicus/agent/speech.py`.
 
 ## Internet
 
@@ -365,6 +387,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/llm.py` | Talks to Ollama |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
+| `spedicus/agent/speech.py`, `speech_worker.py` | Its funny voices |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
 If it says it changed a file when no such action worked, or that it made a file that is not there,

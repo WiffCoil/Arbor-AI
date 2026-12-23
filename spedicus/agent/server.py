@@ -11,6 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
+from .loop import MANNERS
+from .speech import Speech, SpeechError
 from .world import World
 from .youtube import PostError
 
@@ -25,6 +27,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
     desk = desk or Desk()
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
     world = World(agent, desk, agent.toolbox.home / "world")
+    speech = Speech(agent.toolbox)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -114,6 +117,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     self._send(200, file.read_bytes(), "model/gltf-binary")
                 except (AttributeError, OSError):
                     self._send(404, {"error": "Not found"})
+            elif url.path == "/api/speech":
+                self._send(200, speech.state())
             elif url.path == "/api/boss":
                 state = boss.state()
                 which = parse_qs(url.query).get("id", [""])[0]
@@ -177,6 +182,16 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 return self._boss(data)
             if self.path == "/api/world":
                 return self._world(data, text)
+            if self.path == "/api/speech":
+                try:
+                    if data.get("install") is True:
+                        speech.install()
+                        return self._send(200, speech.state())
+                    return self._send(200, speech.say(text, str(data.get("voice"))), "audio/wav")
+                except SpeechError as exc:
+                    return self._send(400, {"error": str(exc)})
+                except OSError:  # The page was closed, or no longer wants to hear it.
+                    return
             if self.path == "/api/close":  # The page with a private chat was closed.
                 if agent.toolbox.private:
                     if desk.lock.locked() and not desk.guest:
@@ -209,6 +224,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                         self._send(409, {"error": "This chat is no longer open here, so your message was "
                                                   "not sent. Reload the page to go on."})
                     elif text.strip():
+                        manner = str(data.get("manner"))
+                        agent.manner = manner if manner in MANNERS else "himself"
                         self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
                     else:
                         self._send(400, {"error": "Empty message"})
@@ -329,5 +346,5 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     agent.stop()
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.world = world
+    server.world, server.speech = world, speech
     return server

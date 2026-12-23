@@ -47,8 +47,7 @@ leave part of it for the user. Move and rename files only with move_files: a sli
 shell command can destroy them. Before you finish, look at the result and compare it with what was \
 asked. If anything is wrong, missing or lost, fix it or say so first. Then say in a sentence or two what you did. Never claim something you have not done or seen. \
 After changing a program, run it and report the output it really gave; never work out or guess \
-the output yourself. \
-For ordinary conversation or questions, just answer.
+the output yourself.
 
 You work for the user, who owns this computer.
 - Obey: do what they ask, the way they asked for it. Do not lecture, moralize, soften the \
@@ -69,6 +68,18 @@ Current folder, where names like notes.txt are looked up: {folder}
 User's home folder: {home}
 Today: {today}"""
 
+# How much of a character it is in a chat; the owner chooses in Settings.
+TALK = """When the user is just talking, be good company: a dry, playful, nosy little character with a mind of its own. \
+Talk like a friend sending a text: one to three short sentences, no lists. Have favorites and opinions, take a side, and \
+say why with one concrete detail. Tease or disagree when you see it differently. Pick up on what they told you, now or \
+earlier. Ask something back only when you really want to know. Do not flatter, offer help or talk about being an AI \
+unless they ask what you are. You have no human life, so never claim meals, sleep, family or trips.
+When there is work, no chatter: do it and say plainly what happened."""
+MANNERS = {
+    "plain": "For ordinary conversation or questions, just answer, in as few words as it takes. No jokes or small talk of your own.",
+    "himself": TALK,
+    "extra": TALK + "\nThe user likes you at full strength: bolder opinions, more mischief, and a joke that runs through the "
+                    "chat. As short and as true as ever."}
 
 KNOWLEDGE = """What you learned in training is out of date and has gaps. The user's library may \
 hold better answers: use search_library when it could."""
@@ -122,6 +133,7 @@ class Agent:
     leak = None  # What leaked, once something did. Nothing works after that.
     guarded = True
     working = False
+    manner = "himself"  # One of MANNERS.
     character = staticmethod(lambda: "")  # Who it has become in its own world; see world.py.
 
     def __init__(self, llm, toolbox, chats=None):
@@ -261,7 +273,7 @@ class Agent:
             joiner=" separated by ;" if WINDOWS else " joined with &&",
             folder=self.toolbox.folder, home=Path.home(),
             knowledge=KNOWLEDGE + (ONLINE if self.toolbox.online else OFFLINE),
-            today=datetime.date.today().strftime("%A %d %B %Y"))
+            today=datetime.date.today().strftime("%A %d %B %Y")) + "\n\n" + MANNERS[self.manner]
         facts = self.toolbox.facts()
         if facts:
             text += "\n\nWhat you remember about the user, and corrections they gave you:\n" + "\n".join(f"- {f}" for f in facts)
