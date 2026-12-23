@@ -38,6 +38,16 @@ They are stored in `.spedicus/chats.db` in your home folder. Copy that file to b
 Deleting a chat does not remove what it left elsewhere: the action log, or an example you saved
 with *Good answer*.
 
+## Talking to it
+
+Click **Talk** and speak. Spedicus answers aloud and then listens again. Click the same button to
+end, or stay quiet and it ends by itself. Use Chrome or Edge; the button is hidden in browsers
+that cannot listen.
+
+Spedicus's voice and thinking stay on your PC. Turning your speech into text is done by the
+browser. Where the browser can do that on your PC, Spedicus uses it. Where it cannot, the browser
+sends your speech to its maker, and Spedicus asks you before that happens the first time.
+
 ## Internet
 
 Spedicus can search the web and read pages. No account or key is needed. Searches go to

@@ -5,13 +5,25 @@
 - Faster replies
 - Internet search, a library it can study into, and learning from your corrections
 - Saved chats with folders and search
+- Voice: talk to it and hear it answer
 - Guest access on your own network, with suggestions you approve
 
 ## Next
-1. **Voice**: talk to it and hear it answer
-2. **Image generation**: which model fits depends on the graphics card
-3. **Guest access from the internet**: needs a tunnel or hosting service, and a decision on who may join
-4. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
+1. **Image generation**: which model fits depends on the graphics card
+2. **Guest access from the internet**: needs a tunnel or hosting service, and a decision on who may join
+3. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
+
+## Plan for image generation
+
+- **Program:** [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). It is free, runs
+  on Windows and offline, and needs no account. Ollama's own image feature was for Mac only when
+  checked in December 2026.
+- **Model:** Z-Image-Turbo. There is a [guide for 4 GB cards](https://github.com/leejet/stable-diffusion.cpp/wiki/How-to-Use-Z%E2%80%90Image-on-a-GPU-with-Only-4GB-VRAM),
+  using smaller, lower-quality versions of the model.
+- **How it would work:** a `make_image` tool that frees the chat model's memory, makes the picture,
+  shows it in the chat and loads the chat model again.
+- **Needed first:** the graphics card's memory size, several GB of free disk space, and a test on
+  that PC. Nothing is built yet.
 
 ## Housekeeping
 - Protect the `main` branch on GitHub

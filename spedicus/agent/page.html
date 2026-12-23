@@ -47,6 +47,7 @@ textarea{display:block;width:100%;resize:none;height:76px;padding:12px;backgroun
 select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-left:4px}
 .row{display:flex;align-items:center;gap:10px;margin-top:10px}
 label{flex:1;color:var(--dim);font-size:14px}
+#talkto[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
 #send,#keep{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
 </style></head><body>
 <aside aria-label="Chats"><button id="new" type="button">New chat</button>
@@ -55,7 +56,7 @@ label{flex:1;color:var(--dim);font-size:14px}
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
-<button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
+<button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
@@ -82,14 +83,14 @@ let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');cl
 let bubble,said,thought,tool,wait,finished;
 function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
-  if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said)}
+  if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
   else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
   else if(e.type=='done')finished=true;
   else if(e.type=='stopped')add('div','note','Stopped.');
-  else if(e.type=='error')add('div','note bad',e.text);
+  else if(e.type=='error'){add('div','note bad',e.text);speak(e.text)}
   if(end)log.scrollTop=log.scrollHeight}
 function button(text,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;return b}
 function rate(){$('rate')?.remove();const d=add('div','');d.id='rate';
@@ -107,7 +108,7 @@ async function send(){const text=$('prompt').value.trim();if(!text||$('send').di
   wait?.remove();if(finished)rate();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
-$('stop').onclick=()=>post('/api/stop').catch(()=>{});
+$('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
 const oops=e=>handle({type:'error',text:e.message});
 async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}
 const fresh=folder=>go('/api/new',{folder}).then(()=>$('prompt').focus());
@@ -143,12 +144,51 @@ function ideas(items){$('review').hidden=!items.length;$('review').textContent=`
   if(!items.length)$('ideas').close()}
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
 setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>ideas(s.suggestions)).catch(()=>{})},30000);
+let replaying=false;
 function past(m){if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
-function show_all(s){log.textContent='';bubble=thought=tool=null;s.messages.forEach(past);log.scrollTop=log.scrollHeight;status(s)}
+function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;log.scrollTop=log.scrollHeight;status(s)}
 function status(s){ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
     s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
+// Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again.
+const Ears=window.SpeechRecognition||window.webkitSpeechRecognition,mouth=window.speechSynthesis,lang=navigator.language||'en-US';
+let talking=false,ears=null,unsaid='',saying=0,quietly=()=>{};
+if(!Ears||!mouth)$('talkto').hidden=true;
+function talk_label(text){$('talkto').textContent=text;$('talkto').setAttribute('aria-pressed',talking)}
+function hush(){unsaid='';saying=0;mouth?.cancel();quietly()}
+function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').trim();
+  if(!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
+  const voices=mouth.getVoices().filter(v=>v.lang.slice(0,2)==lang.slice(0,2));u.voice=voices.find(v=>v.localService&&v.default)||voices.find(v=>v.localService)||voices[0]||null;
+  saying++;u.onend=u.onerror=()=>{if(saying&&!--saying)quietly()};talk_label('Speaking… (end)');mouth.speak(u)}
+// Speak whole sentences as they arrive, but never the middle of a block of code.
+function speak(text,last){if(!talking||replaying)return;unsaid+=text;
+  if(!last&&unsaid.split('```').length%2==0)return;
+  const end=last?unsaid.length:Math.max(...[...unsaid.matchAll(/[.!?:]\s|\n/g)].map(m=>m.index+1),0);
+  if(end){const now=unsaid.slice(0,end);unsaid=unsaid.slice(end);utter(now)}}
+const spoken=()=>saying?new Promise(r=>quietly=r):Promise.resolve();
+// Prefer listening on this computer. Otherwise the browser sends the sound to its maker, so ask first.
+async function on_device(){try{const want={langs:[lang],processLocally:true};let have=await Ears.available(want);
+  if(have=='downloadable'||have=='downloading'){talk_label('Getting speech files…');if(await Ears.install(want))have=await Ears.available(want)}
+  return have=='available'}catch{return false}}
+let local=null;
+async function may_listen(){local??=await on_device();if(local||localStorage.voice_online=='yes')return true;
+  if(!confirm("This browser cannot turn speech into text on your PC by itself. If you go on, it sends what you say to the browser's maker (Google for Chrome, Microsoft for Edge) to be written down. Spedicus itself stays on your PC. Go on?"))return false;
+  localStorage.voice_online='yes';return true}
+function listen(){return new Promise(done=>{let words='',problem='';ears=new Ears();ears.lang=lang;ears.interimResults=true;if(local)ears.processLocally=true;
+  ears.onresult=e=>{words=[...e.results].map(r=>r[0].transcript).join(' ').trim();$('prompt').value=words};
+  ears.onerror=e=>{problem=e.error};
+  ears.onend=()=>{ears=null;$('prompt').value='';
+    if(problem&&problem!='no-speech'&&problem!='aborted'){add('div','note bad',problem=='not-allowed'?'The browser is not allowed to use the microphone. Click the icon next to the address to allow it.':problem=='network'?'Speech could not be written down: the browser could not reach its speech service.':'The microphone did not work: '+problem);end_talk()}
+    done(words)};
+  talk_label('Listening… (end)');ears.start()})}
+function end_talk(){talking=false;ears?.abort();hush();talk_label('Talk')}
+async function start_talk(){if($('send').disabled)return;$('talkto').disabled=true;const fine=await may_listen().catch(()=>false);$('talkto').disabled=false;
+  if(!fine)return talk_label('Talk');talking=true;let silent=0;
+  while(talking){const words=await listen();if(!talking)break;
+    if(!words){if(++silent==2)end_talk();continue}
+    silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
+$('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
 state().then(s=>{show_all(s);$('stop').disabled=!s.busy});
 </script></body></html>
