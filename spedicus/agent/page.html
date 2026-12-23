@@ -121,6 +121,7 @@ function handle(e){wait?.remove();wait=null;
   else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
+  else if(e.type=='check'){bubble=thought=null;add('div','note','Checking that this was really done…');wait=busy()}
   else if(e.type=='done')finished=true;
   else if(e.type=='stopped')add('div','note','Stopped.');
   else if(e.type=='error'){add('div','note bad',e.text);speak(e.text)}
