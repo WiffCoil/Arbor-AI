@@ -194,15 +194,15 @@ $('tubeoff').onclick=()=>post('/api/youtube').then(()=>tube(false)).catch(e=>{$(
 addEventListener('focus',()=>{if($('settings').open)fetch('/api/state').then(r=>r.json()).then(s=>{if(s.youtube)tube(true)}).catch(()=>{})});
 $('wipe').onclick=()=>{if(confirm('Delete every saved chat, the action log and all saved examples? This cannot be undone.'))go('/api/delete-all').then(()=>$('settings').close())};
 // New versions and the save file. When Spedicus starts again, the page waits and then loads itself again.
-let run,mine;const when=t=>new Date(t*1000).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'});
+let run,mine,followed='version';const when=t=>new Date(t*1000).toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'});
 function versions(s){if(!run){run=s.run;mine=s.made}$('newer').hidden=!s.offer||!!s.doing;$('saves').textContent=s.saves;
   for(const id of ['update','look','back','save','load'])$(id).disabled=!!s.doing;
   $('update').hidden=!s.newer;$('look').hidden=s.git||!s.online;$('back').hidden=!s.last;
   $('news').replaceChildren(...(s.newer?s.newer.news:[]).map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
-  $('version').textContent=[s.doing||s.problem,s.made?`You have the version of ${when(s.made)}.`:s.git?'':'This copy does not say which version it is.',s.git?'This copy came from git, so get new versions with git pull.':
+  $('version').textContent=s.doing?followed=='version'?s.doing:'':[followed=='version'&&s.problem,s.made?`You have the version of ${when(s.made)}.`:s.git?'':'This copy does not say which version it is.',s.git?'This copy came from git, so get new versions with git pull.':
     s.failed?`The version of ${when(s.newer.made)} did not start here, so the one before it came back. You can try again.`:s.newer?`There is a newer one, of ${when(s.newer.made)}. Your chats and everything else stay. New in it:`:
     !s.online?'Spedicus was started with --offline, so it does not look for new ones.':s.checked?'That is the newest.':''].filter(Boolean).join(' ')}
-async function follow(place){for(;;){await new Promise(r=>setTimeout(r,700));let s;try{s=await(await fetch('/api/update')).json()}catch{$(place).textContent='Starting again. This can take a minute. If it takes long, look at the black window.';continue}
+async function follow(place){followed=place;for(;;){await new Promise(r=>setTimeout(r,700));let s;try{s=await(await fetch('/api/update')).json()}catch{$(place).textContent='Starting again. This can take a minute. If it takes long, look at the black window.';continue}
   if(s.run!=run){sessionStorage.again=JSON.stringify({chat:current,text:$('prompt').value,place,failed:place=='version'&&s.made==mine});return location.reload()}
   versions(s);if(s.page)keep_look(s.page);if(place=='saved')$(place).textContent=s.doing||s.problem;
   if(!s.doing)return s}}

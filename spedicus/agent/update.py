@@ -62,7 +62,7 @@ def version(folder):
 def read_state():
     try:
         state = json.loads((program_folder() / "state.json").read_text(encoding="utf-8"))
-        return {**{"use": "", "last": None, "home": "", "proved": True, "tries": 0, "failed": ""}, **state}
+        return {**{"use": "", "last": None, "before": None, "home": "", "proved": True, "tries": 0, "failed": ""}, **state}
     except (OSError, ValueError, TypeError):
         return None
 
@@ -81,9 +81,9 @@ def go_back(state, failed=False):
     last = state["last"]
     if last is None or not (folder_of(last) / "Spedicus.py").is_file():
         return False
-    if failed:
+    if failed:  # Nobody wants to go back to that one, but perhaps to the one before.
         state["failed"] = version(folder_of(state["use"]))[0]
-    state.update(use=last, last=state["use"], proved=True, tries=0)
+    state.update(use=last, last=state["before"] if failed else state["use"], before=None, proved=True, tries=0)
     write_state(state)
     return True
 
@@ -93,7 +93,7 @@ def _choose(state):
     commit, made = version(HERE)
     if commit != state["home"]:  # Started from another folder than last time.
         if state["use"] and made > version(folder_of(state["use"]))[1]:
-            state.update(use="", last=state["use"], proved=False, tries=0)
+            state.update(use="", last=state["use"], before=None, proved=False, tries=0)
         state["home"] = commit
         write_state(state)
     if state["use"] and not (folder_of(state["use"]) / "Spedicus.py").is_file():
@@ -167,7 +167,7 @@ def started():
         return
     try:
         if not state["proved"]:
-            state.update(proved=True, tries=0)
+            state.update(proved=True, tries=0, before=None)
             if state["failed"] == version(HERE)[0]:
                 state["failed"] = ""
             write_state(state)
@@ -379,7 +379,7 @@ class Updates:
             return
         now = read_state() or {"use": "", "failed": ""}
         self.restart("before an update", lambda: write_state(
-            {**now, "use": name, "last": now["use"], "home": version(HERE)[0] if not now["use"] else now["home"],
+            {**now, "use": name, "last": now["use"], "before": now.get("last"), "home": version(HERE)[0] if not now["use"] else now["home"],
              "proved": False, "tries": 0}))
 
     def back(self):

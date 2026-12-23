@@ -192,6 +192,7 @@ class UpdateTests(unittest.TestCase):
         self.after(state["run"])
         state = self.until(lambda s: s["checked"])
         self.assertEqual((state["made"], state["failed"], state["offer"]), (2000, True, False))
+        self.assertEqual(state["last"], 1000)  # It can still go back further.
         self.assertIn("Going back to the last one", self.said())
         # One that is not even Python is never installed.
         self.release(D, "Worse", **{"spedicus/agent/loop.py": b"def ("})
