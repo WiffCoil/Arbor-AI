@@ -39,28 +39,15 @@ SHOTS = {"type": "object", "required": ["title", "show", "caption", "hashtags"],
     "show": {"type": "array", "items": {"type": "string"}}}}
 CLAIM = {"type": "object", "required": ["copied", "extra", "right"], "properties": {
     "copied": {"type": "string"}, "extra": {"type": "string"}, "right": {"type": "boolean"}}}
-def new_words(say, notes, proof):
-    """The words of a line that its source does not use in any form. Numbers and words such as
-    "all" and "never" have to be in the very sentence that the line rests on."""
-    known, exact = notes.lower(), set(re.findall(r"\w+", proof.lower()))
-    strong = [w for w in dict.fromkeys(re.findall(r"\w+", say.lower())) if STRONG.fullmatch(w)]
-    return [w for w in strong if w not in exact] + [
-        w for w in words(say) if w not in strong and w not in GLUE and stem(w) not in known]
-
-
-def stem(word):
-    return re.sub(r"(ing|ed|es|s|ly)$", "", word)[:6]
-
-
 LINE = {"type": "object", "required": ["say"], "properties": {"say": {"type": "string"}}}
+FITS = {"type": "object", "required": ["a_fact", "b_line", "clash", "fits"], "properties": {
+    "a_fact": {"type": "string"}, "b_line": {"type": "string"}, "clash": {"type": "string"}, "fits": {"type": "boolean"}}}
 NONE = re.compile(r"\W*(none|nothing)?\W*$", re.I)
 # Words that change everything if they are wrong.
 STRONG = re.compile(r"\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|"
                     r"eigh|nine)ty|hundreds?|thousands?|millions?|billions?|half|twice|double|all|both|every|always|never|no|"
                     r"not|only|most|none|first|last")
 MIXABLE = re.compile(rf"\b({STRONG.pattern}|than|more|less|fewer|before|after)\b", re.I)
-SAME = {"type": "object", "required": ["a_fact", "b_line", "same"], "properties": {
-    "a_fact": {"type": "string"}, "b_line": {"type": "string"}, "same": {"type": "boolean"}}}
 # Words that carry no fact of their own.
 GLUE = set("""while other others one really even still very much when during instead rather thing things way keep keeps
 actually yet here now around between because called means work works working happen happens use uses used using makes
@@ -74,8 +61,8 @@ VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type":
 
 ROLE = "You help to make short videos that are true to their sources. You do each task by filling in a form."
 WRITER = """Write the script of a short vertical video that people watch to the end.
-- Line 1 is the hook: the most surprising or useful point, in under 12 words. No greeting, no \
-"did you know", no "in this video".
+- Line 1 is the hook: what the video is about and what is surprising about it, in under 12 words. No \
+greeting, no "did you know", no "in this video".
 - Then one idea per line, each line a short spoken sentence of 6 to 16 words. Every line gives something new.
 - The last line pays off the hook or leaves a thought. Do not ask for likes or follows.
 - Plain spoken words. Write numbers the way they are said. No emoji, no stage directions.
@@ -191,6 +178,36 @@ def find_pictures(words, limit=4):
     return found[:limit]
 
 
+def stem(word):
+    return re.sub(r"(ing|ed|es|s|ly)$", "", word)[:6]
+
+
+def bare(text):
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
+def quote(copied, notes):
+    """What the model says it copied, as it really stands in the notes. "" if a sentence of it is not there."""
+    known, real = [(s, f" {bare(s)} ") for s in split_script(notes)], []
+    for sentence in split_script(copied):
+        row = bare(sentence).split()
+        runs = [f" {' '.join(row[n:n + 3])} " for n in range(max(1, len(row) - 2))]
+        most, found = max(((sum(run in text for run in runs), s) for s, text in known), default=(0, ""), key=lambda k: k[0])
+        if most < 0.6 * len(runs):
+            return ""
+        real.append(found)
+    return " ".join(dict.fromkeys(real))
+
+
+def new_words(say, notes, proof):
+    """The words of a line that its source does not use in any form. Numbers and words such as
+    "all" and "never" have to be in the very sentence that the line rests on."""
+    known, exact = notes.lower(), bare(proof).split()
+    strong = [w for w in dict.fromkeys(bare(say).split()) if STRONG.fullmatch(w)]
+    return [w for w in strong if w not in exact] + [
+        w for w in words(say) if w not in strong and w not in GLUE and stem(w) not in known]
+
+
 def repeats(say, other):
     """Whether a line says little that another line does not."""
     known, new = {stem(w) for w in words(other)}, {stem(w) for w in words(say)}
@@ -268,32 +285,43 @@ class Line:
                 "- \"right\": true only if every part, above all any reason given, is well known to be true.")
         found = self.ask(ROLE, f"Check this line of a video. {rule}\nA line that states no fact at all, such as an opinion, "
                                f"is right.\n\nLine: {say}", CLAIM, notes=facts)
-        ok, copied, known = found["right"], plain(found["copied"]), facts.lower()
+        ok, copied = found["right"], plain(found["copied"])
         if NONE.match(copied):
             copied = ""
         if facts:
             # Small models overlook what was added. So the model has to show where the notes say it, and code looks.
-            proof = words(copied)
-            if sum(w in known for w in proof) < 0.8 * len(proof):
-                ok, copied = False, ""
-            if ok and not copied:
+            claimed, copied = copied, quote(copied, facts)
+            if claimed and not copied:
+                ok = False
+            elif ok and not copied:
                 ok = not self.ask(ROLE, "Does this line state something that can be looked up, rather than an opinion, a "
                                         f"question or a feeling?\n\nLine: {say}", VERDICT)["yes"]
-            elif ok and (extra := new_words(say, facts, copied)):
-                same = self.ask(ROLE, "Some words of a line are not in the notes. For each one, copy the words of the notes "
-                                      "that mean the same thing in the same place, or write \"none\" if the notes do not say "
-                                      f"it in any way.\n\nLine: {say}\n\nWords: {', '.join(extra)}",
-                                {"type": "object", "required": extra,
-                                 "properties": {w: {"type": "string"} for w in extra}}, notes=facts)
-                ok = all(any(stem(w) in known for w in words(same[e])) and not NONE.match(same[e]) for e in extra)
-            if ok and copied and MIXABLE.search(say):  # Right words, but perhaps the wrong way round.
-                ok = self.ask(ROLE, f"Fact: {copied}\nLine: {say}\n\nDoes the line mix something up?\n- \"a_fact\": who or what "
-                                    "does what, and how many, in the fact. In note form.\n- \"b_line\": the same for the "
-                                    "line.\n- \"same\": true if the line agrees with the fact on every point it mentions.",
-                              SAME)["same"]
+            elif ok:
+                ok = self._adds_nothing(say, copied, facts)
+                if ok and (MIXABLE.search(say) or bare(claimed) not in bare(copied)):
+                    ok = self._fits(say, copied)
         proof = words(copied)
         most, where = max(((sum(w in text.lower() for w in proof), name) for name, text in self.sources), default=(0, ""))
         return {"ok": ok, "copied": copied, "where": where if most else ""}
+
+    def _adds_nothing(self, say, fact, facts):
+        extra, known = new_words(say, facts, fact), facts.lower()
+        if not extra:
+            return True
+        same = self.ask(ROLE, "Some words of a line are not in the notes. For each one, copy the words of the notes that mean "
+                              "the same thing in the same place, or write \"none\" if the notes do not say it in any way."
+                              f"\n\nLine: {say}\n\nWords: {', '.join(extra)}",
+                        {"type": "object", "required": extra, "properties": {w: {"type": "string"} for w in extra}},
+                        notes=facts)
+        return all(any(stem(w) in known for w in words(same[e])) and not NONE.match(same[e]) for e in extra)
+
+    def _fits(self, say, fact):
+        """The right words may still be the wrong way round, such as two hearts for the body and one for the gills."""
+        return self.ask(ROLE, f"Fact: {fact}\nLine: {say}\n\nDoes the line get something the wrong way round?\n"
+                              "- \"a_fact\": how many of what do what, in the fact, such as \"3 dogs: guard the gate; 1 dog: "
+                              "sleeps\".\n- \"b_line\": the same for the line.\n- \"clash\": what the line swaps, or which "
+                              "number, order or direction differs from the fact. \"nothing\" if the line only leaves out "
+                              "details or uses other words.\n- \"fits\": true if nothing clashes.", FITS)["fits"]
 
     def check(self, script, facts, final=False):
         """Check each line by itself. A wrong one is written again once, and dropped if it

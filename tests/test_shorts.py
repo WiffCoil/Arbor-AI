@@ -32,11 +32,11 @@ class ShortTests(Base):
         self.told, self.box.tell = [], None
         self.box.tell = self.told.append
 
-    def line(self, *answers, yes=lambda data: True, same=True):
+    def line(self, *answers, yes=lambda data: True, fits=True):
         answers = list(answers)
 
         def ask(role, request, shape, **more):
-            return {"same": same} if shape is shorts.SAME else json.loads(json.dumps(answers.pop(0)))
+            return {"fits": fits} if shape is shorts.FITS else json.loads(json.dumps(answers.pop(0)))
         temp = self.root / "temp"
         temp.mkdir(exist_ok=True)
         return shorts.Line(self.box, ask, lambda data, question, shape: {"yes": yes(data)}, temp)
@@ -114,8 +114,13 @@ class ShortTests(Base):
         self.assertEqual(shorts.new_words("All three hearts become inactive.", self.NOTES, inactive), ["all", "three"])
         self.assertEqual(shorts.new_words("Octopuses have three hearts.", self.NOTES, self.GOOD["copied"]), [])
         # Lines with numbers are also asked about by themselves, in case the right words are mixed up.
-        self.assertFalse(self.line(self.GOOD, same=False).confirm("Octopuses have three hearts.", self.NOTES)["ok"])
-        self.assertTrue(self.line(self.GOOD, same=False).confirm("The octopus prefers to crawl.", self.NOTES)["ok"])
+        self.assertFalse(self.line(self.GOOD, fits=False).confirm("Octopuses have three hearts.", self.NOTES)["ok"])
+        self.assertTrue(self.line(self.GOOD, fits=False).confirm("The octopus prefers to crawl.", self.NOTES)["ok"])
+        # So are lines whose source was not copied exactly. What counts is what the source really says.
+        turned = {**self.GOOD, "copied": "The octopus becomes inactive when the animal is swimming."}
+        self.assertFalse(self.line(turned, fits=False).confirm("The octopus prefers to crawl.", self.NOTES)["ok"])
+        self.assertEqual(self.line(turned).confirm("The octopus prefers to crawl.", self.NOTES)["copied"],
+                         "The systemic heart becomes inactive when the animal is swimming.")
         # An opinion needs no source. A claim without one is not an opinion.
         self.assertTrue(ok("Nature is odd.", {**self.GOOD, "copied": "none"}, {"yes": False}))
         self.assertFalse(ok("It has nine brains.", {**self.GOOD, "copied": "none"}, {"yes": True}))

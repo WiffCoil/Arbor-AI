@@ -85,18 +85,30 @@ After connecting once, say *"Post it"* or *"Make a short about ... and post it"*
 text in `post.txt`, which you can change first, and marks the video as made with AI. It posts publicly
 unless you say private or unlisted, and does not post the same video twice unless you ask.
 
-Connecting takes about ten minutes and is free:
+Connecting takes about ten minutes and is free. Do it on the PC where Spedicus runs:
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in and make a project.
-2. Search for **YouTube Data API v3** and press **Enable**.
-3. Search for **Google Auth Platform**, press **Get started**, and choose **External**.
-4. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
-   *With a business account (Google Workspace)* you may be offered **Internal** in step 3. Choose that
-   and skip step 4: Google then shows no warning and does not sign you out. It only works for a channel
-   that belongs to that same account, so not for one made as a separate brand account.
-5. Under **Clients**, make a client of the type **Desktop app** and download its JSON file.
-6. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
-   warns that it has not checked the app. That is expected: the app is your own.
+1. **Channel:** on [youtube.com](https://www.youtube.com), click your profile picture and choose
+   **Create a channel**, if the account has none.
+2. **Project:** go to [console.cloud.google.com](https://console.cloud.google.com), sign in with the same
+   account and make a **New project**.
+3. Search for **YouTube Data API v3** and press **Enable**.
+4. Search for **Google Auth Platform** and press **Get started**. Give it a name and your email address,
+   choose **External** as the audience, and press **Create**.
+5. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
+6. Under **Clients**, press **Create client** and choose **Desktop app**. If you see "Use this client for
+   an AI-powered agent", tick it, since that is what Spedicus is. Press **Download JSON** right away:
+   Google offers it only once.
+7. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
+   warns that it has not checked the app. That is expected, since the app is your own: press
+   **Advanced** and go on.
+
+**Business accounts (Google Workspace):** a new one cannot have a channel yet. Google first wants it to be
+[30 days old or to have paid $30](https://support.google.com/a/answer/9000768?hl=en), and until then says
+that the account is not yet eligible. A free Google account works at once. Later, with a business
+account, choose **Internal** in step 4 and skip step 5: Google then shows no warning and does not sign you
+out. That only works for a channel that belongs to the account itself, not to a separate brand account.
+YouTube also has to be on at [admin.google.com](https://admin.google.com), under **Apps**, **Additional
+Google services**.
 
 Spedicus never sees your password and may only upload. **Disconnect** in Settings takes that back. The
 permission is in `.spedicus/youtube.json` in your home folder, so do not share that file. TikTok and
