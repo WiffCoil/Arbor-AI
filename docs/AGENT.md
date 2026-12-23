@@ -94,6 +94,10 @@ folder.
   or another style if you name one. Without a graphics card it takes very long.
   `post.txt` says that the pictures are made with AI. They are invented, so they prove nothing about the facts.
   A line whose picture fails is animated.
+- **"In this town" stories:** ask *"Make one of those in this town videos, with huss huss huss"*, and say
+  what it should be about if you like. Spedicus makes up a town with one strange rule that everybody
+  follows except the hero, and paints it as a blocky toy world. It is fiction, so nothing is fact-checked,
+  and `facts.txt` says so. The pictures are stills with a slow zoom, not walking characters.
 - **Music and sounds:** hearts beat, things pop, whoosh and land as you see them, with quiet music under
   the voice. Spedicus works out every sound itself, so nobody else owns any of it and there is no one
   to credit. The music fits what is shown and differs for each topic. Ask for calm, curious, upbeat or tense music,

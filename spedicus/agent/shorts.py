@@ -57,6 +57,8 @@ making made take takes get gets getting goes going come comes start starts begin
 needs become becomes move moves too also""".split())
 CONFIRMED = "Every line was found in the sources below."
 UNCONFIRMED = "NOT CONFIRMED: read this before you post the video."
+MADE_UP = "This is a made-up story, so there are no facts to check."
+PLACE = r"\bin (?:this|a|my|that) (town|world|city|village|school|country|family|house|island|planet|street)\b"
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
     "pictures": {"type": "array", "items": {"type": "integer"}}}}
 PAGES = {"type": "object", "required": ["about"], "properties": {
@@ -64,6 +66,13 @@ PAGES = {"type": "object", "required": ["about"], "properties": {
 FIND = {"type": "object", "required": ["search", "thing"], "properties": {"search": {"type": "string"}, "thing": {"type": "string"}}}
 MAIN = {"type": "object", "required": ["looks", "name"], "properties": {"looks": {"type": "string"}, "name": {"type": "string"}}}
 SCENE = {"type": "object", "required": ["scene"], "properties": {"scene": {"type": "string"}}}
+RULE = {"type": "object", "required": ["rule", "hero"], "properties": {"rule": {"type": "string"}, "hero": {"type": "string"}}}
+STORY = {"type": "object", "required": ["examples", "title", "post", "hashtags"], "properties": {
+    "examples": {"type": "array", "minItems": 3, "maxItems": 8, "items": {"type": "string"}},
+    **{key: {"type": "string"} for key in ("title", "post")},
+    "hashtags": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}}
+END = {"type": "object", "required": ["instead", "ending"], "properties": {
+    "instead": {"type": "string"}, "ending": {"type": "string"}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
 
 ROLE = "You help to make short videos that are true to their sources. You do each task by filling in a form."
@@ -81,6 +90,23 @@ GROUNDED = """
 that same fact in plain spoken words and adds nothing to it: no reason, purpose, number or comparison of your own. \
 Each line uses another fact.
 - "post" is one or two sentences to post with the video, which say only what the lines say."""
+
+TOWN = """Think up a place with one strange rule that everybody there follows, for a very short, absurd and funny video.
+- "rule": what everybody there does, starting with a verb in the third person. One action that is silly, simple and \
+easy to see in a picture, and has to do with what the user wants. 3 to 8 words.
+- "hero": the one person who does not follow it, in 10 to 15 words, starting with "A": age, hair, clothes, colors. Only \
+what they look like, not what they do. A character of your own, never a known one."""
+TELL = """Write the middle of the story, in plain spoken words and in the present tense.
+- "examples": {count} sentences of 5 to 12 words. In every one somebody else in that place follows exactly this rule, in \
+a situation where it is a bad idea. All different, each more ridiculous than the one before.
+- "title": the rule in a few words. "post": one sentence to post with it. "hashtags": 3 to 5 words without #."""
+LAST = """Write the last two lines. The hero says them about themselves, with a completely straight face. The hero is the \
+only one there who never does what the rule says, and must not do it in these lines either.
+- "instead": starts with "I". What the hero does at that moment instead: something calm and very normal. 4 to 10 words.
+- "ending": starts with "And". A big, silly surprise that happens to the hero because of it, which nobody saw coming. Not \
+the same words again. 5 to 14 words."""
+BLOCKS = ("3D render of a toy world made of plastic blocks, blocky characters with square heads and simple faces, bright daylight, "
+          "cinematic, no logos")
 
 ARTIST = """You think up the pictures for a short video. An artist who has not read the script paints them from your \
 words alone. So write in plain English, whatever the language of the script, and name only things that can be seen: \
@@ -236,7 +262,7 @@ class Line:
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
-        self.music, self.topic = "auto", ""
+        self.music, self.topic, self.story, self.hero = "auto", "", False, ""
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -436,6 +462,8 @@ class Line:
 
     def report(self):
         """What facts.txt says: each line and what it rests on."""
+        if self.story:
+            return MADE_UP + "\n"
         out = [CONFIRMED if self.sure else UNCONFIRMED, ""]
         for say, result in self.checked:
             out += [f"{'OK' if result['ok'] else 'NOT CONFIRMED'}: {say}",
@@ -453,6 +481,37 @@ class Line:
                               "to show.", SHOTS)
         show = (made["show"] + [made["title"]] * len(lines))[:len(lines)]
         return {**made, "lines": [{"say": l, "show": s} for l, s in zip(lines, show)]}
+
+    def tell_story(self, topic, seconds):
+        """A made-up story of the kind "In this town, everybody ... Except me." The model thinks it up, code keeps the form."""
+        self.box.tell("1. Thinking up the story.")
+        place = (re.search(PLACE, topic, re.I) or ["", "town"])[1].lower()
+        count = min(8, max(3, round(seconds * 2.5 / 9) - 3))
+        writer, huss = "You write funny short stories by filling in a form.", r",?( with)?(,? huss\b)+"
+        wish = f"The place: this {place}\nWhat the user wants: {re.sub(huss, '', topic, flags=re.I)}"
+        start = self.ask(writer, f"{TOWN}\n\n{wish}", RULE, steady=False)
+        rule = re.sub(rf"^(in this {place},? )?(everybody|everyone) ", "", start["rule"].strip(" ."), flags=re.I)
+        rule = rule[:1].lower() + rule[1:]
+        made = self.ask(writer, f"{TELL.replace('{count}', str(count))}\n\n{wish}\nThe rule: In this {place}, everybody {rule}.\n"
+                                f"The hero: {start['hero']}", STORY, steady=False)
+        examples = []
+        for line in made["examples"][:count]:
+            if not any(repeats(line, other) for other in examples):
+                examples.append(line)
+        story = "\n".join([f"The rule: In this {place}, everybody {rule}.", *examples, "Except me."])
+        for _ in range(3):  # Small models like to make the hero do the same as everybody else.
+            last = self.ask(writer, f"{LAST}\n\nThe hero: {start['hero']}\nThe story so far:\n{story}", END, steady=False)
+            if not repeats(last["ending"], last["instead"]) and not self.ask(
+                    "You read a story closely and answer yes or no.", f"Somebody says: \"{last['instead']} {last['ending']}\"\nIs that "
+                    f"person doing this: {rule}?", VERDICT)["yes"]:
+                break
+            self._go_on()
+        lines = [f"In this {place}, everybody {rule}.", *examples,
+                 "Except me." + " Huss, huss, huss." * bool(re.search(r"\bhuss\b", topic, re.I)), last["instead"], last["ending"]]
+        lines = [line.strip() for line in lines if re.search(r"\w", line)]
+        self.hero = start["hero"].strip(" .")
+        return {"title": made["title"], "caption": made["post"], "hashtags": made["hashtags"],
+                "lines": [{"say": line, "show": " ".join(words(rule)[:3])} for line in lines]}
 
     def speak(self, lines, voice):
         self.box.tell("4. Recording the voiceover.")
@@ -517,7 +576,9 @@ class Line:
                 self._go_on()
                 return instead
         self.box.tell("5. Planning the pictures.")
-        main = form("Which one person, animal or thing is seen most in this video?\n- \"looks\": what it looks like, in 10 to 20 "
+        if self.hero:
+            script += "The narrator, who says \"I\", is the main character. Everybody else is a different person.\n\n"
+        main = {"looks": self.hero, "name": "narrator"} if self.hero else form("Which one person, animal or thing is seen most in this video?\n- \"looks\": what it looks like, in 10 to 20 "
                     "words: its kind, colors, shape and what makes it easy to recognize. Not what it does.\n- \"name\": what to "
                     "call it, in one or two words.", MAIN, {"looks": "", "name": ""})
         name, looks, described = (words(main["name"]) or [""])[-1], main["looks"].strip(" .\n"), []
@@ -529,6 +590,8 @@ class Line:
                          + (f" If the {name} is in it, call it \"{name}\"." if name else ""), SCENE, {"scene": ""})["scene"]
             scene = " ".join(scene.split()[:60]) or line["show"]
             seen = f" Main subject: {looks}." if name and looks and shown.search(scene) else ""
+            if self.hero:
+                scene = re.sub(r"\bnarrator\b", "main character", scene, flags=re.I)
             # What stands in quotes would be written in the picture.
             described.append(re.sub('["\u201c\u201d]', "", f"{scene.rstrip('.')}.{seen} Style: {style}. {FRAMED}"))
         return described
@@ -753,11 +816,15 @@ class Line:
         (folder / "script.txt").write_text("\n".join(l["say"] for l in script["lines"]) + "\n", encoding="utf-8")
         return folder
 
-    def make(self, topic, seconds, words, place, voice, look="animated", music="auto"):
-        self.music, self.topic = music, topic
+    def make(self, topic, seconds, words, place, voice, look="animated", music="auto", story=False):
+        self.music, self.topic, self.story = music, topic, story
         if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
             raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
-        if words:
+        if story:
+            script = self.plan(words) if words else self.tell_story(topic, seconds)
+            voice = voice or ("bella" if re.search(r"\b(woman|girl|lady|grandma|she|her)\b", self.hero, re.I) else "puck")
+            look = look if look.lower().startswith(("painted:", "photos")) else f"painted: {BLOCKS}"
+        elif words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)
         else:
@@ -769,7 +836,7 @@ class Line:
                 script = self.check(self.write(topic, seconds, facts, self.doubts), facts)
         self._go_on()
         lines = [l["say"] for l in script["lines"]]
-        spoken = self.speak(lines, voice)
+        spoken = self.speak(lines, voice or "heart")
         pictures = self.pictures(script["lines"], place, look)
         video = self.edit(lines, spoken, pictures)
         length = self.inspect(video, sum(v["lasts"] + GAP for v in spoken))

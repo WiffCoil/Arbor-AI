@@ -435,6 +435,60 @@ class ShortTests(Base):
         self.assertIn("Made with AI", post)
         self.assertNotRegex(post, "Wikimedia|CC BY|Google")
 
+    def test_a_story_keeps_its_form(self):
+        start = {"rule": "Everybody walks backwards.", "hero": "A tired woman in a green coat."}
+        rest = {"examples": ["The baker walks backwards into his oven.", "The baker walks backwards into his oven.",
+                             "The bus drives backwards to school."],
+                "title": "Backwards", "post": "Do not look.", "hashtags": ["story"]}
+        wrong, last = [{"instead": "I walk " + how, "ending": "And they elected me mayor."} for how in ("backwards.", "forwards.")]
+        twice = {"instead": "I walk forwards.", "ending": "And I walk forwards."}
+        # A hero who follows the rule, and one who says the same thing twice, are sent back.
+        line = self.line(start, rest, wrong, {"yes": True}, twice, last, {"yes": False})
+        script = line.tell_story("a video about shoes, with huss huss huss", 15)
+        self.assertEqual([l["say"] for l in script["lines"]], [
+            "In this town, everybody walks backwards.", "The baker walks backwards into his oven.", "The bus drives backwards to school.",
+            "Except me. Huss, huss, huss.", "I walk forwards.", "And they elected me mayor."])
+        self.assertEqual(self.line(start, rest, last, {"yes": False}).tell_story("in this school everybody sleeps", 15)["lines"][0]["say"],
+                         "In this school, everybody walks backwards.")
+        # The hero looks the same everywhere, and is never called a hero, which would be painted with a cape.
+        scenes = [{"scene": s} for s in ["People in a street."] * 3 + ["The narrator stands still."] * 3]
+        line.ask = self.line(*scenes).ask
+        described = line.describe(script["lines"], "clay")
+        self.assertEqual(["tired woman in a green coat" in d for d in described], [False] * 3 + [True] * 3)
+        self.assertNotRegex(" ".join(described), "(?i)narrator|hero")
+
+    def test_a_story_is_not_checked_and_says_so(self):
+        line, seen = self.line(), {}
+        script = {**SCRIPT, "caption": "x"}
+        for part in ("research", "check", "write"):
+            setattr(line, part, mock.Mock(side_effect=AssertionError))
+        line.tell_story = lambda topic, seconds: setattr(line, "hero", "A girl with a hat") or script
+        line.speak = lambda lines, voice: seen.update(voice=voice) or [{"lasts": 1}] * len(lines)
+        line.pictures = lambda lines, place, look: seen.update(look=look) or [(None, "")] * len(lines)
+        line.edit, line.inspect, line.pack = mock.Mock(), mock.Mock(return_value=9), mock.Mock()
+        line.make("x", 15, "", "", "", story=True)
+        self.assertEqual(seen, {"voice": "bella", "look": f"painted: {shorts.BLOCKS}"})
+        self.assertEqual(line.report(), shorts.MADE_UP + "\n")
+        self.assertFalse(line.report().startswith(shorts.UNCONFIRMED))  # So it can be posted.
+
+    def test_the_users_words_decide_the_kind_and_the_style(self):
+        for asked, args, story, look in (
+                ("make a video like the viral in this town ones", {}, True, "animated"),
+                ("in this school everybody sleeps", {"kind": "facts"}, True, "animated"),
+                ("a video about the oldest house in this city", {}, False, "animated"),
+                ("a funny made-up one", {"kind": "story"}, True, "animated"),
+                ("paint cartoon pictures", {"look": "painted: watercolor"}, False, "painted"),
+                ("paint it in watercolor", {"look": "painted: watercolor"}, False, "painted: watercolor")):
+            got = []
+
+            def make(line, topic, seconds, words, place, voice, look, music, story):
+                got.extend((story, look))
+                return self.root, {"title": "T", "lines": []}, 15
+            self.box.asked = asked
+            with mock.patch.object(shorts.Line, "make", make):
+                self.box.make_short("things", **args)
+            self.assertEqual(got, [story, look], asked)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_a_painted_picture_fills_the_screen(self):
         line = self.line()
