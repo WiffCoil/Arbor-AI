@@ -207,13 +207,15 @@ def measure(raw):
             raise ValueError
         if any(not name.startswith(("KHR_materials_", "KHR_texture_transform", "KHR_mesh_quantization")) for name in told.get("extensionsRequired", [])):
             raise ValueError
-        least, most = [math.inf] * 3, [-math.inf] * 3
+        least, most, steps = [math.inf] * 3, [-math.inf] * 3, iter(range(20_000))
 
         def visit(index, above, deep=0):
+            next(steps)  # Parts that contain each other again and again would never end.
             node = told["nodes"][index]
             here = _times(above, _placed(node))
             if "mesh" in node:
                 for piece in told["meshes"][node["mesh"]]["primitives"]:
+                    next(steps)
                     box = told["accessors"][piece["attributes"]["POSITION"]]
                     for corner in range(8):
                         x, y, z = (box["max" if corner >> n & 1 else "min"][n] for n in range(3))
@@ -229,7 +231,7 @@ def measure(raw):
         if not all(math.isfinite(s) for s in size) or max(size) <= 0:
             raise ValueError
         return size
-    except (struct.error, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+    except (struct.error, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError, RecursionError, StopIteration) as exc:
         raise ValueError("That 3D model cannot be used.") from exc
 
 
@@ -257,7 +259,8 @@ def fetch(address):
 
 
 def _short(text, most):
-    return " ".join(str(text).split())[:most]
+    """On one line, and without half characters, which no file can hold."""
+    return " ".join(str(text).encode("utf-8", "ignore").decode().split())[:most]
 
 
 class World:
@@ -268,22 +271,37 @@ class World:
         self.path, self.models = self.folder / "world.json", self.folder / "models"
         self.lock, self.seen, self.running, self.wanted = threading.RLock(), 0, None, False
         self.doing, self.problem, self.wake, self.pictures = "", "", threading.Event(), {}
-        self.called = False  # The owner spoke while it was thinking.
-        self.state = self._read(self.path)
-        self.mind = {"lessons": [], "traits": [], **(self._read(self.folder / "self.json") or {})}
+        self.called = False  # The owner wants something, so it has to drop this step.
+        self.state, self.mind = self._read(self.path), {"lessons": [], "traits": []}
+        for part, lines in (self._read(self.folder / "self.json") or {}).items():
+            if part in self.mind and isinstance(lines, list) and all(isinstance(line, str) for line in lines):
+                self.mind[part] = lines
+        try:  # A damaged world must not keep Spedicus from starting, or the chat from working.
+            self.character(), self.view(), self.state and (self.state["awake"], self.state["heard"])
+        except (KeyError, TypeError, AttributeError, ValueError):
+            self.state = None
+        if not self.state and self.path.exists():  # Not lost: a new world would be written over it.
+            try:
+                self.path.replace(self.folder / "world-damaged.json")
+            except OSError:
+                pass
+        self.seen = 0
         agent.character = self.character
 
     @staticmethod
     def _read(path):
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            what = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        return what if isinstance(what, dict) else None
 
     # What the page asks for
 
     def view(self, have=None):
         """The world as it is now, or without it if the page has this version."""
+        if not self._watched():
+            self.wake.set()  # Somebody comes to look: no need to wait any longer.
         self.seen = time.monotonic()
         with self.lock:
             state = self.state
@@ -319,8 +337,8 @@ class World:
 
     def _interrupt(self):
         """Drop what it is thinking about."""
+        self.called = True
         if self.desk.guest is self:
-            self.called = True
             self.agent.toolbox.stopping.set()
             self.agent.llm.cancel()
 
@@ -340,6 +358,8 @@ class World:
             self.state["heard"] = [*self.state["heard"], text][-3:]
             if isinstance(at, list) and len(at) == 2 and all(isinstance(n, (int, float)) and abs(n) <= SIZE for n in at):
                 self.state["owner"] = [round(n) for n in at]
+            elif at is None:  # They left, or never joined in.
+                self.state["owner"] = None
             self._note("owner", text)
             self._save()
         self._interrupt()
@@ -400,13 +420,14 @@ class World:
                 failed, self.problem = 0, ""
             except Exception as exc:  # Interrupted by the owner's chat, or an answer that makes no sense. Life goes on.
                 if self.called:
-                    self.called = False
                     continue
-                if time.monotonic() - self.desk.used < CHATTING:
+                if time.monotonic() - self.desk.used < CHATTING:  # Leave the model to the chat for a moment.
+                    self.wake.clear()
+                    self.wake.wait(REST)
                     continue
                 failed += 1
                 if failed == 5:
-                    self.problem, self.wanted = f"Spedicus fell asleep. {exc}", False
+                    self.problem, self.wanted, failed = f"Spedicus fell asleep. {exc}", False, 0
             self.doing = ""
             self.wake.wait((REST if self._watched() else ALONE) * (1 + 2 * failed))
 
@@ -416,17 +437,21 @@ class World:
     def _ask(self, request, shape, pictures=None, role=ROLE):
         if not self.desk.take_as_guest(self):
             raise RuntimeError("The model is busy.")
-        self.called = False
         try:
             self.agent.toolbox.stopping.clear()
+            if self.called:  # Between two questions.
+                raise RuntimeError("Spedicus was interrupted.")
             return self.agent._fill_in(role, request, shape, pictures, steady=role == BUILDER and shape != PLAN)
         finally:
             self.desk.leave()
 
     def _save(self):
-        self.state["version"] += 1
+        if self.state:
+            self.state["version"] += 1
         self.folder.mkdir(parents=True, exist_ok=True)
         for path, what in ((self.path, self.state), (self.folder / "self.json", self.mind)):
+            if what is None:  # The owner started over.
+                continue
             draft = path.with_suffix(".tmp")
             draft.write_text(json.dumps(what, ensure_ascii=False), encoding="utf-8")
             draft.replace(path)
@@ -436,6 +461,7 @@ class World:
 
     def step(self):
         """One move of its life."""
+        self.called = False
         state = self.state
         if state is None:
             return self._begin()
@@ -451,7 +477,7 @@ class World:
             place = f", {self._way({'x': owner[0], 'z': owner[1]})}" if owner else ""
             request += (f"\n\nYour owner is here with you{place}, and speaks to you: " + " ".join(f"\"{text}\"" for text in heard)
                         + "\nAnswer them in \"say\". If they ask you to do something, that is what you do now. \"what\" is then the thing "
-                          "that they want, and \"where\" the place that they name. To come to them, walk to \"owner\".")
+                          "that they want, and \"where\" the place that they name." + (" To come to them, walk to \"owner\"." if owner else ""))
         acts = [a for a in ACTS if (a != "find" or self.agent.toolbox.online) and (heard or a not in IDLE or state["did"]["act"] not in IDLE)]
         request += f"\n\nThis time \"act\" is one of: {', '.join(acts)}."
         move = self._ask(request, _form(thought=TEXT, act=_one(acts), what=TEXT, where=TEXT, say=TEXT, mood=MOODS))
@@ -501,6 +527,8 @@ class World:
         while thing["id"] not in self.pictures and time.monotonic() < until and self.agent.llm.can_see():
             self.wake.clear()
             self.wake.wait(1)
+            if self.called:
+                raise RuntimeError("Spedicus was interrupted.")
         picture = self.pictures.get(thing["id"])
         what, better, parts = thing["name"], None, None
         if picture and "model" in thing:
@@ -517,13 +545,17 @@ class World:
             self.pictures.pop(thing["id"], None)
             if self.state is not state or thing not in state["things"]:
                 return
-            thing["look"] = "done"
+            thing["look"], spot = "done", None
+            if parts:  # It may have become larger.
+                state["things"].remove(thing)
+                spot = self._near(thing["x"], thing["z"], *self._half({"parts": parts}))
+                if not spot:
+                    state["things"].append(thing)
             if picture and better is None:
                 self._note("look", f"Looked at the {what}. It worked: {seen}")
-            elif parts:
+            elif spot:
                 self._note("look", f"Looked at the {what}. It did not work: {seen} Built it again. {better}")
-                state["things"].remove(thing)
-                self._place(what, thing["x"], thing["z"], {"parts": parts}, tries=1)
+                self._place(what, *spot, {"parts": parts}, tries=1)
                 self._go(state["things"][-1])
             elif picture and "model" in thing:
                 self._note("look", f"Looked at the {what} from the internet. It was not one: {seen} Took it away.")
@@ -651,8 +683,8 @@ class World:
             if isinstance(made, str):
                 return made
             if not made:
-                return (f"Searched the internet for {what}, but found no good 3D model." if act == "find"
-                        else "Wanted to build, but the world is full. Something has to go first.")
+                return (f"Searched the internet for {what}, but found no good 3D model." if act == "find" and len(state["things"]) < MOST
+                        else f"Wanted to {act}, but the world is full. Something has to go first.")
             wide, deep = self._half(made)
             spot = self._room(where, wide, deep)
             if not spot:
@@ -704,11 +736,15 @@ class World:
             abs(x - t["x"]) < wide + t["wide"] + gap and abs(z - t["z"]) < deep + t["deep"] + gap for t in self.state["things"])
 
     def _room(self, where, wide, deep):
-        """The free place closest to where it should go."""
+        """A free place where it should go."""
         beside, way = self._find(where), WAYS.get(where.lower())
         x, z = (beside["x"], beside["z"]) if beside else (self.state["x"], self.state["z"])
         if way:
             x, z = x + way[0] * (4 + wide), z + way[1] * (4 + deep)
+        return self._near(x, z, wide, deep)
+
+    def _near(self, x, z, wide, deep):
+        """The closest free place."""
         spots = sorted(((a, b) for a in range(-SIZE, SIZE + 1) for b in range(-SIZE, SIZE + 1)), key=lambda s: math.hypot(s[0] - x, s[1] - z))
         return next((s for s in spots if self._free(*s, wide, deep) and not (
             abs(s[0] - self.state["x"]) < wide + 1 and abs(s[1] - self.state["z"]) < deep + 1)), None)

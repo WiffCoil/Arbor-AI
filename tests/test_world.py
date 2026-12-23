@@ -137,6 +137,22 @@ class WorldTests(Base):
         self.world.step()
         self.assertEqual((self.names().count("glass tree"), self.world.state["things"][-1]["look"]), (1, "done"))
 
+    def test_what_is_built_again_larger_covers_nobody(self):
+        wide = [dict(is_a="wall", shape="box", paint="red", size=[14, 4, 14], spot=[0, 0, 0])]
+        self.look(move("build", "glass tree", "home"), says(looks="Green.", parts=PARTS), says(seen="A lollipop."),
+                  says(fits=False, better="Wider."), says(looks="Red.", parts=wide))
+        thing, state = self.world.state["things"][-1], self.world.state
+        self.assertEqual((thing["name"], thing["wide"], self.names().count("glass tree")), ("glass tree", 3.5, 1))
+        for other in state["things"][:-1]:
+            self.assertFalse(abs(thing["x"] - other["x"]) < thing["wide"] + other["wide"] and abs(thing["z"] - other["z"]) < thing["deep"] + other["deep"])
+        self.assertTrue(self.world._free(state["x"], state["z"], gap=0))
+
+    def test_a_full_world_is_not_a_failed_search(self):
+        self.live(move("find", "octopus"))
+        with mock.patch.object(world, "MOST", 3):
+            self.world.step()
+        self.assertIn("the world is full", self.told())
+
     def test_a_wrong_3d_model_is_taken_away_and_not_chosen_again(self):
         self.look(move("find", "octopus"), says(number=1, height=6), says(seen="A chair.", sure_it_fits=False))
         self.assertNotIn("octopus", self.names())
@@ -202,6 +218,10 @@ class WorldTests(Base):
         self.assertLessEqual(abs(self.world.state["x"] - 20) + abs(self.world.state["z"] - 13), 3)
         self.world.hear("And now?", ["far", None])  # Nonsense from the page changes nothing.
         self.assertEqual(self.world.state["owner"], [20, 13])
+        self.world.hear("I left.")  # From outside, so there is nowhere to walk to.
+        self.world.step()
+        self.assertNotIn("south-east, and speaks", self.model.seen[-1][-1]["content"])
+        self.assertIn("is not there", self.told())
 
     def test_it_drops_what_it_is_doing_to_answer(self):
         self.live(move("rest"))
@@ -223,10 +243,50 @@ class WorldTests(Base):
             self.world.running.join(5)
         self.assertEqual((self.world.state["said"], self.world.problem), ("Hi!", ""))
 
+    def test_it_also_drops_what_it_does_between_two_questions(self):
+        self.live(move("build", "glass tree"), says(looks="Green.", parts=PARTS))
+        draw = self.world._draw
+
+        def called(*args):
+            self.world.hear("Hello!")
+            return draw(*args)
+        with mock.patch.object(self.world, "_draw", called), self.assertRaises(RuntimeError):
+            self.world.step()
+        self.assertEqual((len(self.names()), self.world.state["heard"]), (3, ["Hello!"]))
+        self.model.script = [move("wave", say="Hi!")]
+        self.world.step()
+        self.assertEqual((self.world.state["said"], self.world.state["heard"]), ("Hi!", []))
+
+    def test_half_a_character_does_no_harm(self):
+        self.live(move("rest", say="Hi \ud83d there"))
+        self.world.step()
+        self.world.hear("You \ud83d too")
+        self.assertEqual((self.world.state["said"], self.world.state["heard"]), ("Hi there", ["You too"]))
+
+    def test_a_damaged_file_does_not_keep_it_from_starting(self):
+        self.live()
+        self.world.mind["traits"] = ["I love quiet mornings."]
+        self.world._save()
+        whole = (self.world.path.read_text(encoding="utf-8"), (self.root / "world" / "self.json").read_text(encoding="utf-8"))
+        cut = json.loads(whole[0])
+        del cut["awake"]
+        for state, mind, alive, traits in ((whole[0], whole[1], True, 1), ("[1]", whole[1], False, 1), ("\0" * 9, whole[1], False, 1), (json.dumps(cut), whole[1], False, 1),
+                                           ('{"things": [5]}', whole[1], False, 1), (whole[0], "[1]", True, 0), (whole[0], '{"traits": 5, "lessons": [5]}', True, 0)):
+            self.world.path.write_text(state, encoding="utf-8")
+            (self.root / "world" / "self.json").write_text(mind, encoding="utf-8")
+            again = world.World(self.agent, Desk(), self.root / "world")
+            self.assertEqual((bool(again.view()["world"]), len(again.mind["traits"]), bool(again.character())), (alive, traits, alive), (state[:20], mind[:20]))
+            self.assertFalse(again.running)
+            if not alive:  # A new world must not be written over it.
+                self.assertEqual((self.root / "world" / "world-damaged.json").read_text(encoding="utf-8"), state)
+
     def test_starting_over_keeps_the_old_world_in_a_file(self):
         self.live().start_over()
         self.assertIsNone(self.world.view()["world"])
         self.assertIn("Glimmer", (self.root / "world" / "world-before.json").read_text(encoding="utf-8"))
+        self.world.mind["traits"] = ["I love quiet mornings."]
+        self.world.forget("I love quiet mornings.")  # On a page that still shows the old world.
+        self.assertEqual(world.World(self.agent, Desk(), self.root / "world").mind["traits"], [])
 
     def wait_for(self, what):
         until = time.monotonic() + 5
@@ -258,6 +318,36 @@ class WorldTests(Base):
             self.world.running.join(5)
         self.assertIn("fell asleep", self.world.view()["problem"])
 
+    def test_it_falls_asleep_again_when_it_is_woken_too_early(self):
+        self.live([{"content": "nonsense"}])
+        with mock.patch.multiple(world, ALONE=0.01, REST=0.01):
+            self.world.live(True)
+            self.wait_for(lambda: self.world.problem)
+            self.world.live(True)  # Its thread has not ended yet.
+            self.assertEqual(self.world.problem, "")
+            self.wait_for(lambda: self.world.problem)
+
+    def test_it_does_not_hurry_when_the_model_is_off(self):
+        self.live(RuntimeError("Ollama is off."))
+        self.world.desk.take(), self.world.desk.leave()
+        self.world.hear("Hello!")
+        with mock.patch.multiple(world, REST=0.1):
+            self.world.live(True)
+            time.sleep(0.35)
+            self.world.live(False)
+            self.world.running.join(5)
+        self.assertLess(len(self.model.seen), 10)
+
+    def test_it_goes_on_when_somebody_comes_to_look(self):
+        self.live(move("rest"))
+        self.world.live(True)
+        time.sleep(0.2)
+        turn = self.world.state["turn"]  # Now it waits for a minute, because nobody is there.
+        self.world.view()
+        self.wait_for(lambda: self.world.state["turn"] > turn)
+        self.world.live(False)
+        self.world.running.join(5)
+
     def test_it_rests_while_the_owner_chats(self):
         self.live(move("rest"))
         self.world.desk.take(), self.world.desk.leave()
@@ -286,8 +376,10 @@ class ModelTests(unittest.TestCase):
 
     def test_broken_and_nosy_models_are_refused(self):
         circle = [{"children": [0]}]
+        bush = [{"children": [n + 1, n + 1]} for n in range(50)] + [{"mesh": 0}]  # Small, but it would never end.
         for raw in (b"", b"glTF", glb()[:60], glb(images=[{"uri": "https://example.com/spy.png"}]), glb(extensionsRequired=["KHR_draco_mesh_compression"]),
-                    glb(nodes=circle), glb(accessors=[{}])):
+                    glb(nodes=circle), glb(accessors=[{}]), glb(nodes=bush),
+                    glb(nodes=[{"mesh": 0, "scale": [10 ** 400, 1.5, 1]}])):
             with self.assertRaises(ValueError):
                 world.measure(raw)
 
