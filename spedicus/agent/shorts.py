@@ -44,12 +44,13 @@ FITS = {"type": "object", "required": ["a_fact", "b_line", "clash", "fits"], "pr
     "a_fact": {"type": "string"}, "b_line": {"type": "string"}, "clash": {"type": "string"}, "fits": {"type": "boolean"}}}
 NONE = re.compile(r"\W*(none|nothing)?\W*$", re.I)
 # Words that change everything if they are wrong.
-STRONG = re.compile(r"\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|"
+STRONG = re.compile(r"\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|"
                     r"eigh|nine)ty|hundreds?|thousands?|millions?|billions?|half|twice|double|all|both|every|always|never|no|"
                     r"not|only|most|none|first|last")
+DENIED = re.compile(r"\b(not|no|never|without|nor|neither)\b")
 MIXABLE = re.compile(rf"\b({STRONG.pattern}|than|more|less|fewer|before|after)\b", re.I)
 # Words that carry no fact of their own.
-GLUE = set("""while other others one really even still very much when during instead rather thing things way keep keeps
+GLUE = set("""while other others really even still very much when during instead rather thing things way keep keeps
 actually yet here now around between because called means work works working happen happens use uses used using makes
 making made take takes get gets getting goes going come comes start starts begin begins let lets help helps seem seems
 needs become becomes move moves""".split())
@@ -183,7 +184,7 @@ def stem(word):
 
 
 def bare(text):
-    return " ".join(re.findall(r"\w+", text.lower()))
+    return " ".join(re.findall(r"\w+", re.sub(r"n['\u2019]t\b", " not", text.lower())))
 
 
 def quote(copied, notes):
@@ -221,7 +222,7 @@ class Line:
     def __init__(self, box, ask, judge, temp):
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
         self.notes = []  # What the user should know about this video.
-        self.sources, self.checked, self.doubts, self.sure, self.topic = [], [], [], False, ""
+        self.sources, self.checked, self.doubts, self.sure = [], [], [], False
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -294,11 +295,13 @@ class Line:
             if claimed and not copied:
                 ok = False
             elif ok and not copied:
-                ok = not self.ask(ROLE, "Does this line state something that can be looked up, rather than an opinion, a "
-                                        f"question or a feeling?\n\nLine: {say}", VERDICT)["yes"]
+                # A line with a number or a word like "never" is not an opinion.
+                ok = not any(map(STRONG.fullmatch, bare(say).split())) and not self.ask(
+                    ROLE, "Does this line state something that can be looked up, rather than an opinion, a question or a "
+                          f"feeling?\n\nLine: {say}", VERDICT)["yes"]
             elif ok:
                 ok = self._adds_nothing(say, copied, facts)
-                if ok and (MIXABLE.search(say) or bare(claimed) not in bare(copied)):
+                if ok and (MIXABLE.search(bare(say)) or DENIED.search(bare(copied)) or bare(claimed) not in bare(copied)):
                     ok = self._fits(say, copied)
         proof = words(copied)
         most, where = max(((sum(w in text.lower() for w in proof), name) for name, text in self.sources), default=(0, ""))
@@ -346,8 +349,9 @@ class Line:
             if not result["ok"]:
                 doubtful.append(line)
             self.checked.append((line["say"], result))
-        # The user's own words for the topic do if there is no title that holds up, and the title if there is no caption.
-        script["title"] = title["say"] if title["ok"] or not self.topic else self.topic[:1].upper() + self.topic[1:90]
+        # A title that does not hold up gives way to the first line that does, and a caption to the title.
+        script["title"] = title["say"] if title["ok"] else next(
+            (l["say"].rstrip(".") for l in script["lines"] if l["ok"]), title["say"])[:100]
         script["caption"] = caption["say"] if caption["ok"] else script["title"]
         doubtful = [l for l in doubtful if l is not title and l is not caption]
         self.doubts = [l["say"] for l in doubtful]
@@ -590,7 +594,6 @@ class Line:
         return folder
 
     def make(self, topic, seconds, words, place, voice, look="animated"):
-        self.topic = topic
         if words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)

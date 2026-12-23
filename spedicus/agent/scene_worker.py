@@ -38,6 +38,13 @@ def beat(t):
     return math.exp(-((phase - 0.12) / 0.06) ** 2) + 0.6 * math.exp(-((phase - 0.34) / 0.07) ** 2)
 
 
+def bluer(picture):
+    """Red becomes blue and the other way round."""
+    from PIL import Image
+    r, g, b, *rest = picture.split()
+    return Image.merge(picture.mode, (b, g, r, *rest))
+
+
 class Scene:
     def __init__(self, job, scene, dice):
         self.wide, self.high, self.rate, self.dice = job["wide"], job["high"], job["rate"], dice
@@ -45,9 +52,11 @@ class Scene:
         top, bottom, kind, self.drift, count = PLACES[self.place]
         self.back = self.backdrop(top, bottom)
         self.bits = [self.bit(kind) for _ in range(count)]
-        self.art = scene["art"][:3]
-        self.size, self.loaded = {0: 0, 1: 800, 2: 520, 3: 450}[len(self.art)], {}
-        self.looks = [self.load(thing) for thing in self.art]
+        if scene.get("blue"):
+            self.back, self.bits = bluer(self.back), [[bluer(pic), *more] for pic, *more in self.bits]
+        self.art, self.loaded = scene["art"][:4], {}
+        sizes = {0: [], 1: [800], 2: [520] * 2, 3: [450] * 3, 4: [560, 380, 380, 380]}[len(self.art)]
+        self.looks = [self.load(thing, size) for thing, size in zip(self.art, sizes)]
 
     def backdrop(self, top, bottom):
         """A little taller than the video, so that it can glide."""
@@ -135,23 +144,24 @@ class Scene:
             pic = pic.filter(ImageFilter.GaussianBlur(3))
         return [pic, dice.uniform(-60, self.wide), dice.uniform(-60, self.high), 0.4 + near, dice.uniform(0, 6)]
 
-    def load(self, thing):
+    def load(self, thing, size):
         """All pictures of an animation, at the size needed."""
         from PIL import Image
         if thing["file"] in self.loaded:
             return self.loaded[thing["file"]]
-        source, size = Image.open(thing["file"]), round(self.size * (1.1 if thing["motion"] == "zoom" else 1))
+        source, size = Image.open(thing["file"]), round(size * (1.1 if thing["motion"] == "zoom" else 1))
         frames = self.loaded[thing["file"]] = []
         for n in range(min(getattr(source, "n_frames", 1), 90)):
             source.seek(n)
-            frames.append(source.convert("RGBA").resize((size, size), Image.LANCZOS))
+            frame = source.convert("RGBA").resize((size, size), Image.LANCZOS)
+            frames.append(bluer(frame) if thing.get("blue") else frame)
         return frames
 
     def pose(self, n, t, part):
         """(x, y, scale, turn) of thing number n, t seconds after it came. Part goes from 0 to 1 over its time."""
         count, middle, motion = len(self.art), self.high * 0.40, self.art[n]["motion"]
-        x = {1: [0.5], 2: [0.28, 0.72], 3: [0.27, 0.73, 0.5]}[count][n] * self.wide
-        y = middle + (0 if count < 3 else (-230, -230, 200)[n])
+        x = {1: [0.5], 2: [0.28, 0.72], 3: [0.27, 0.73, 0.5], 4: [0.5, 0.2, 0.5, 0.8]}[count][n] * self.wide
+        y = middle + {3: (-230, -230, 200), 4: (-270, 190, 230, 190)}.get(count, (0, 0))[n]
         bob = math.sin(t * 2.1 + n * 1.7)
         scale, turn = ease_in(t / 0.35), 3 * bob
         y += 16 * bob

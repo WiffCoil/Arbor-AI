@@ -143,6 +143,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 agent.stop()
                 return self._send(200, {})
             if self.path == "/api/youtube":
+                if not self.headers.get("Origin"):  # Not from the page, so perhaps a bot with an account of its own.
+                    return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
                 try:
                     if data.get("client"):
                         back = f"http://127.0.0.1:{self.server.server_address[1]}/youtube"

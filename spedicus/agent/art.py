@@ -22,6 +22,8 @@ HOMES = {
     "nature": "🐝🌳🌲🌴🌻🌱🦋🐻🦊🐺🐸🐿🦌🐛🐞🐜🍄🦉🐒🦍🐘🦁🐅🐇"}
 STOPS = re.compile(r"\b(stop(s|ped|ping)?|inactive|paus(e|es|ed)|shuts? (down|off))\b", re.I)
 DENIED = re.compile(r"\b(never|not|without|nor)\b|n't\b", re.I)
+COUNTS = {"two": 2, "2": 2, "both": 2, "three": 3, "3": 3}
+BLUE_BLOOD = re.compile(r"\bblood\b[^.!?]*\bblue|\bblue(ish)?\b[^.!?]*\bblood\b", re.I)  # Octopuses, crabs and others.
 PICTURE = "[\u203c-\u3299\U0001f000-\U0001faff]"
 EMOJI = re.compile(f"{PICTURE}[\ufe0f\U0001f3fb-\U0001f3ff]*(?:\u200d{PICTURE}[\ufe0f\U0001f3fb-\U0001f3ff]*)*")
 
@@ -50,6 +52,15 @@ def by_name(words):
         if score > most:
             best, most = chr(code), score
     return best
+
+
+def counted(things, say):
+    """As many as the line says, so "three hearts" shows three, with one other thing at most."""
+    for number, noun in re.findall(r"\b(two|both|three|2|3)\s+(\w+)", say.lower()):
+        for thing in things:
+            if any(len(w) > 2 and noun.startswith(w) for w in unicodedata.name(thing[0], "").lower().split()):
+                return [t for t in things if t != thing][:1] + [thing] * COUNTS[number]
+    return things
 
 
 def in_step(scene, spoken):
@@ -85,7 +96,7 @@ def plan(ask, lines, folder, online):
     """[{place, art: [{file, name, motion, stops}]}] with one scene for each line."""
     listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
     made = ask(DIRECTOR, f"The {len(lines)} lines:\n{listed}\n\nPlan the {len(lines)} scenes in order.", PLAN, steady=False)["lines"]
-    scenes, found = [], {}
+    scenes, found, blue = [], {}, BLUE_BLOOD.search("\n".join(l["say"] + "." for l in lines))
     for number, line in enumerate(lines):
         scene = made[number] if number < len(made) else {"motion": "pop", "place": "plain", "things": []}
         things = [e for t in scene["things"] for e in EMOJI.findall(t)][:3] or [by_name(line["show"])]
@@ -93,15 +104,17 @@ def plan(ask, lines, folder, online):
             if thing not in found:
                 known = next(folder.glob("_".join(f"{ord(c):x}" for c in thing if c != "\ufe0f") + ".*"), None)
                 found[thing] = known or (fetch(folder, thing) if online else None)
-        things = [t for t in things if found.get(t)]
+        things = counted([t for t in things if found.get(t)], line["say"])
         stop = STOPS.search(line["say"]) and not DENIED.search(line["say"])
         hearts = [n for n, t in enumerate(things) if t[0] in BEATING]
-        # Of several hearts one stops, unless the line says that all do.
-        stopping = (hearts if re.search(r"\b(all|both)\b", line["say"], re.I) else hearts[-1:]) if stop else []
+        # Of several hearts one stops, unless the line says that they all do.
+        every = re.search(r"\b(all|both)\b|\bhearts (stop|pause|shut|become)\b", line["say"], re.I)
+        stopping = (hearts if every else hearts[-1:]) if stop else []
         moves = [scene["motion"] if scene["motion"] == "zoom" and len(things) == 1 else
                  "beat" if t[0] in BEATING else "swim" if t[0] in SWIMMING else scene["motion"] for t in things]
         home = next((place for place, those in HOMES.items() if things and things[0][0] in those), scene["place"])
-        scenes.append({"place": home, "art": [
-            {"file": str(found[t]), "name": unicodedata.name(t[0], "").lower(), "motion": move, "stops": n in stopping}
-            for n, (t, move) in enumerate(zip(things, moves))]})
+        cold = bool(blue) and not re.search(r"\bred\b", line["say"], re.I)
+        scenes.append({"place": home, "blue": cold and home == "body", "art": [
+            {"file": str(found[t]), "name": unicodedata.name(t[0], "").lower(), "motion": move, "stops": n in stopping,
+             "blue": cold and t[0] == "\U0001fa78"} for n, (t, move) in enumerate(zip(things, moves))]})
     return scenes

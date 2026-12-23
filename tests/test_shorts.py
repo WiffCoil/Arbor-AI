@@ -85,7 +85,7 @@ class ShortTests(Base):
         lines = [{"say": "x", "show": str(n)} for n in range(8)]
         line = self.line({"lines": []})
         with mock.patch.object(shorts, "find_pictures", down), mock.patch.object(web, "download", down):
-            self.assertEqual(line.pictures(lines, "", "photos"), [({"place": "plain", "art": []}, "")] * 8)
+            self.assertEqual(line.pictures(lines, "", "photos"), [({"place": "plain", "blue": False, "art": []}, "")] * 8)
         self.assertEqual(len(asked), 2)
         self.assertIn("it is animated", line.notes[0])
         self.assertIn("without pictures", line.notes[1])
@@ -121,6 +121,13 @@ class ShortTests(Base):
         self.assertFalse(self.line(turned, fits=False).confirm("The octopus prefers to crawl.", self.NOTES)["ok"])
         self.assertEqual(self.line(turned).confirm("The octopus prefers to crawl.", self.NOTES)["copied"],
                          "The systemic heart becomes inactive when the animal is swimming.")
+        # A wrong number, and the opposite, are not taken for small words.
+        self.assertEqual(shorts.new_words("An octopus has one heart.", self.NOTES, self.GOOD["copied"]), ["one"])
+        self.assertIn("not", shorts.new_words("Octopuses can\u2019t have three hearts.", self.NOTES, self.GOOD["copied"]))
+        denied = "Sharks do not sleep like people."
+        line = self.line({**self.GOOD, "copied": denied}, fits=False)
+        self.assertFalse(line.confirm("Sharks sleep like people.", denied)["ok"])
+        self.assertFalse(ok("It never sleeps.", {**self.GOOD, "copied": "none"}, {"yes": False}))
         # An opinion needs no source. A claim without one is not an opinion.
         self.assertTrue(ok("Nature is odd.", {**self.GOOD, "copied": "none"}, {"yes": False}))
         self.assertFalse(ok("It has nine brains.", {**self.GOOD, "copied": "none"}, {"yes": True}))
@@ -149,11 +156,10 @@ class ShortTests(Base):
         # What replaces it must not say the same as another line.
         line = self.line(good, half, {"say": "An octopus has three hearts."}, good, good, good, good)
         self.assertEqual(len(line.check(fresh(), self.NOTES)["lines"]), 3)
-        # A title that does not hold up gives way to the user's own words.
+        # A title that does not hold up gives way to a line that does.
         line = self.line(good, bad, good, good, bad, bad)
-        line.topic = "why octopuses have three hearts"
         script = line.check(fresh(), self.NOTES)
-        self.assertEqual((script["title"], script["caption"]), ("Why octopuses have three hearts",) * 2)
+        self.assertEqual((script["title"], script["caption"]), ("Octopuses have three hearts",) * 2)
         # Too little is left, or the user wrote the words: keep them and say so.
         for final, answers in ((False, [good, bad, bad, good, good, good]), (True, [good, half, good, good, good, good])):
             line = self.line(*answers)
@@ -201,7 +207,7 @@ class ShortTests(Base):
         shown = [(scene["place"], [(pathlib.Path(a["file"]).name, a["motion"], a["stops"]) for a in scene["art"]]) for scene, _ in got]
         self.assertEqual(shown[0], ("body", [("1fac0.webp", "beat", False)] * 3))
         self.assertEqual(shown[1], ("space", [("1f680.png", "zoom", False)]))
-        self.assertEqual(shown[2], ("body", [("1fac0.webp", "beat", True)]))  # "Two hearts stop when it swims."
+        self.assertEqual(shown[2], ("body", [("1fac0.webp", "beat", True)] * 2))  # "Two hearts stop when it swims."
         self.assertEqual(shown[3][0], "plain")  # Nothing was planned for this line, so its words decide.
         self.assertIn("Google", got[0][1])
         self.assertEqual(len(asked), len(set(asked)))
@@ -209,6 +215,21 @@ class ShortTests(Base):
         with mock.patch.object(web, "download", download):
             self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
         self.assertEqual(len(asked), before)
+
+    def test_numbers_and_colors_fit_the_words(self):
+        heart, octopus, blood = "\U0001fac0", "\U0001f419", "\U0001fa78"
+        self.assertEqual(art.counted([octopus, heart], "Octopuses have three hearts."), [octopus, heart, heart, heart])
+        self.assertEqual(art.counted([heart] * 3, "Two octopuses met."), [heart] * 3)
+        (self.box.home / "art").mkdir(parents=True)
+        for file in ("1fac0", "1f419", "1fa78"):
+            (self.box.home / "art" / f"{file}.webp").write_bytes(b"x")
+
+        def scenes(*lines):
+            plan = {"lines": [{"motion": "pop", "place": "body", "things": [blood]}] * len(lines)}
+            return art.plan(lambda *a, **k: plan, [{"say": l, "show": "x"} for l in lines], self.box.home / "art", False)
+        got = scenes("Their blood is thick.", "Copper gives the blood a blue color.", "Our blood is red.")
+        self.assertEqual([(s["blue"], s["art"][0]["blue"]) for s in got], [(True, True)] * 2 + [(False, False)])
+        self.assertFalse(scenes("The heart pumps blood.", "Whales are blue.")[0]["blue"])
 
     def test_things_come_and_stop_when_they_are_mentioned(self):
         def heart(stops):

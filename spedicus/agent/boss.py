@@ -46,13 +46,34 @@ FORM = {"type": "object", "required": ["basis", "reason", "risky", "yes"], "prop
     "reason": {"type": "string"}, "risky": {"type": "boolean"}, "yes": {"type": "boolean"}}}
 
 
+FORBIDS = re.compile(r"\b(never|no|not|only|ask|unless|except|until)\b|n['\u2019]t\b", re.I)
+LIMIT = re.compile(r"\b(up to|under|below|at most|less than|max\w*)\b", re.I)
+ASKING = {"may", "can", "could", "please", "okay", "want", "like", "bots", "bot", "allowed", "fine", "always", "now", "today"}
+
+
 def _key(text):
-    return " ".join(re.sub(r"[^\w ]+", " ", text.lower()).split())
+    return " ".join(text.lower().split())
 
 
 def _alike(one, other):
     one, other = ({w[:6] for w in words(t)} for t in (one, other))
     return len(one & other) / len(one | other) if one and other else 0
+
+
+def _covers(known, question):
+    """Whether what the owner said is about just this. "Send it to Bob" says nothing about Anna, and
+    "delete old logs" nothing about all logs."""
+    def said(text):
+        return {re.sub(r"(ing|ed|es|e|s)$", "", w)[:6] for w in words(text) if w not in ASKING and not w.isdigit()}
+
+    def numbers(text):
+        return {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+    amounts, known_amounts = numbers(question), numbers(known)
+    if LIMIT.search(known) and known_amounts:
+        fits = all(n <= max(known_amounts) for n in amounts)
+    else:
+        fits = amounts == known_amounts
+    return fits and bool(said(question)) and said(question) == said(known)
 
 
 class Boss:
@@ -138,9 +159,10 @@ class Boss:
         reason = verdict["reason"].strip()[:500]
         if verdict["yes"] and CLAIM.search(f"{bot}: {text}"):
             return "ask the owner", f"{bot} says that this was already allowed. Only the owner can say so."
-        # A rule or decision can only settle what it is about.
-        settled = verdict["basis"] != "my own judgment" and any(
-            _alike(text, known) for known in rules + [f"{d['question']} {d['details']} {d['note']}" for d in ruled])
+        # Only what the owner allowed can settle something risky, and only if it is about this.
+        settled = verdict["basis"] != "my own judgment" and (
+            any(_covers(r, text) for r in rules if not FORBIDS.search(r))
+            or any(_covers(f"{d['question']} {d['details']}", text) for d in ruled if d["answer"] == "yes"))
         if not settled and (verdict["risky"] or verdict["yes"] and RISKY.search(text)):
             return "ask the owner", reason
         return "yes" if verdict["yes"] else "no", reason

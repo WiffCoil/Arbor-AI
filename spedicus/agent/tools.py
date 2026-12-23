@@ -81,9 +81,9 @@ SPECS = [
           look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george.")),
     _spec("post_video", "Post a finished video to the user's YouTube channel. Only when the user asked for it to "
-          "be posted. The title and text come from post.txt next to the video.", ["video"],
+          "be posted. The title and text come from post.txt next to the video.", ["video", "visibility"],
           video=("string", "The video file, such as Shorts/Title/video.mp4."),
-          visibility=("string", "public (default), unlisted or private."),
+          visibility=("string", "public, unless the user said private or unlisted."),
           again=("boolean", "Only if the user wants a video posted a second time."),
           unconfirmed=("boolean", "Only if the user was told which facts are not confirmed and still wants it posted.")),
     _spec("run_command",
@@ -161,6 +161,8 @@ class Toolbox:
         self.online = online
         self.youtube = youtube.YouTube(self.home)
         self.made = []  # Finished files for the page to show.
+        self.asked, self.turn = "", 0  # The user's last message, and its number.
+        self.refused, self.wished = {}, {}  # What waits for their word, and who may see each video.
         self.specs = SPECS + LIBRARY_SPECS + (WEB_SPECS if online else [])
         self.stopping = threading.Event()
 
@@ -320,7 +322,11 @@ class Toolbox:
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
 
-    def post_video(self, video, visibility="public", again=False, unconfirmed=False):
+    def _agreed(self, what):
+        """Whether the user has spoken since this was refused. The model cannot agree for them."""
+        return self.refused.setdefault(what, self.turn) < self.turn
+
+    def post_video(self, video, visibility, again=False, unconfirmed=False):
         path = self._path(video)
         path = path / "video.mp4" if path.is_dir() else path
         if not path.is_file():
@@ -329,18 +335,25 @@ class Toolbox:
             raise ValueError("Spedicus was started offline.")
         if visibility not in youtube.WHO:
             raise ValueError(f"Visibility is one of: {', '.join(youtube.WHO)}")
+        # The user's word counts, not the model's. It also holds when they answer a question about the video.
+        named = re.findall(r"\b(public|private|unlisted)", self.asked.lower()) or [self.wished.get(path, visibility)]
+        visibility = self.wished[path] = visibility if visibility in named else named[-1]
         record = path.with_name(f"{path.stem} posted.txt")
-        if record.exists() and not again:
+        if record.exists() and not (again is True and (
+                re.search(r"\b(again|twice|re-?post|second time)\b", self.asked, re.I) or self._agreed(("again", path)))):
+            self._agreed(("again", path))
             raise ValueError(f"Already posted: {record.read_text(encoding='utf-8').strip()}")
         facts = path.with_name("facts.txt")
-        if facts.is_file() and not unconfirmed:
+        if facts.is_file() and not (unconfirmed is True and self._agreed(("facts", path))):
             found = facts.read_text(encoding="utf-8")
             if found.startswith(shorts.UNCONFIRMED):
+                self._agreed(("facts", path))
                 bad = [l for l in found.splitlines() if l.startswith("NOT CONFIRMED: ")][1:]
                 raise ValueError("Not posted, because these facts could not be confirmed. Show them to the user and ask "
                                  "whether to post it anyway:\n" + ("\n".join(bad) or "All of them: no source could be reached."))
         title, text = youtube.read_post(path.parent)
         address = self.youtube.post(path, title, text, visibility, self.stopping, self.tell)
+        self.wished.pop(path)
         with open(record, "a", encoding="utf-8") as file:
             file.write(f"YouTube, {visibility}, {datetime.datetime.now():%Y-%m-%d %H:%M}: {address}\n")
         return f"Posted to YouTube as {visibility}: {address}\nYouTube may need some minutes to get it ready."

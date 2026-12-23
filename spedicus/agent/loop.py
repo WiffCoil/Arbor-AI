@@ -287,6 +287,7 @@ class Agent:
             yield {"type": "error", "text": "Safety protocol 10: Spedicus is turning itself off."}
             return
         self.toolbox.stopping.clear()
+        self.toolbox.asked, self.toolbox.turn = text, self.toolbox.turn + 1
         self.working, self.leaks = True, guard.Leaks()
         try:
             yield from self._answer(text, think)
