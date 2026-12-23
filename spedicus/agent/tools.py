@@ -46,7 +46,7 @@ _MOVE = _spec("move_files", "Move or rename any number of files in one go. Alway
 _MOVE["function"]["parameters"]["properties"]["moves"]["items"] = {
     "type": "object", "required": ["from", "to"], "properties": {
         "from": {"type": "string", "description": "Path now."},
-        "to": {"type": "string", "description": "New path, including the file name."}}}
+        "to": {"type": "string", "description": "New path: folder and file name. To rename in place, repeat the folder."}}}
 
 SPECS = [
     _spec("list_files", "List what is in a folder.", [],
@@ -211,7 +211,7 @@ class Toolbox:
         return f"Edited {target}"
 
     def move_files(self, moves):
-        done, problems = 0, []
+        done, problems = [], []
         for move in moves:
             source, target = self._path(move["from"]), self._path(move["to"])
             if move["to"].endswith(("/", "\\")) or target.is_dir():
@@ -224,12 +224,16 @@ class Toolbox:
                     raise ValueError(f"{target} already exists")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(source, target)
-                done += 1
+                done.append(str(target))
             except (OSError, ValueError) as exc:
                 problems.append(f"{move['from']}: {exc}")
-        text = f"Moved {done} of {len(moves)}."
+        text = f"Moved {len(done)} of {len(moves)}."
+        if done:
+            text += " Now at:\n" + "\n".join(done[:20])
+            if len(done) > 20:
+                text += f"\n... and {len(done) - 20} more"
         if problems:
-            raise RuntimeError(text + " Not moved:\n" + "\n".join(problems))
+            raise RuntimeError(text + "\nNot moved:\n" + "\n".join(problems))
         return text
 
     def run_command(self, command, timeout=120):

@@ -103,7 +103,15 @@ def take(job, llm, think):
                 said += event["text"]
             elif event["type"] == "error":
                 said += f"\n[{event['text']}]"
-        return bool(check(folder, said)), time.monotonic() - start, " ".join(said.split())
+        good, seconds = bool(check(folder, said)), time.monotonic() - start
+        said = " ".join(said.split())[-90:]
+        if not good:  # Show what really happened.
+            log = (box.home / "actions.jsonl")
+            steps = log.read_text(encoding="utf-8").splitlines()[1::2][-4:] if log.exists() else []
+            said += "\n      files: " + ", ".join(
+                p.relative_to(folder).as_posix() for p in sorted(folder.rglob("*")) if p.is_file())
+            said += "".join("\n      " + s[30:430] for s in steps)
+        return good, seconds, said
 
 
 def main():
@@ -126,7 +134,7 @@ def main():
             for _ in range(args.repeat):
                 good, seconds, said = take(job, llm, think)
                 passed, total = passed + good, total + 1
-                print(f"{'PASS' if good else 'FAIL'}  {job[0]:18} {seconds:5.0f}s  {said[-90:]}", flush=True)
+                print(f"{'PASS' if good else 'FAIL'}  {job[0]:18} {seconds:5.0f}s  {said}", flush=True)
     except ModelError as exc:
         sys.exit(str(exc))
     print(f"\n{args.model}: {passed} of {total} passed")
