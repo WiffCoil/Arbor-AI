@@ -151,16 +151,20 @@ class ShortTests(Base):
         # Still wrong after it was written again, and there is nothing to write a new caption from.
         line = self.line(good, half, better, bad, good, good, good, bad)
         script = line.check(fresh(), self.NOTES)
-        self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, SCRIPT["title"], True))
+        self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, "Octopuses have three hearts. The octopus tires quickly.", True))
         self.assertIn("nine lives", line.notes[0])
         self.assertNotIn("nine lives", line.report())
         # What replaces it must not say the same as another line.
         line = self.line(good, half, {"say": "An octopus has three hearts."}, good, good, good, good)
         self.assertEqual(len(line.check(fresh(), self.NOTES)["lines"]), 3)
         # A title that does not hold up gives way to a line that does.
-        line = self.line(good, bad, good, good, bad, bad)
+        line = self.line(good, bad, good, good, bad, bad, bad)
         script = line.check(fresh(), self.NOTES)
-        self.assertEqual((script["title"], script["caption"]), ("Octopuses have three hearts",) * 2)
+        self.assertEqual(script["title"], "Octopuses have three hearts")
+        self.assertTrue(script["caption"].startswith("Octopuses have three hearts. "))
+        # But its first part may hold up.
+        line = self.line(good, bad, good, good, bad, good, good)
+        self.assertEqual(line.check(fresh(), self.NOTES)["title"], "Three hearts")
         # Too little is left, or the user wrote the words: keep them and say so.
         for final, answers in ((False, [good, bad, bad, good, good, good]), (True, [good, half, good, good, good, good])):
             line = self.line(*answers)
@@ -171,6 +175,17 @@ class ShortTests(Base):
         line = self.line(*[good] * 6)
         line.check(fresh(), "")
         self.assertTrue(line.report().startswith(shorts.UNCONFIRMED))
+
+    def test_one_word_too_many_does_not_cost_a_line(self):
+        asked, answers = [], [self.GOOD, {"tiny": "none"}, {"say": "Octopuses have three hearts."}] + [self.GOOD] * 5
+        line = self.line()
+        line.ask = lambda role, request, shape, **more: asked.append(request) or (
+            {"fits": True} if shape is shorts.FITS else dict(answers.pop(0)))
+        script = {"title": "Octopuses", "caption": "Octopuses crawl.", "lines": [
+            {"say": say, "show": "x"} for say in ("Octopuses have three tiny hearts.", "The octopus tires.", "It crawls.")]}
+        self.assertEqual(line.check(script, self.NOTES)["lines"][0]["say"], "Octopuses have three hearts.")
+        self.assertIn("The source does not say: tiny.", asked[2])
+        self.assertEqual((answers, line.notes, line.sure), ([], [], True))
 
     def test_a_script_that_does_not_hold_up_is_written_again(self):
         line, asked = self.line(), []
@@ -217,6 +232,15 @@ class ShortTests(Base):
             self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
         self.assertEqual(len(asked), before)
 
+    def test_the_animal_of_the_topic_is_the_one_shown(self):
+        flamingo, bird, crab, gear = "\U0001f9a9", "\U0001f426", "\U0001f980", "\u2699"
+        animals = art.subjects("Why flamingos are pink")
+        self.assertEqual((animals, art.subjects("octopus"), art.subjects("tea in space")), ([flamingo], ["\U0001f419"], []))
+        for say, things, shown in (("Flamingos eat algae.", [bird, crab], [flamingo, crab]), ("They eat crabs.", [crab], [crab]),
+                                   ("Enzymes help.", [gear], [gear]), ("Flamingos rest.", [gear], [flamingo, gear])):
+            self.assertEqual(art.cast(things, say, animals), shown)
+        self.assertEqual(art.cast([bird], "A bird.", []), [bird])
+
     def test_numbers_and_colors_fit_the_words(self):
         heart, octopus, blood = "\U0001fac0", "\U0001f419", "\U0001fa78"
         self.assertEqual(art.counted([octopus, heart], "Octopuses have three hearts."), [octopus, heart, heart, heart])
@@ -251,7 +275,29 @@ class ShortTests(Base):
     def test_pages_have_to_be_about_the_topic(self):
         pages = [("Pink Flamingos", "a", "A film."), ("Flamingo", "b", "A bird."), ("FP-5 Flamingo", "c", "A missile.")]
         self.assertEqual(self.line({"about": [2, 9, 2]}).fitting("why flamingos are pink", pages), [pages[1]])
-        self.assertEqual(self.line({"about": []}).fitting("why flamingos are pink", pages), pages)
+        self.assertEqual(self.line({"about": []}).fitting("why flamingos are pink", pages), [])
+        texts = {"a": "John Waters made it.", "b": "The bird is pink because of what it eats.", "c": "It flies."}
+        self.box.online, asked = True, []
+        find, about = {"search": "flamingo color science", "thing": "flamingos"}, {"about": [1, 2, 3, 4]}
+
+        def search(query):
+            asked.append(query)
+            if "science" in query:
+                raise web.WebError("Busy.")
+            return "", pages
+        with mock.patch.object(web, "search", search), \
+                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts[a])):
+            line = self.line(find, about)
+            line.research("why flamingos are pink")
+        self.assertEqual((asked, [n for n, _ in line.sources]), (["flamingos", find["search"]], ["Flamingo, b"]))
+
+    def test_copied_and_repeated_lines_are_not_said(self):
+        source = "Octopuses have three hearts."
+        lines = [{"fact": source, "say": s, "show": "octopus"} for s in
+                 (source, "An octopus has three hearts.", "It would rather crawl.", "word " * 18, "?")]
+        line = self.line({"title": "T", "post": "P", "hashtags": [], "lines": lines}, {"say": "It has  three."}, {"say": "Short."})
+        self.assertEqual([l["say"] for l in line.write("octopus", 20, self.NOTES)["lines"]],
+                         ["It has three.", "It would rather crawl.", "Short."])
 
     def test_sounds_come_when_things_happen(self):
         def thing(motion, comes, **more):

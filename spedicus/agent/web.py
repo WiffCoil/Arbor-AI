@@ -100,7 +100,8 @@ def _open(url, use):
         problem = WebError("The site says it is getting too many requests." if exc.code == 429
                            else f"The site answered with error {exc.code}.")
         after = exc.headers.get("Retry-After") or ""
-        problem.wait = int(after) if exc.code == 429 and after.isdigit() else None
+        # Some do not say how long.
+        problem.wait = (int(after) if after.isdigit() else 8) if exc.code == 429 else None
         raise problem from exc
     except (OSError, ValueError) as exc:
         raise WebError(f"Could not open the page: {getattr(exc, 'reason', exc)}") from exc
