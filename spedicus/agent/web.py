@@ -1,0 +1,164 @@
+"""Search the web and fetch pages. Standard library only, no accounts or keys."""
+import html
+import ipaddress
+import json
+import re
+import socket
+import urllib.error
+import urllib.request
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, quote_plus, urljoin, urlsplit
+
+AGENT = "Mozilla/5.0 (compatible; Spedicus personal assistant)"
+MAX_BYTES = 3_000_000
+SEARCH = "https://html.duckduckgo.com/html/?q="
+WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
+             "&srlimit=6&srsearch=")
+
+
+class WebError(Exception):
+    pass
+
+
+def check_address(url):
+    """Allow only public web addresses, so that a page cannot point Spedicus at the
+    router, other devices at home, or programs on this computer."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise WebError(f"Not a web address: {url}")
+    try:
+        found = {item[4][0] for item in socket.getaddrinfo(parts.hostname, None)}
+    except (OSError, UnicodeError):
+        return  # Unknown name: the request itself will fail and say so.
+    if not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
+        raise WebError(f"{parts.hostname} is on this computer or the home network, not the web.")
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_address(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch(url):
+    """Return (final address, content type, text)."""
+    check_address(url)
+    request = urllib.request.Request(url, headers={
+        "User-Agent": AGENT, "Accept": "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
+        "Accept-Language": "en"})
+    try:
+        with urllib.request.build_opener(_Redirects).open(request, timeout=20) as reply:
+            kind = reply.headers.get_content_type()
+            if not (kind.startswith("text/") or "json" in kind or "xml" in kind):
+                raise WebError(f"This is a {kind} file, not a page that can be read.")
+            raw = reply.read(MAX_BYTES)
+            charset = reply.headers.get_content_charset() or "utf-8"
+            try:
+                text = raw.decode(charset, "replace")
+            except LookupError:
+                text = raw.decode("utf-8", "replace")
+            return reply.geturl(), kind, text
+    except urllib.error.HTTPError as exc:
+        raise WebError(f"The site answered with error {exc.code}.") from exc
+    except (OSError, ValueError) as exc:
+        raise WebError(f"Could not open the page: {getattr(exc, 'reason', exc)}") from exc
+
+
+class _Text(HTMLParser):
+    SKIP = {"script", "style", "noscript", "template", "svg", "nav", "footer", "form",
+            "header", "aside", "iframe", "select", "button"}
+    BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section",
+             "article", "pre", "table", "ul", "ol", "dt", "dd", "blockquote", "main"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.title, self.skipping, self.in_title = [], "", [], False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title" and not self.title:
+            self.in_title = True
+        elif tag in self.SKIP:
+            self.skipping.append(tag)
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+        elif tag in ("td", "th"):
+            self.out.append(" | ")
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
+        elif tag in self.skipping:
+            # Also closes anything left open inside it.
+            del self.skipping[len(self.skipping) - 1 - self.skipping[::-1].index(tag):]
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title += data
+        elif not self.skipping:
+            self.out.append(data)
+
+
+def page_text(source):
+    """Return (title, readable text) of an HTML page."""
+    parser = _Text()
+    parser.feed(source)
+    parser.close()
+    lines = (" ".join(line.split()) for line in "".join(parser.out).splitlines())
+    return " ".join(parser.title.split()), "\n".join(line for line in lines if line.strip(" |"))
+
+
+def read(url):
+    """Return (final address, title, text)."""
+    if "://" not in url:
+        url = "https://" + url
+    final, kind, text = fetch(url)
+    title = ""
+    if "html" in kind or text.lstrip()[:15].lower().startswith(("<!doctype html", "<html")):
+        title, text = page_text(text)
+    if len(text.strip()) < 40:
+        raise WebError("The page has no readable text. It may need a real browser.")
+    return final, title or urlsplit(final).hostname, text
+
+
+def _plain(fragment):
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", fragment)).split())
+
+
+def parse_results(source):
+    """Pick (title, address, summary) out of DuckDuckGo's plain results page."""
+    found = []
+    for block in re.split(r'<div[^>]+class="[^"]*\bresult\b[^"]*"', source)[1:]:
+        link = re.search(r'<a[^>]+class="result__a"[^>]*>(.*?)</a>', block, re.S)
+        address = link and re.search(r'href="([^"]+)"', link[0])
+        if not address:
+            continue
+        address = urljoin("https://duckduckgo.com/", html.unescape(address[1]))
+        parts = urlsplit(address)
+        if (parts.hostname or "").endswith("duckduckgo.com"):
+            address = parse_qs(parts.query).get("uddg", [""])[0]  # Empty for adverts.
+        if not address.startswith("http"):
+            continue
+        summary = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', block, re.S)
+        found.append((_plain(link[1]), address, _plain(summary[1]) if summary else ""))
+    return found
+
+
+def search(query, limit=6):
+    """Return (where the results came from, [(title, address, summary)])."""
+    try:
+        found = parse_results(fetch(SEARCH + quote_plus(query))[2])
+        if found:
+            return "DuckDuckGo", found[:limit]
+        problem = "it gave no results"
+    except WebError as exc:
+        problem = str(exc)
+    # DuckDuckGo sometimes turns programs away. Take the no, and use Wikipedia.
+    try:
+        hits = json.loads(fetch(WIKIPEDIA + quote_plus(query))[2])["query"]["search"]
+    except (WebError, ValueError, KeyError, TypeError) as exc:
+        raise WebError(f"Search is not working. DuckDuckGo: {problem} Wikipedia: {exc}") from exc
+    return "Wikipedia only (DuckDuckGo did not answer)", [
+        (h["title"], "https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
+         _plain(h.get("snippet", ""))) for h in hits[:limit]]

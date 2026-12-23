@@ -22,6 +22,8 @@ details{margin-block:6px;font-size:14px;color:var(--dim)}
 summary{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 summary b{color:var(--leaf);font-weight:600}.failed summary b{color:var(--bad)}
 details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--panel);border-radius:8px;padding:12px;margin:6px 0}
+#rate{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:4px 14px;font-size:14px;color:var(--dim)}
+#rate button{padding:4px 12px}#rate input{flex:1;min-width:200px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
 form{padding-block:14px}
 textarea{display:block;width:100%;resize:none;height:76px;padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit}
 select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-left:4px}
@@ -36,7 +38,7 @@ label{flex:1;color:var(--dim);font-size:14px}
 <button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',math:'Calculated',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -52,31 +54,39 @@ async function post(path,body={}){const r=await fetch(path,{method:'POST',header
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
   clock=setInterval(()=>{const s=Math.round((Date.now()-t)/1000);if(s>2)e.textContent=`Working… ${s}s`;if(!e.isConnected)clearInterval(clock)},1000);return e}
-let bubble,said,thought,tool,wait;
+let bubble,said,thought,tool,wait,finished;
 function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
-  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.path??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
+  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
+  else if(e.type=='done')finished=true;
   else if(e.type=='stopped')add('div','note','Stopped.');
   else if(e.type=='error')add('div','note bad',e.text);
   if(end)log.scrollTop=log.scrollHeight}
-async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;
-  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;wait=busy();
+function button(text,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;return b}
+function rate(){$('rate')?.remove();const d=add('div','');d.id='rate';
+  const save=(good,message)=>post('/api/feedback',{good,message}).then(()=>{d.textContent=message?'Thanks. I will remember that.':'Thanks.'}).catch(e=>{d.textContent=e.message});
+  d.append(button('Good answer',()=>save(true,'')),button('Not right',()=>{
+    const i=document.createElement('input');i.placeholder='What should it do differently next time?';i.setAttribute('aria-label',i.placeholder);
+    const go=()=>save(false,i.value.trim());i.onkeydown=e=>{if(e.key=='Enter')go()};d.replaceChildren(i,button('Save',go));i.focus()}));
+  log.scrollTop=log.scrollHeight}
+async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;$('rate')?.remove();
+  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
   try{const r=await post('/api/chat',{message:text,think:$('think').value});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
   }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Spedicus is not running. Start it again, then reload this page.':err.message})}
-  wait?.remove();working(false);$('prompt').focus();state().catch(()=>{})}
+  wait?.remove();if(finished)rate();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 $('stop').onclick=()=>post('/api/stop').catch(()=>{});
 $('new').onclick=()=>post('/api/new').then(()=>{log.textContent='';$('prompt').focus()}).catch(e=>handle({type:'error',text:e.message}));
 async function state(){const s=await(await fetch('/api/state')).json();
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
-    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.folder].filter(Boolean).join(' · ');return s}
+    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ');return s}
 state().then(s=>{
   s.messages.forEach(m=>m.role=='user'?user(m.text):say(m.text));$('stop').disabled=!s.busy});
 </script></body></html>

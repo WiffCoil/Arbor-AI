@@ -45,6 +45,7 @@ def make_server(agent, port=7860):
             elif self.path == "/api/state":
                 self._send(200, {
                     "model": agent.llm.model, "folder": str(agent.toolbox.folder),
+                    "online": agent.toolbox.online,
                     "busy": busy.locked(),
                     "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
                     "messages": list(agent.shown)})
@@ -70,7 +71,7 @@ def make_server(agent, port=7860):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
-            if self.path not in ("/api/chat", "/api/new"):
+            if self.path not in ("/api/chat", "/api/new", "/api/feedback"):
                 return self._send(404, {"error": "Not found"})
             if not busy.acquire(blocking=False):
                 return self._send(409, {"error": "Spedicus is still working. Stop it first."})
@@ -78,6 +79,12 @@ def make_server(agent, port=7860):
                 if self.path == "/api/new":
                     agent.reset()
                     self._send(200, {})
+                elif self.path == "/api/feedback":
+                    try:
+                        agent.feedback(data.get("good") is True, text)
+                        self._send(200, {})
+                    except ValueError as exc:
+                        self._send(400, {"error": str(exc)})
                 elif not text.strip():
                     self._send(400, {"error": "Empty message"})
                 else:

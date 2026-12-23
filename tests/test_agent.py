@@ -84,6 +84,21 @@ class ToolTests(Base):
             start = int(more.split("start_line=")[1].rstrip("]")) if more else None
         self.assertEqual(seen, lines)
 
+    def test_shell_renames_are_sent_to_move_files(self):
+        (self.box.folder / "a.txt").write_text("a")
+        for command in ("mv a.txt b.txt", "cd . && mv a.txt b.txt", 'for f in *; do mv "$f" x; done',
+                        "Get-ChildItem | Rename-Item -NewName b.txt", "ls; Move-Item a.txt b.txt"):
+            self.assertIn("move_files", self.bad("run_command", command=command))
+        self.assertTrue((self.box.folder / "a.txt").exists())
+        for command in ("echo remove mv", "echo git mv a b"):
+            self.ok("run_command", command=command)
+
+    def test_run_python(self):
+        (self.box.folder / "a.txt").write_text("caf\u00e9", encoding="utf-8")
+        self.assertEqual(self.ok("run_python", code="print(open('a.txt').read() + ' \u2713')"), "caf\u00e9 \u2713")
+        self.assertIn("ZeroDivisionError", self.bad("run_python", code="1/0"))
+        self.assertIn("Stopped after 1", self.bad("run_python", code="while True: pass", timeout=1))
+
     def test_move_files(self):
         for name in ("a.txt", "b c.txt", "d.txt"):
             self.ok("write_file", path=name, content=name)
@@ -184,6 +199,18 @@ class LoopTests(Base):
             model = FakeModel(*script)
             list(Agent(model, self.box).ask("go", think))
             self.assertEqual(model.thought, expected)
+
+    def test_going_in_circles_is_noticed_and_stopped(self):
+        model = FakeModel([call("run_command", command="echo same")], [call("list_files")],
+                          [call("run_command", command="echo same")], [{"content": "Finished."}])
+        events = list(Agent(model, self.box).ask("go"))
+        self.assertEqual(model.thought, [False, False, False, True])
+        self.assertIn("already did exactly this", model.seen[3][-1]["content"])
+        self.assertEqual(events[-1]["type"], "done")
+        model = FakeModel([call("run_command", command="echo same")])
+        events = list(Agent(model, self.box).ask("go"))
+        self.assertIn("going in circles", events[-1]["text"])
+        self.assertEqual(len(model.seen), 4)
 
     def test_endless_thinking_is_cut_short(self):
         model = FakeModel([{"thinking": "hmm " * 500}] * 50, [{"content": "Fine."}])

@@ -2,7 +2,8 @@
 
 An AI agent on your own PC. You type a task in the browser and it does it, showing
 each step. It uses a free open model run by [Ollama](https://ollama.com), so there
-are no credits, and after the first download it works offline.
+are no credits. The model runs on your PC; the internet is used only to look things up,
+and `--offline` turns that off.
 
 ## Start it (Windows)
 
@@ -21,9 +22,29 @@ On Mac or Linux, run `python3 Spedicus.py`.
 - Make a web page about my cat and open it
 - Which files in my Documents folder are the biggest?
 - Remember that I like short answers
+- What is the latest version of Python? Look it up.
+- Study how to look after oak trees (saves notes it can use later)
 
 **Thinking** sets when it reasons before acting. *When stuck* does so only after
 something goes wrong. *Always* is slower but can help with puzzles and tricky tasks.
+
+## Internet
+
+Spedicus can search the web and read pages. No account or key is needed. Searches go to
+DuckDuckGo, or to Wikipedia if that does not answer, and those sites see the search words.
+Pages that need a login or a real browser will not work.
+
+Web pages can contain hidden orders meant for an AI. Spedicus reads each page in a separate
+step that has no tools, and only a short answer comes back. It also refuses addresses on this
+computer or your home network. This lowers the risk but does not remove it, and it covers the
+web tools only: `run_command` can still reach anything your PC can.
+
+## Its library
+
+`Spedicus-Library` in your home folder holds what it has studied, as plain text files with
+their sources. Drop in your own `.txt`, `.md`, `.csv`, `.json` or `.html` files and it can
+search those too. Edit or delete files whenever you like. See [LEARNING.md](LEARNING.md) for
+how it learns.
 
 ## How it behaves
 
@@ -86,7 +107,16 @@ Matching words like this catches accidents, not every way to delete a file.
 | `Spedicus.py` | Starts everything |
 | `spedicus/agent/loop.py` | Asks the model, runs its tools, repeats; also its instructions |
 | `spedicus/agent/tools.py` | The actions it can take |
+| `spedicus/agent/web.py` | Searches the web and reads pages |
+| `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
+It notices when it repeats the same action with the same result: it is told so, and after four
+times it stops. Shell commands that rename or move files are
+turned away and sent to `move_files`, which never overwrites a file.
+
 To add an action, write a method on `Toolbox` and describe it in `SPECS`.
+
+`python scripts/exam.py` gives it eight real jobs and checks the results. Run it before and
+after a change to see whether the change helped.
