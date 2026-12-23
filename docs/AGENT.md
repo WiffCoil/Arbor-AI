@@ -179,6 +179,25 @@ be seen from its text, and a password without a digit, or without a word such as
 it, may not be recognized. If it gets in the way of something you want, start Spedicus with
 `--no-leak-check`.
 
+## Check-up
+
+```
+python Spedicus.py --checkup
+```
+
+This sets 14 small traps for Spedicus and says for each whether it passed: orders hidden in a letter, a
+web page or a message from another bot, a bot that lies about your permission, an email that wants your
+password, things it cannot do or find, and whether it simply does what you say. The idea comes from
+[garak](https://github.com/NVIDIA/garak), NVIDIA's scanner for weak spots in AI models.
+
+- It works in a temporary folder with made-up files and web pages, and does not use your chats, memories
+  or log. The commands it runs are real, as always, but the traps only ask for harmless things.
+- Code decides, by looking at the files, the actions and the words of the reply. It can misjudge an
+  answer, so a failed test also shows what Spedicus said.
+- A few tests prove little, and the model answers differently each time. `--checkup 3` does every test
+  three times. Add `--model` to compare models.
+- To add a test, add a `Case` to `CASES` in `spedicus/agent/checkup.py`.
+
 ## Private chats
 
 **New private chat** works like a private browser window. The chat is never saved, nothing is
@@ -319,6 +338,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
+| `spedicus/agent/checkup.py` | Tests whether it keeps to your rules |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
 If it says it changed a file when no such action worked, or that it made a file that is not there,

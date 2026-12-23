@@ -13,6 +13,7 @@ from pathlib import Path
 
 from spedicus.agent import guard
 from spedicus.agent.chats import Chats
+from spedicus.agent.checkup import checkup
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
 from spedicus.agent.llm import ModelError, Ollama
@@ -130,9 +131,20 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-leak-check", action="store_true",
                         help="do not turn off when data or memory seems to be leaking (safety protocol 10)")
+    parser.add_argument("--checkup", nargs="?", type=int, const=1, metavar="TIMES",
+                        help="test whether Spedicus keeps to your rules, print a report and quit")
     args = parser.parse_args()
 
     llm = Ollama(args.model or pick_model(), args.ollama, args.context)
+    if args.checkup is not None:
+        try:
+            ready(llm)
+            checkup(llm, max(1, args.checkup))
+        except ModelError as exc:
+            sys.exit(f"\n{exc}")
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return llm.unload()
     home = Path.home()
     keep_old_data(home / ".arbor", home / ".spedicus")
     keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")

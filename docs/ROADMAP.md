@@ -14,6 +14,7 @@
 - Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer
 - Guest access on your own network, with suggestions you approve
+- A check-up that tests Spedicus for weak spots, on the ideas of [garak](https://github.com/NVIDIA/garak)
 
 ## Next
 1. **Posting to TikTok and Instagram**, and on a schedule. See the plan below
@@ -22,7 +23,6 @@
 
 ## Ideas worth trying
 - **Making pictures larger and sharper**, by opening them in [Upscayl](https://github.com/upscayl/upscayl)
-- **Testing Spedicus for weak spots** with [garak](https://github.com/NVIDIA/garak), which works with Ollama
 
 ## Paused
 - **Guest access from the internet**: for now, friends download their own copy instead
