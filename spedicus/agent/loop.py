@@ -1,9 +1,12 @@
 """The agent loop: ask the model, do what it asks, show it the result, repeat."""
+import base64
 import datetime
 import json
 import platform
+import queue
 import re
 import sqlite3
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -16,7 +19,7 @@ LOOKING = {"list_files", "read_file", "search_library"}  # Fine to repeat.
 AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it again will not help. "
          "Find the mistake in it, then do it a different way.]")
 # Tools that change nothing. A claim to have changed something needs another one to have worked.
-HARMLESS = LOOKING | {"math", "web_search", "read_page"}
+HARMLESS = LOOKING | {"math", "web_search", "read_page", "look_at"}
 CLAIM = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written|"
                    r"deleted|removed|moved|renamed|edited|updated|changed|fixed|copied|sorted|organi[sz]ed|added)\b"
                    r"[^.!?\n]{0,80}?(?:\bfiles?\b|\bfolders?\b|\bscripts?\b|\blibrary\b|[\w-]\.[a-z]\w{1,4}\b)", re.I)
@@ -28,6 +31,7 @@ MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* 
 MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
+LONG = {"study", "look_at"}  # Tools that say how they are getting on.
 MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Spedicus, an AI agent running on the user's own computer.
@@ -114,7 +118,7 @@ class Agent:
         self.llm = llm
         self.toolbox = toolbox
         self.chats = chats  # Where conversations are saved; None keeps none.
-        toolbox.reader = self._read_aside
+        toolbox.reader, toolbox.looker = self._read_aside, self._look
         self.reset()
 
     def reset(self, folder="", private=False):
@@ -150,6 +154,37 @@ class Agent:
                     {"role": "user", "content": f"<text>\n{text}\n</text>\n\nQuestion: {question}"}]
         return "".join(piece.get("content") or ""
                        for piece in self.llm.chat(messages, [], False, limit=400))
+
+    def _look(self, picture, question):
+        """Answer a question about a picture in a separate exchange without tools."""
+        if not self.llm.can_see():
+            raise RuntimeError(f"The model {self.llm.model} cannot see pictures.")
+        messages = [{"role": "user", "content": question, "images": [base64.b64encode(picture).decode()]}]
+        return "".join(piece.get("content") or "" for piece in self.llm.chat(messages, [], False, limit=2000)).strip()
+
+    def _act(self, name, args):
+        """Do one action, passing on how a long one is going. Returns what Toolbox.run does."""
+        if name not in LONG:
+            return self.toolbox.run(name, args)
+        news, end = queue.Queue(), []
+        self.toolbox.tell = news.put
+
+        def work():
+            try:
+                end.append(self.toolbox.run(name, args))
+            finally:
+                news.put(None)
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        try:
+            while (text := news.get()) is not None:
+                yield {"type": "progress", "text": text}
+        except GeneratorExit:
+            self.stop()
+            raise
+        finally:
+            worker.join()
+        return end[0] if end else (False, "Error: it broke off.")
 
     def feedback(self, good, note=""):
         """Keep the user's verdict on the last answer.
@@ -299,14 +334,14 @@ class Agent:
                     worked, result = False, "Not run: stopped by the user."
                 else:
                     yield {"type": "tool", "name": name, "args": args}
-                    worked, result = self.toolbox.run(name, args)
+                    worked, result = yield from self._act(name, args)
                     yield {"type": "result", "ok": worked, "text": result}
                     self.shown.append({"role": "tool", "name": name, "ok": worked, "text": result[:2000],
                                        "args": {k: v[:2000] if isinstance(v, str) else v
                                                 for k, v in dict(args).items()}
                                        if isinstance(args, dict) else {}})
                 trouble = trouble or not worked
-                if worked and name not in HARMLESS:
+                if worked and (name not in HARMLESS or args.get("keep")):
                     changed = True
                     if name not in ("run_command", "run_python"):  # Those can work and still make nothing.
                         used += json.dumps(args, ensure_ascii=False)

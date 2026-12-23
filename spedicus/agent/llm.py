@@ -109,6 +109,11 @@ class Ollama:
             pass
         return None
 
+    def can_see(self):
+        """True if the model understands pictures."""
+        return any("vision" in (item.get("capabilities") or [])
+                   for item in self._stream("POST", "/api/show", {"model": self.model}, timeout=15))
+
     def installed(self):
         names = {m["name"] for item in self._stream("GET", "/api/tags", timeout=10)
                  for m in item.get("models") or []}

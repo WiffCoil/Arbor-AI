@@ -41,6 +41,17 @@ the examples you saved with *Good answer*. Files it made for you stay, and so do
 remembered; ask it to forget that. **Settings** has a button that deletes every chat. Log entries
 from before this feature are only removed by *Delete all chats*.
 
+## Pictures and PDFs
+
+Press **Add file**, or drop a file on the page, and ask about it: *"What does this letter want from
+me?"* or *"Save this to the library."* It reads jpg, png, webp and PDF files, including scans and
+photos of text, using the same model it chats with. Nothing leaves your PC.
+
+- The first PDF installs a small reader (4 MB), which needs the internet once.
+- PDFs are read five pages at a time.
+- Check numbers that matter. It read our three test pictures without a mistake, but it can misread
+  a bad photo, and handwriting is untested.
+
 ## Private chats
 
 **New private chat** works like a private browser window. The chat is never saved, nothing is
