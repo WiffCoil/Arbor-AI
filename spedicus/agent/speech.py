@@ -9,9 +9,9 @@ from . import addons, guard
 
 # What each is called and how it is made: a Kokoro voice, and what is done to it.
 VOICES = {
-    "sprocket": {"name": "Sprocket", "about": "a cheerful little robot", "voice": "am_puck", "speed": 1.05, "pitch": 1.14, "metal": 0.45},
-    "fizzlewick": {"name": "Fizzlewick", "about": "a tiny old wizard", "voice": "bm_fable", "speed": 0.95, "pitch": 1.24, "shaky": 0.012},
-    "grumble": {"name": "Captain Grumble", "about": "a grumpy old captain", "voice": "bm_george", "speed": 0.98, "pitch": 0.86, "rough": 1.5},
+    "sprocket": {"name": "Sprocket", "about": "a cheerful little robot", "voice": "am_puck", "speed": 1.05, "pitch": 1.28, "metal": 0.45},
+    "fizzlewick": {"name": "Fizzlewick", "about": "a tiny old wizard", "voice": "bm_fable", "speed": 0.95, "pitch": 1.32, "shaky": 0.012},
+    "grumble": {"name": "Captain Grumble", "about": "a grumpy old captain", "voice": "bm_lewis", "speed": 1.0, "pitch": 0.9, "rough": 1.5},
     "bolt": {"name": "Max Bolt", "about": "a cartoon hero", "voice": "am_fenrir", "speed": 1.08, "pitch": 0.94, "low": 1.5, "high": 1.4},
     "pip": {"name": "Pip", "about": "a mouse with big plans", "voice": "af_bella", "speed": 1.05, "pitch": 1.32},
     "sam": {"name": "Sam", "about": "no tricks, just a good voice", "voice": "am_michael", "speed": 1.05},
