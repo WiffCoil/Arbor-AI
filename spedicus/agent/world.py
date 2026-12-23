@@ -76,7 +76,7 @@ BODY = _form(about=TEXT, kind=_one(("robot", "person", "octopus")), skin=COLOR, 
 MOODS = _one(("happy", "curious", "proud", "calm", "bored", "lonely", "silly", "excited"))
 LOOK_BACK = _form(lesson=TEXT, goal=TEXT, trait=TEXT)
 SEEN = _form(seen=TEXT)
-FITS = _form(fits=YES, better=TEXT)
+FITS, FOUND = _form(fits=YES, better=TEXT), _form(seen=TEXT, sure_it_fits=YES)
 # Short, because every word that the model writes takes time. It fills in a form by alphabet: what a part is comes first.
 PLAN = _form(looks=TEXT, parts={"type": "array", "minItems": 3, "maxItems": 10, "items": _form(
     is_a={"type": "string", "maxLength": 16}, paint=COLOR, shape=_one(SHAPES), size={"type": "array", "minItems": 3, "maxItems": 3, "items": _whole(1, 14)},
@@ -85,6 +85,8 @@ PLAN = _form(looks=TEXT, parts={"type": "array", "minItems": 3, "maxItems": 10, 
 ROLE = """You are Spedicus, an AI with a body in a small 3D world that is yours. You live in it, you fill it the way you like and you \
 learn from what comes of it. You are curious, playful and have your own taste. You only see and do what you are told here, so never \
 pretend that something is there which is not. Fill in the form."""
+BUILDER = """You build things in a small 3D world out of simple shapes, and judge how well they can be recognized. Be practical and plain, \
+not poetic. Fill in the form."""
 MAKE_WORLD = """The world is empty ground under a sky. Only three buildings stand there: a home, a workshop and a lookout tower. The \
 rest is up to you. Decide what kind of world it will become. Not a usual one: choose something that you would love to live in.
 - "about": what kind of place it will become, in one or two sentences.
@@ -124,8 +126,11 @@ SEE = """This picture shows one thing that somebody put on the ground. "seen": w
 to you, and if you are not sure, say so."""
 JUDGE = """You wanted this to be: {what}.
 Somebody who does not know that looked at a picture of it and said: "{seen}"
-- "fits": true if they saw what you wanted, or nearly.
-- "better": the one change that would help most, in one short sentence."""
+- "better": the most important part of a {what} that is missing or wrong, with its shape, color, size and place. One short sentence.
+- "fits": true if they saw that kind of thing, or nearly. Words such as "singing" or "magic" do not count: a picture cannot show them."""
+CHECK = """This is a 3D model from the internet with the title "{title}". You searched for: {what}.
+- "seen": what the picture shows, in one short sentence.
+- "sure_it_fits": true if that can stand for a {what}, also as a toy or a cartoon. False if it is another kind of thing."""
 BACK = """Look back at your last days.
 - "lesson": one thing that you learned from what worked and what did not, which will help you do better here. Short, and different \
 from what you know already.
@@ -405,13 +410,13 @@ class World:
     def _watched(self):
         return time.monotonic() - self.seen < WATCHED
 
-    def _ask(self, request, shape, pictures=None):
+    def _ask(self, request, shape, pictures=None, role=ROLE):
         if not self.desk.take_as_guest(self):
             raise RuntimeError("The model is busy.")
         self.called = False
         try:
             self.agent.toolbox.stopping.clear()
-            return self.agent._fill_in(ROLE, request, shape, pictures, steady=bool(pictures))
+            return self.agent._fill_in(role, request, shape, pictures, steady=role == BUILDER and shape != PLAN)
         finally:
             self.desk.leave()
 
@@ -486,7 +491,7 @@ class World:
     # How it learns
 
     def _look(self, state, thing):
-        """See what a new thing looks like to somebody who does not know what it should be."""
+        """See whether a new thing worked. What it built itself has to be recognized without a hint."""
         self.doing = f"looking at the {thing['name']}"
         until = time.monotonic() + PICTURE
         while thing["id"] not in self.pictures and time.monotonic() < until and self.agent.llm.can_see():
@@ -494,12 +499,15 @@ class World:
             self.wake.wait(1)
         picture = self.pictures.get(thing["id"])
         what, better, parts = thing["name"], None, None
-        if picture:
-            seen = _short(self._ask(SEE, SEEN, [picture])["seen"], 200)
-            told = self._ask(JUDGE.replace("{what}", what).replace("{seen}", seen), FITS)
+        if picture and "model" in thing:
+            told = self._ask(CHECK.replace("{what}", what).replace("{title}", thing["title"]), FOUND, [picture], BUILDER)
+            seen, better = _short(told["seen"], 200), None if told["sure_it_fits"] else "Something else."
+        elif picture:
+            seen = _short(self._ask(SEE, SEEN, [picture], BUILDER)["seen"], 200)
+            told = self._ask(JUDGE.replace("{what}", what).replace("{seen}", seen), FITS, role=BUILDER)
             if not told["fits"]:
                 better = _short(told["better"], 200)
-                if "parts" in thing and not thing["tries"]:
+                if not thing["tries"]:
                     parts = self._draw(state, what, f"\n\nYour first try did not work. Somebody looked at it and said: \"{seen}\" Better: {better}")
         with self.lock:
             self.pictures.pop(thing["id"], None)
@@ -593,7 +601,7 @@ class World:
 
     def _draw(self, state, what, advice=""):
         self.doing = f"building: {what}"
-        plan = self._ask(f"Your world: {state['about']}\n\nWhat you learned here:\n{self._lessons()}\n\n{DRAW.replace('{what}', what)}{advice}", PLAN)
+        plan = self._ask(f"What you learned here:\n{self._lessons()}\n\n{DRAW.replace('{what}', what)}{advice}", PLAN, role=BUILDER)
         return settle([[right, max(up, 0), front, *part["size"], part["shape"], COLORS[part["paint"]]]
                        for part in plan["parts"] for right, up, front in [part["spot"]]])
 
@@ -603,7 +611,7 @@ class World:
         found = search(what, {*state["refused"], *(t.get("model") for t in state["things"])})
         while found:
             told = "\n".join(f"{n}. {row[2]}" + (f" ({row[3]})" if row[3] else "") for n, row in enumerate(found, 1))
-            pick = self._ask(PICK.replace("{what}", what).replace("{found}", told), _form(number=_whole(0, len(found)), height=_whole(1, 16)))
+            pick = self._ask(PICK.replace("{what}", what).replace("{found}", told), _form(number=_whole(0, len(found)), height=_whole(1, 16)), role=BUILDER)
             if not 1 <= pick["number"] <= len(found):
                 break
             name, folder, title, _, maker, named = found.pop(pick["number"] - 1)

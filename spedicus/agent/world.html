@@ -67,7 +67,7 @@ let eye;
 function photograph(it){
  if(!eye){const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(384,384);const s=new T.Scene();light(s);s.background=new T.Color('#dfe6ea');
   const floor=new T.Mesh(new T.CircleGeometry(200,40).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#b9c4bd'}));s.add(floor);eye={r,s,c:new T.PerspectiveCamera(36,1,.05,500)}}
- const g=it.group,at=g.position.clone(),size=g.scale.x;g.position.set(0,0,0);g.scale.setScalar(1);eye.s.add(g);g.updateMatrixWorld(true);
+ const g=it.group,at=g.position.clone(),size=g.scale.x;g.visible=true;g.position.set(0,0,0);g.scale.setScalar(1);eye.s.add(g);g.updateMatrixWorld(true);
  const around=new T.Box3().setFromObject(g,true).getBoundingSphere(new T.Sphere()),far=around.radius/Math.sin(.314)*1.02;
  eye.c.position.copy(around.center).add(new T.Vector3(.5,.38,.8).normalize().multiplyScalar(far));eye.c.lookAt(around.center);eye.r.render(eye.s,eye.c);
  const picture=eye.r.domElement.toDataURL('image/jpeg',.9).split(',')[1];g.position.copy(at);g.scale.setScalar(size);scene.add(g);return picture}
@@ -161,5 +161,5 @@ $('live').onclick=()=>send({awake:!awake}).catch(oops);$('begin').onclick=()=>se
 $('join').onclick=()=>{if(you){scene.remove(you.group);you=null;goal=null;$('join').textContent='Join in'}else{join();$('join').blur()}};
 $('say').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(t){if(you)speak(you,t);send({message:t,awake:true,...(you?{at:[you.at.x,you.at.z]}:{})}).then(()=>$('text').value='').catch(oops)}};
 async function look(){if(!document.hidden)try{await send()}catch{$('doing').textContent='Spedicus is not running.'}setTimeout(look,1500)}
-size();look();window.its={cam,things,get me(){return me},get you(){return you}};
+size();look();window.its={photograph,cam,things,get me(){return me},get you(){return you}};
 </script></body></html>

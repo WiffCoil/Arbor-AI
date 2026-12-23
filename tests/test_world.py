@@ -138,7 +138,7 @@ class WorldTests(Base):
         self.assertEqual((self.names().count("glass tree"), self.world.state["things"][-1]["look"]), (1, "done"))
 
     def test_a_wrong_3d_model_is_taken_away_and_not_chosen_again(self):
-        self.look(move("find", "octopus"), says(number=1, height=6), says(seen="A chair."), says(fits=False, better=""))
+        self.look(move("find", "octopus"), says(number=1, height=6), says(seen="A chair.", sure_it_fits=False))
         self.assertNotIn("octopus", self.names())
         refused = self.world.state["refused"]
         self.assertEqual(len(refused), 1)
