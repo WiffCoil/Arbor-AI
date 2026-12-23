@@ -171,7 +171,7 @@ class WorldTests(Base):
         self.live(move("build", "glass tree"), says(looks="Green.", parts=PARTS)).step()
         self.world.mind["traits"] = ["I love quiet mornings."]
         told = self.agent._system()["content"]
-        for line in ("Glimmer", "Put there by you: glass tree", "Built glass tree.", "I love quiet mornings."):
+        for line in ("Glimmer", "what you put there: glass tree", "Built glass tree.", "I love quiet mornings."):
             self.assertIn(line, told)
         self.world.forget("I love quiet mornings.")
         self.assertNotIn("quiet mornings", self.agent._system()["content"])
