@@ -38,7 +38,7 @@ label{flex:1;color:var(--dim);font-size:14px}
 <button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -59,7 +59,7 @@ function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
-  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
+  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
   else if(e.type=='done')finished=true;

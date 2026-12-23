@@ -2,12 +2,17 @@
 import datetime
 import json
 import platform
+from collections import Counter
 from pathlib import Path
 
 from .llm import ModelError
 from .tools import NOTHING, SHELL, WINDOWS
 
 MAX_STEPS = 40
+MAX_REPEATS = 4  # Times it may do exactly the same thing with the same outcome.
+LOOKING = {"list_files", "read_file", "search_library"}  # Fine to repeat.
+AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it again will not help. "
+         "Find the mistake in it, then do it a different way.]")
 MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Spedicus, an AI agent running on the user's own computer.
@@ -15,7 +20,9 @@ You act through tools. When asked to do something, do it with the tools instead 
 explaining how. Organizing, sorting or tidying files means moving the real files into \
 subfolders, not writing a list of them. Look before you change things: list a folder or read a file first. \
 After an error, work out why and try another way. Finish the whole job yourself: never \
-leave part of it for the user. Check that the work is really done, then say in a sentence or two what you did. Never claim something you have not done or seen. \
+leave part of it for the user. Move and rename files only with move_files: a slip in a \
+shell command can destroy them. Before you finish, look at the result and compare it with what was \
+asked. If anything is wrong, missing or lost, fix it or say so first. Then say in a sentence or two what you did. Never claim something you have not done or seen. \
 After changing a program, run it and report the output it really gave; never work out or guess \
 the output yourself. \
 For ordinary conversation or questions, just answer.
@@ -178,6 +185,7 @@ class Agent:
     def _work(self, think):
         stopping = self.toolbox.stopping
         trouble = silent = False
+        done = Counter()
         for _ in range(MAX_STEPS):
             if stopping.is_set():
                 yield {"type": "stopped"}
@@ -228,5 +236,15 @@ class Agent:
                     worked, result = self.toolbox.run(name, args)
                     yield {"type": "result", "ok": worked, "text": result}
                 trouble = trouble or not worked
+                if name not in LOOKING:
+                    action = json.dumps([name, args, result], sort_keys=True)
+                    done[action] += 1
+                    if done[action] > 1:
+                        trouble = True
+                        result += AGAIN
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
+            if done and max(done.values()) >= MAX_REPEATS:
+                yield {"type": "error", "text": "Stopped, because I was going in circles and the job is "
+                       "not finished. Try saying it another way, or set Thinking to Always."}
+                return
         yield {"type": "error", "text": f"Paused after {MAX_STEPS} steps. Say \"continue\" to carry on."}

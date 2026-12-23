@@ -6,6 +6,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -40,8 +41,8 @@ def _spec(name, description, required, **properties):
             for key, (kind, text) in properties.items()}}}}
 
 
-_MOVE = _spec("move_files", "Move or rename any number of files in one go. Creates missing "
-              "folders. Never overwrites.", ["moves"], moves=("array", "Every move to make."))
+_MOVE = _spec("move_files", "Move or rename any number of files in one go. Always use this to "
+              "move or rename. Creates missing folders. Never overwrites.", ["moves"], moves=("array", "Every move to make."))
 _MOVE["function"]["parameters"]["properties"]["moves"]["items"] = {
     "type": "object", "required": ["from", "to"], "properties": {
         "from": {"type": "string", "description": "Path now."},
@@ -63,9 +64,13 @@ SPECS = [
     _MOVE,
     _spec("run_command",
           f"Run a {Path(SHELL).name} command and return its output. "
-          "Use this to run programs, and to copy, delete or search files. "
+          "Use this to run programs, and to copy, delete or search files. Not for renaming. "
           "It cannot answer questions the command asks.", ["command"],
           command=("string", "The command."),
+          timeout=("integer", "Seconds allowed. Default 120.")),
+    _spec("run_python", "Run a short Python program and return what it prints. Best for working "
+          "with text, dates, tables or many items. Runs in the current folder.", ["code"],
+          code=("string", "The program. Print whatever you need to see."),
           timeout=("integer", "Seconds allowed. Default 120.")),
     _spec("math", "Get an exact answer to a calculation, equation or unit conversion.",
           ["question"], question=("string", "For example: 17 * 23, or solve 2x+3=11")),
@@ -230,10 +235,19 @@ class Toolbox:
     def run_command(self, command, timeout=120):
         if WINDOWS:
             setup = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-            argv = [SHELL, "-NoProfile", "-NonInteractive", "-Command", setup + command]
-            extra = {"creationflags": subprocess.CREATE_NO_WINDOW}
-        else:
-            argv, extra = [SHELL, "-c", command], {"start_new_session": True}
+            return self._execute([SHELL, "-NoProfile", "-NonInteractive", "-Command",
+                                  setup + command], timeout)
+        return self._execute([SHELL, "-c", command], timeout)
+
+    def run_python(self, code, timeout=120):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            program = Path(temp) / "program.py"
+            program.write_text(code, encoding="utf-8")
+            return self._execute([sys.executable, "-X", "utf8", str(program)], timeout)
+
+    def _execute(self, argv, timeout):
+        extra = ({"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS
+                 else {"start_new_session": True})
         # A file, not a pipe: a program left running in the background would
         # hold a pipe open and hang us.
         with tempfile.TemporaryFile() as out:

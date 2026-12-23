@@ -112,6 +112,9 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/llm.py` | Talks to Ollama |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
+It notices when it repeats the same action with the same result: it is told so, and after four
+times it stops. Renaming goes through `move_files`, which never overwrites a file.
+
 To add an action, write a method on `Toolbox` and describe it in `SPECS`.
 
 `python scripts/exam.py` gives it eight real jobs and checks the results. Run it before and
