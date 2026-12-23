@@ -137,6 +137,22 @@ class WorldTests(Base):
         self.world.step()
         self.assertEqual((self.names().count("glass tree"), self.world.state["things"][-1]["look"]), (1, "done"))
 
+    def test_what_is_built_again_larger_covers_nobody(self):
+        wide = [dict(is_a="wall", shape="box", paint="red", size=[14, 4, 14], spot=[0, 0, 0])]
+        self.look(move("build", "glass tree", "home"), says(looks="Green.", parts=PARTS), says(seen="A lollipop."),
+                  says(fits=False, better="Wider."), says(looks="Red.", parts=wide))
+        thing, state = self.world.state["things"][-1], self.world.state
+        self.assertEqual((thing["name"], thing["wide"], self.names().count("glass tree")), ("glass tree", 3.5, 1))
+        for other in state["things"][:-1]:
+            self.assertFalse(abs(thing["x"] - other["x"]) < thing["wide"] + other["wide"] and abs(thing["z"] - other["z"]) < thing["deep"] + other["deep"])
+        self.assertTrue(self.world._free(state["x"], state["z"], gap=0))
+
+    def test_a_full_world_is_not_a_failed_search(self):
+        self.live(move("find", "octopus"))
+        with mock.patch.object(world, "MOST", 3):
+            self.world.step()
+        self.assertIn("the world is full", self.told())
+
     def test_a_wrong_3d_model_is_taken_away_and_not_chosen_again(self):
         self.look(move("find", "octopus"), says(number=1, height=6), says(seen="A chair.", sure_it_fits=False))
         self.assertNotIn("octopus", self.names())
@@ -191,6 +207,10 @@ class WorldTests(Base):
         self.assertLessEqual(abs(self.world.state["x"] - 20) + abs(self.world.state["z"] - 13), 3)
         self.world.hear("And now?", ["far", None])  # Nonsense from the page changes nothing.
         self.assertEqual(self.world.state["owner"], [20, 13])
+        self.world.hear("I left.")  # From outside, so there is nowhere to walk to.
+        self.world.step()
+        self.assertNotIn("south-east, and speaks", self.model.seen[-1][-1]["content"])
+        self.assertIn("is not there", self.told())
 
     def test_it_drops_what_it_is_doing_to_answer(self):
         self.live(move("rest"))
@@ -276,7 +296,8 @@ class ModelTests(unittest.TestCase):
     def test_broken_and_nosy_models_are_refused(self):
         circle = [{"children": [0]}]
         for raw in (b"", b"glTF", glb()[:60], glb(images=[{"uri": "https://example.com/spy.png"}]), glb(extensionsRequired=["KHR_draco_mesh_compression"]),
-                    glb(nodes=circle), glb(accessors=[{}])):
+                    glb(nodes=circle), glb(accessors=[{}]), glb(nodes=bush),
+                    glb(nodes=[{"mesh": 0, "scale": [10 ** 400, 1.5, 1]}])):
             with self.assertRaises(ValueError):
                 world.measure(raw)
 
@@ -318,3 +339,4 @@ class WorldServerTests(ServerTests):
 
 if __name__ == "__main__":
     unittest.main()
+        bush = [{"children": [n + 1, n + 1]} for n in range(50)] + [{"mesh": 0}]  # Small, but it would never end.

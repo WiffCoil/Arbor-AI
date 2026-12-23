@@ -205,13 +205,15 @@ def measure(raw):
             raise ValueError
         if any(not name.startswith(("KHR_materials_", "KHR_texture_transform", "KHR_mesh_quantization")) for name in told.get("extensionsRequired", [])):
             raise ValueError
-        least, most = [math.inf] * 3, [-math.inf] * 3
+        least, most, steps = [math.inf] * 3, [-math.inf] * 3, iter(range(20_000))
 
         def visit(index, above, deep=0):
+            next(steps)  # Parts that contain each other again and again would never end.
             node = told["nodes"][index]
             here = _times(above, _placed(node))
             if "mesh" in node:
                 for piece in told["meshes"][node["mesh"]]["primitives"]:
+                    next(steps)
                     box = told["accessors"][piece["attributes"]["POSITION"]]
                     for corner in range(8):
                         x, y, z = (box["max" if corner >> n & 1 else "min"][n] for n in range(3))
@@ -227,7 +229,7 @@ def measure(raw):
         if not all(math.isfinite(s) for s in size) or max(size) <= 0:
             raise ValueError
         return size
-    except (struct.error, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+    except (struct.error, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError, RecursionError, StopIteration) as exc:
         raise ValueError("That 3D model cannot be used.") from exc
 
 
@@ -349,6 +351,8 @@ class World:
             thing = self._thing(which)
             thing["liked"] = like
             self._note("rated", f"Your owner {'likes' if like else 'does not like'} the {thing['name']}.")
+            elif at is None:  # They left, or never joined in.
+                self.state["owner"] = None
             self._save()
 
     def remove(self, which):
@@ -449,7 +453,7 @@ class World:
             place = f", {self._way({'x': owner[0], 'z': owner[1]})}" if owner else ""
             request += (f"\n\nYour owner is here with you{place}, and speaks to you: " + " ".join(f"\"{text}\"" for text in heard)
                         + "\nAnswer them in \"say\". If they ask you to do something, that is what you do now. \"what\" is then the thing "
-                          "that they want, and \"where\" the place that they name. To come to them, walk to \"owner\".")
+                          "that they want, and \"where\" the place that they name." + (" To come to them, walk to \"owner\"." if owner else ""))
         acts = [a for a in ACTS if a != "find" or self.agent.toolbox.online]
         move = self._ask(request, _form(thought=TEXT, act=_one(acts), what=TEXT, where=TEXT, say=TEXT, mood=MOODS))
         act, what = move["act"], re.sub(r"^(an?|the|my) ", "", _short(move["what"], 40).strip(" .\"'"), flags=re.I)
@@ -514,13 +518,17 @@ class World:
             self.pictures.pop(thing["id"], None)
             if self.state is not state or thing not in state["things"]:
                 return
-            thing["look"] = "done"
+            thing["look"], spot = "done", None
+            if parts:  # It may have become larger.
+                state["things"].remove(thing)
+                spot = self._near(thing["x"], thing["z"], *self._half({"parts": parts}))
+                if not spot:
+                    state["things"].append(thing)
             if picture and better is None:
                 self._note("look", f"Looked at the {what}. It worked: {seen}")
-            elif parts:
+            elif spot:
                 self._note("look", f"Looked at the {what}. It did not work: {seen} Built it again. {better}")
-                state["things"].remove(thing)
-                self._place(what, thing["x"], thing["z"], {"parts": parts}, tries=1)
+                self._place(what, *spot, {"parts": parts}, tries=1)
                 self._go(state["things"][-1])
             elif picture and "model" in thing:
                 self._note("look", f"Looked at the {what} from the internet. It was not one: {seen} Took it away.")
@@ -645,8 +653,8 @@ class World:
             if isinstance(made, str):
                 return made
             if not made:
-                return (f"Searched the internet for {what}, but found no good 3D model." if act == "find"
-                        else "Wanted to build, but the world is full. Something has to go first.")
+                return (f"Searched the internet for {what}, but found no good 3D model." if act == "find" and len(state["things"]) < MOST
+                        else f"Wanted to {act}, but the world is full. Something has to go first.")
             wide, deep = self._half(made)
             spot = self._room(where, wide, deep)
             if not spot:
@@ -698,7 +706,7 @@ class World:
             abs(x - t["x"]) < wide + t["wide"] + gap and abs(z - t["z"]) < deep + t["deep"] + gap for t in self.state["things"])
 
     def _room(self, where, wide, deep):
-        """The free place closest to where it should go."""
+        """A free place where it should go."""
         beside, way = self._find(where), WAYS.get(where.lower())
         x, z = (beside["x"], beside["z"]) if beside else (self.state["x"], self.state["z"])
         if way:
@@ -721,6 +729,10 @@ class World:
             for side in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 spot = here[0] + side[0], here[1] + side[1]
                 if spot not in came and free(*spot) and (0 in side or (
+        return self._near(x, z, wide, deep)
+
+    def _near(self, x, z, wide, deep):
+        """The closest free place."""
                         free(here[0] + side[0], here[1]) and free(here[0], here[1] + side[1]))):
                     came[spot] = here
                     line.append(spot)
