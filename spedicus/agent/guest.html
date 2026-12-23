@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Spedicus</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1514;--panel:#18211e;--line:#2c3a35;--text:#e8efed;--dim:#9eaea7;--leaf:#8acdad;--bad:#f0a08c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+#join,#talk,dialog form{display:flex;flex-direction:column;gap:12px}
+#join{max-width:340px;margin:0 auto;padding:18vh 18px 0}
+#talk{height:100%;max-width:760px;margin:0 auto;padding:14px 18px}
+h1{font-size:20px;margin:0;flex:1}p{margin:0}.row{display:flex;gap:10px;align-items:center}
+.dim{color:var(--dim);font-size:14px}.bad{color:var(--bad)}
+input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+textarea{resize:none;height:76px}label{color:var(--dim);font-size:14px}
+button{font:inherit;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--leaf)}button:disabled{opacity:.45;cursor:default}
+.main{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
+:focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
+#log{flex:1;overflow-y:auto;border-block:1px solid var(--line);padding-block:12px}
+#log p{white-space:pre-wrap;overflow-wrap:anywhere;margin-block:12px}
+#log .user{margin-left:auto;width:fit-content;max-width:85%;background:#1a3931;border-radius:12px;padding:10px 14px}
+dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(420px,92vw)}
+dialog::backdrop{background:#000a}
+</style></head><body>
+<form id="join" hidden><h1>Spedicus</h1><p class="dim">An AI running on someone's own computer.</p>
+<label>Your name<input id="name" maxlength="24" autocomplete="nickname"></label>
+<label>Invite code<input id="code" required autocomplete="off" autocapitalize="none"></label>
+<button class="main">Join</button><p id="problem" class="bad" role="alert"></p></form>
+<div id="talk" hidden><div class="row"><h1>Spedicus</h1><button id="teach" type="button">Teach it something</button></div>
+<div id="log" aria-live="polite"></div>
+<form id="form"><textarea id="prompt" maxlength="4000" aria-label="Message" placeholder="Ask Spedicus something"></textarea>
+<div class="row" style="margin-top:10px"><span class="dim" style="flex:1">It can be wrong. This chat is not saved; what you teach it goes to the owner with your name.</span>
+<button id="stop" type="button" disabled>Stop</button><button id="send" class="main">Send</button></div></form></div>
+<dialog id="lesson" aria-label="Teach Spedicus"><form><label>What is it about?<input id="title" maxlength="100" required></label>
+<label>What should it know?<textarea id="fact" maxlength="2000" required style="height:140px"></textarea></label>
+<p id="told" class="dim" role="status">The owner checks everything before Spedicus learns it.</p>
+<div class="row" style="justify-content:flex-end"><button id="close" type="button">Close</button><button class="main">Send to owner</button></div></form></dialog>
+<script>
+const $=id=>document.getElementById(id),log=$('log');
+async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(r.status==401)enter(false);if(!r.ok)throw new Error((await r.json()).error);return r}
+function enter(on){$('join').hidden=on;$('talk').hidden=!on;(on?$('prompt'):$('name')).focus()}
+function add(cls,text){const p=document.createElement('p');p.className=cls;p.textContent=text;log.append(p);log.scrollTop=log.scrollHeight;return p}
+$('join').onsubmit=e=>{e.preventDefault();post('/api/join',{name:$('name').value,code:$('code').value}).then(()=>{log.textContent='';enter(true)}).catch(e=>{$('problem').textContent=e.message})};
+async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;
+  $('prompt').value='';add('user',text);$('send').disabled=true;$('stop').disabled=false;let wait=add('dim','Working…'),said=null;
+  try{const reader=(await post('/api/chat',{message:text})).body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
+    for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();
+      for(const e of lines.map(l=>JSON.parse(l))){wait.remove();
+        if(e.type=='text'){said??=add('','');said.textContent+=e.text;log.scrollTop=log.scrollHeight}
+        else if(e.type=='stopped')add('dim','Stopped.');else if(e.type=='error')add('bad',e.text)}}
+  }catch(e){add('bad',e.message=='Failed to fetch'?'Spedicus is not reachable right now.':e.message)}
+  wait.remove();$('send').disabled=false;$('stop').disabled=true;$('prompt').focus()}
+$('form').onsubmit=e=>{e.preventDefault();send()};
+$('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$('stop').onclick=()=>post('/api/stop').catch(()=>{});
+$('teach').onclick=()=>$('lesson').showModal();$('close').onclick=()=>$('lesson').close();
+$('lesson').querySelector('form').onsubmit=e=>{e.preventDefault();post('/api/teach',{title:$('title').value,message:$('fact').value})
+  .then(()=>{$('title').value=$('fact').value='';$('told').textContent='Sent. Thank you!'}).catch(e=>{$('told').textContent=e.message})};
+fetch('/api/state').then(r=>r.json()).then(s=>{enter(s.in);s.messages.forEach(m=>add(m.role=='user'?'user':'',m.text))});
+</script></body></html>

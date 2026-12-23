@@ -17,7 +17,9 @@ aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:
 input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,92vw)}
 dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
-dialog form{padding:0}#remove{color:var(--bad);margin-right:auto}
+dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
+#waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
+#remove{color:var(--bad);margin-right:auto}
 @media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:2;width:min(300px,86vw);display:none}
  body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}}
 header,main>*,#form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
@@ -48,7 +50,7 @@ label{flex:1;color:var(--dim);font-size:14px}
 #send,#keep{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
 </style></head><body>
 <aside aria-label="Chats"><button id="new" type="button">New chat</button>
-<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav></aside>
+<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button></aside>
 <div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div></header>
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
@@ -57,6 +59,7 @@ label{flex:1;color:var(--dim);font-size:14px}
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
+<dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
 const NAMES={list_files:'Looked in',read_file:'Read',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
@@ -132,10 +135,18 @@ function edit(c){$('title').value=c.title;$('folder').value=c.folder;$('edit').s
   $('edit').querySelector('form').onsubmit=()=>{go('/api/edit',{chat:c.id,title:$('title').value,folder:$('folder').value})};
   $('remove').onclick=()=>{if(confirm(`Delete "${c.title}"? This cannot be undone.`)){$('edit').close();go('/api/delete',{chat:c.id})}}}
 $('cancel').onclick=()=>$('edit').close();
+function ideas(items){$('review').hidden=!items.length;$('review').textContent=`${items.length} suggestion${items.length==1?'':'s'} from guests`;
+  $('waiting').replaceChildren(...items.map(i=>{const d=document.createElement('div'),b=document.createElement('b'),p=document.createElement('p'),n=document.createElement('p');
+    b.textContent=i.title;p.textContent=i.text;n.textContent=`From ${i.from}, ${i.time.replace('T',' ')}`;n.className='note';
+    const pick=keep=>post('/api/decide',{chat:i.id,keep}).then(r=>r.json()).then(ideas).catch(e=>{n.textContent=e.message});
+    d.append(b,p,n,button('Teach it this',()=>pick(true)),button('Reject',()=>pick(false)));return d}));
+  if(!items.length)$('ideas').close()}
+$('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
+setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>ideas(s.suggestions)).catch(()=>{})},30000);
 function past(m){if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
 function show_all(s){log.textContent='';bubble=thought=tool=null;s.messages.forEach(past);log.scrollTop=log.scrollHeight;status(s)}
-function status(s){current=s.chat;chats=s.chats;refresh().catch(oops);
+function status(s){ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
     s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}

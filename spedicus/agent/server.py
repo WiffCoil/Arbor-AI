@@ -1,17 +1,19 @@
 """The chat page and its local server."""
 import json
 import sqlite3
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from .guests import Desk
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_REQUEST = 1_000_000
 
 
-def make_server(agent, port=7860):
-    busy = threading.Lock()
+def make_server(agent, port=7860, desk=None, suggestions=None):
+    """desk and suggestions come from guests.py, if guests are let in."""
+    desk = desk or Desk()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -42,7 +44,8 @@ def make_server(agent, port=7860):
         def _state(self):
             self._send(200, {
                 "model": agent.llm.model, "folder": str(agent.toolbox.folder),
-                "online": agent.toolbox.online, "busy": busy.locked(),
+                "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
+                "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
                 "chat": agent.chat, "chat_folder": agent.folder, "messages": list(agent.shown),
                 "chats": agent.chats.list() if agent.chats else []})
@@ -79,10 +82,16 @@ def make_server(agent, port=7860):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
+            if self.path == "/api/decide" and suggestions:
+                try:
+                    suggestions.decide(chat, data.get("keep") is True)
+                    return self._send(200, suggestions.list())
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
             if self.path not in ("/api/chat", "/api/feedback", "/api/new") and not (
                     agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete")):
                 return self._send(404, {"error": "Not found"})
-            if not busy.acquire(blocking=False):
+            if not desk.take():
                 return self._send(409, {"error": "Spedicus is still working. Stop it first."})
             try:
                 if self.path == "/api/chat":
@@ -114,7 +123,7 @@ def make_server(agent, port=7860):
             except sqlite3.Error as exc:
                 self._send(500, {"error": f"The saved chats could not be used: {exc}"})
             finally:
-                busy.release()
+                desk.leave()
 
         def _chat(self, text, think):
             self.send_response(200)
