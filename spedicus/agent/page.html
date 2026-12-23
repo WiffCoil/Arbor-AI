@@ -27,7 +27,7 @@ dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
 .film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 .protocol{margin:14px 18px;border:2px solid var(--bad);border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-weight:600}
-#bots{width:min(600px,calc(100vw - 24px))}#bots h2{flex:1}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision .row{margin-top:6px;flex-wrap:wrap}.decision input{flex:1;min-width:160px}#ruled{flex:1}
+#bots{width:min(600px,calc(100vw - 24px))}#bots h2{flex:1}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision .row{margin-top:6px;flex-wrap:wrap}.decision input{flex:1;min-width:160px}#ruled{flex:1}a{color:var(--leaf)}
 #remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
 #settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
@@ -92,6 +92,9 @@ paint();day.onchange=paint;
 <h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
+<h3>Posting</h3>
+<p id="tube" role="status"></p>
+<div class="row" style="margin-top:0"><button id="tubeon" type="button">Connect YouTube</button><button id="tubeoff" type="button">Disconnect</button><input id="client" type="file" accept=".json,application/json" hidden></div>
 <h3>Chats and privacy</h3>
 <p>A private chat is not saved. When you close it, the chat and any files made in its own folder are deleted. Web searches still reach the websites.</p>
 <p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay.</p>
@@ -104,7 +107,7 @@ paint();day.onchange=paint;
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',post_video:'Posted',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
 function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
 function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
@@ -126,7 +129,7 @@ function handle(e){wait?.remove();wait=null;
   const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
   else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
-  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
+  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
     tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
   else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
   else if(e.type=='file'){film(e.path);wait=busy()}
@@ -171,6 +174,12 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 $('gear').onclick=()=>{settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
+$('tubeon').onclick=()=>$('client').click();
+$('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('client').value='';
+  try{const r=await(await post('/api/youtube',{client:await f.text()})).json();const a=document.createElement('a');a.href=r.address;a.target='_blank';a.rel='noreferrer';a.textContent='Sign in with Google';$('tube').replaceChildren('Almost there: ',a,', then come back here.');a.focus()}catch(e){$('tube').textContent=e.message}};
+$('tubeoff').onclick=()=>post('/api/youtube').then(()=>tube(false)).catch(e=>{$('tube').textContent=e.message});
+addEventListener('focus',()=>{if($('settings').open)fetch('/api/state').then(r=>r.json()).then(s=>{if(s.youtube)tube(true)}).catch(()=>{})});
 $('wipe').onclick=()=>{if(confirm('Delete every saved chat, the action log and all saved examples? This cannot be undone.'))go('/api/delete-all').then(()=>$('settings').close())};
 function choose(change){Object.assign(look,change);localStorage.look=JSON.stringify(look);paint();settings()}
 function settings(){for(const r of $('mode').querySelectorAll('input')){r.checked=r.value==look.mode;r.onchange=()=>choose({mode:r.value})}
@@ -227,7 +236,7 @@ function film(path){const v=document.createElement('video');v.controls=true;v.pl
 function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
 function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');log.scrollTop=log.scrollHeight;status(s)}
-function status(s){secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
+function status(s){tube(s.youtube);secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
   $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'What should Spedicus do?';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
     s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}

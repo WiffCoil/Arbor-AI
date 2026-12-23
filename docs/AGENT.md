@@ -68,8 +68,27 @@ and captions that follow the voice, and `post.txt` with a title, caption and has
   colored backgrounds.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
 - The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
-- It does not post by itself yet. Watch each video first: the check catches made-up facts, not all
-  of them. TikTok, Instagram and YouTube have rules about labelling AI-made content.
+- Watch each video before you post it: the check catches made-up facts, but not all of them.
+
+### Posting to YouTube
+
+After connecting once, say *"Post it"* or *"Make a short about ... and post it"*. It uses the title and
+text in `post.txt`, which you can change first, and marks the video as made with AI. It posts publicly
+unless you say private or unlisted, and does not post the same video twice unless you ask.
+
+Connecting takes about ten minutes and is free:
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in and make a project.
+2. Search for **YouTube Data API v3** and press **Enable**.
+3. Search for **Google Auth Platform**, press **Get started**, and choose **External**.
+4. Under **Audience**, press **Publish app**. Otherwise Google signs you out every 7 days.
+5. Under **Clients**, make a client of the type **Desktop app** and download its JSON file.
+6. In Spedicus, open **Settings**, press **Connect YouTube**, choose that file and sign in. Google
+   warns that it has not checked the app. That is expected: the app is your own.
+
+Spedicus never sees your password and may only upload. **Disconnect** in Settings takes that back. The
+permission is in `.spedicus/youtube.json` in your home folder, so do not share that file. TikTok and
+Instagram are on the [task board](ROADMAP.md): for now, post the file there yourself.
 
 ## In charge of other bots
 

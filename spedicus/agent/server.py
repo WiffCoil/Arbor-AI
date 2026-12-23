@@ -1,4 +1,5 @@
 """The chat page and its local server."""
+import html
 import json
 import re
 import sqlite3
@@ -9,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
+from .youtube import PostError
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_UPLOAD = 2_000_000_000
@@ -81,7 +83,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
                 "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
-                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak,
+                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak, "youtube": agent.toolbox.youtube.connected,
                 "chats": agent.chats.list() if agent.chats else []})
 
         def do_GET(self):
@@ -98,6 +100,15 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 if which:  # A bot looks whether the owner has answered.
                     state = next((d for d in state["decisions"] if d["id"] == which), None)
                 self._send(200 if state else 404, state or {"error": "That decision is no longer there."})
+            elif url.path == "/youtube":  # Back from Google's sign-in page.
+                query = parse_qs(url.query)
+                try:
+                    agent.toolbox.youtube.finish(query.get("state", [""])[0], query.get("code", [""])[0])
+                    text = "YouTube is connected. You can close this tab and go back to Spedicus."
+                except PostError as exc:
+                    text = str(exc)
+                self._send(200, f"<!doctype html><title>Spedicus</title><p style='font:18px system-ui;margin:15vh auto;"
+                                f"max-width:34em;padding:0 20px'>{html.escape(text)}</p>".encode(), "text/html")
             elif url.path == "/file":
                 # Only files that Spedicus made and showed in this chat.
                 path = parse_qs(url.query).get("path", [""])[0]
@@ -131,6 +142,15 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
+            if self.path == "/api/youtube":
+                try:
+                    if data.get("client"):
+                        back = f"http://127.0.0.1:{self.server.server_address[1]}/youtube"
+                        return self._send(200, {"address": agent.toolbox.youtube.begin(data["client"], back)})
+                    agent.toolbox.youtube.disconnect()
+                    return self._send(200, {})
+                except PostError as exc:
+                    return self._send(400, {"error": str(exc)})
             if self.path == "/api/boss":
                 return self._boss(data)
             if self.path == "/api/close":  # The page with a private chat was closed.
