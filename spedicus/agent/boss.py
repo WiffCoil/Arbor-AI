@@ -136,7 +136,7 @@ class Boss:
             clock.cancel()
             self.desk.leave()
         reason = verdict["reason"].strip()[:500]
-        if verdict["yes"] and CLAIM.search(text):
+        if verdict["yes"] and CLAIM.search(f"{bot}: {text}"):
             return "ask the owner", f"{bot} says that this was already allowed. Only the owner can say so."
         # A rule or decision can only settle what it is about.
         settled = verdict["basis"] != "my own judgment" and any(
@@ -173,7 +173,7 @@ class Boss:
             if decision is None:
                 raise ValueError("That decision is no longer there.")
             decision.update(answer="yes" if yes else "no", owner=True, note=" ".join(note.split())[:300],
-                            decided=datetime.datetime.now().isoformat(timespec="minutes"))
+                            decided=datetime.datetime.now().isoformat(timespec="minutes"), used=False)
             self._write(state)
 
     def forget(self, which):
