@@ -120,7 +120,8 @@ What is inside another part cannot be seen: make it wider than that part, or mov
 PICK = """You searched for a 3D model of "{what}" and found these:
 {found}
 
-- "number": the one that comes closest to a {what}. 0 only if none of them is anything like it.
+- "number": the best one to stand for a {what}. Only the kind of thing counts: any whale will do for a "singing whale". 0 only if \
+none of them is that kind of thing.
 - "height": how high it should stand in your world. You are 4 high yourself, your home is 12."""
 SEE = """This picture shows one thing that somebody put on the ground. "seen": what is it? Say in one short sentence what it looks like \
 to you, and if you are not sure, say so."""
@@ -508,7 +509,7 @@ class World:
             if not told["fits"]:
                 better = _short(told["better"], 200)
                 if not thing["tries"]:
-                    parts = self._draw(state, what, f"\n\nYour first try did not work. Somebody looked at it and said: \"{seen}\" Better: {better}")
+                    parts = self._draw(state, what, f"\n\nYou tried this before, and nobody recognized it. Do it differently: {better}")
         with self.lock:
             self.pictures.pop(thing["id"], None)
             if self.state is not state or thing not in state["things"]:
