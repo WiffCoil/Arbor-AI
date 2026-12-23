@@ -6,7 +6,7 @@ folder that was downloaded, with whatever the user changed there, is never touch
 
 `launch` runs in the folder that was downloaded and may be years older than the program it starts. So these
 must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again" and 76 for
-"it is not because of this version", state.json, version.txt, and Spedicus.py as the file to start. Everything
+"it is not because of this version", state.json, version.txt, open.lock, and Spedicus.py as the file to start. Everything
 else can change with an update.
 
 Going back brings back the program, not the data. So a new version has to leave data that the one before it can read.
