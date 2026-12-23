@@ -62,6 +62,7 @@ folder.
 
 - **Animation:** each line shows what it talks about, such as an octopus swimming or hearts beating.
   Things appear when they are mentioned, and a heart turns gray when the voice says that it stops.
+  They are drawn from shapes at full size, so the edges stay sharp.
   The drawings are Google's free Noto emoji. Their maker has to be named, which `post.txt` does, so
   keep that part when you post. It cannot draw things that have no emoji.
 - **Facts:** every line is written from a sentence of a source. Then the lines, the title and the
