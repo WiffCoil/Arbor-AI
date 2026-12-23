@@ -414,7 +414,8 @@ class World:
             except Exception as exc:  # Interrupted by the owner's chat, or an answer that makes no sense. Life goes on.
                 if self.called:
                     continue
-                if time.monotonic() - self.desk.used < CHATTING:
+                if time.monotonic() - self.desk.used < CHATTING:  # Leave the model to the chat for a moment.
+                    self.wake.clear()
                     self.wake.wait(REST)
                     continue
                 failed += 1
