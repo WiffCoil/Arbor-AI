@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
+from .training import Training, TrainingError
 from .world import World
 from .youtube import PostError
 
@@ -25,6 +26,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
     desk = desk or Desk()
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
     world = World(agent, desk, agent.toolbox.home / "world")
+    training = Training(agent, desk, agent.toolbox.home)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -106,6 +108,10 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 name = url.path[len("/three/"):]
                 file = next((f for f in THREE.rglob("*.js") if f.relative_to(THREE).as_posix() == name), None)
                 self._send(200, file.read_bytes(), "text/javascript") if file else self._send(404, {"error": "Not found"})
+            elif url.path == "/training.js":
+                self._send(200, PAGE.with_name("training.js").read_bytes(), "text/javascript")
+            elif url.path == "/api/training":
+                self._send(200, training.view())
             elif url.path == "/api/world":
                 self._send(200, world.view(parse_qs(url.query).get("have", [""])[0]))
             elif url.path == "/api/world/model":
@@ -173,6 +179,17 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     return self._send(200, {})
                 except PostError as exc:
                     return self._send(400, {"error": str(exc)})
+            if self.path == "/api/training":
+                try:
+                    if data.get("do") == "start":
+                        training.start()
+                    elif data.get("do") == "stop":
+                        training.stop()
+                    elif data.get("do") in ("new", "old"):
+                        training.use(data["do"] == "new")
+                    return self._send(200, training.view())
+                except (TrainingError, ModelError) as exc:
+                    return self._send(409, {"error": str(exc)})
             if self.path == "/api/boss":
                 return self._boss(data)
             if self.path == "/api/world":
@@ -201,7 +218,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete", "/api/delete-all")):
                 return self._send(404, {"error": "Not found"})
             if not desk.take():
-                return self._send(409, {"error": "Spedicus is still working. Stop it first."})
+                return self._send(409, {"error": "Spedicus is training. See Settings for how far it is, or to stop it."
+                                        if training.running() else "Spedicus is still working. Stop it first."})
             try:
                 if self.path == "/api/chat":
                     # Never save what was typed as private, or the other way round.

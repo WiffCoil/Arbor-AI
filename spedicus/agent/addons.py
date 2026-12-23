@@ -45,16 +45,54 @@ ADDONS["paint-model"] = {"about": "picture model FLUX.2 klein", "packages": [], 
      "a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors",
      "ea4273f02d1fafbf8e1d1c2cf6018ed8748652eb0bf34f2dd91171f16f15ab62", 249519092)]}
 
+# For training; see training.py. PyTorch's own shop has the Windows version that can use an NVIDIA card.
+ADDONS["training"] = {"about": "training tools, 2 to 3 GB", "minutes": 180, "files": {}, "packages": [
+    "--extra-index-url", "https://download.pytorch.org/whl/cu132", "torch==2.15.0+cu132", "transformers==5.27.1",
+    "peft==0.22.0", "accelerate==1.16.0", "bitsandbytes==0.51.0"]}
+ADDONS["converter"] = {"about": "llama.cpp converter, 45 MB", "packages": [], "files": {}, "zip": (
+    "https://github.com/ggml-org/llama.cpp/archive/22089e2be17c78565b3a63f3d3a2285ff008f83e.zip",
+    "62582f5956cfa18e5d361a44bf00f7ed2c032ec492af0e032c42c9789df27a50"),
+    "only": ("conversion/", "gguf-py/gguf/", "convert_hf_to_gguf.py", "LICENSE")}
+
+
+def _qwen(size, version, *files):
+    """The full version of a model that Ollama has in a compressed form. Only the full one can be trained."""
+    return {"about": f"full Qwen 3.5 {size} model", "packages": [], "files": {}, "large": [
+        (name, f"https://huggingface.co/Qwen/Qwen3.5-{size}/resolve/{version}/{name}", digest, length)
+        for name, digest, length in (*files, *QWEN)]}
+
+
+QWEN = [("chat_template.jinja", "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715", 7756),
+        ("tokenizer_config.json", "316230d6a809701f4db5ea8f8fc862bc3a6f3229c937c174e674ff3ca0a64ac8", 16710),
+        ("tokenizer.json", "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42", 12807982),
+        ("preprocessor_config.json", "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516", 390),
+        ("LICENSE", "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a", 11544)]
+ADDONS["train-4b"] = _qwen(
+    "4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    ("config.json", "ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670", 3161),
+    ("model.safetensors.index.json", "cf3f798ee02ba45f9622aa8892a47369ab667d0afbf154ee7c2212de42e6302d", 76196),
+    ("model.safetensors-00001-of-00002.safetensors", "26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61", 5329398688),
+    ("model.safetensors-00002-of-00002.safetensors", "cb544bd9bfae93dc59b0f22b292f5933573854a7f9b97835c67060d7d910e188", 3990429408))
+ADDONS["train-9b"] = _qwen(
+    "9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    ("config.json", "d0883072e01861ed0b2d47be3c16c36a8e81c224c7ffaa310c6558fb3f932b05", 3126),
+    ("model.safetensors.index.json", "26d3539b516be613f39563617cb9d33b3f83d401298125be392c80cefb8f7fe5", 79657),
+    ("model.safetensors-00001-of-00004.safetensors", "db6f444b43d318c92f360a13a25561a6a65b10c0631b8ed305a426dbaa6c380e", 5276436216),
+    ("model.safetensors-00002-of-00004.safetensors", "31c7d7e2dd5d207840b31cc59083c8f4c4718959149e0358c0364052bb9a0330", 5335161512),
+    ("model.safetensors-00003-of-00004.safetensors", "7ec36ba3a4176a44c3c0876ad80c56a2f70c84bf008d82e9501df642f17dadec", 5368717440),
+    ("model.safetensors-00004-of-00004.safetensors", "b62b0c4cd7e44edee103ee8f4fe225f246d5e768e07bfd5f25b63a8aa1fdd0c6", 3325995712))
+
 
 class AddonError(Exception):
     pass
 
 
-def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
+def run(argv, stopping, timeout=600, folder=None, both=False, watched=True, leash=False, env=None):
     """Run a program to its end, or until the user presses Stop. Returns what it printed,
-    or with `both` also its messages. One that is not `watched` may use a lot of memory."""
+    or with `both` also its messages. One that is not `watched` may use a lot of memory.
+    One on a `leash` can tell when Spedicus itself is gone."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as problems:
-        process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder,
+        process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.PIPE if leash else subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder, env=env,
                                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         if watched:
             guard.started.add(process.pid)
@@ -67,6 +105,8 @@ def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
                 guard.started.discard(process.pid)
                 raise AddonError("Took too long." if late else "Stopped by the user.")
             time.sleep(0.05)
+        if leash:
+            process.stdin.close()
         guard.started.discard(process.pid)
         out.seek(0), problems.seek(0)
         if process.returncode:
@@ -170,13 +210,14 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
     try:
         if wanted["packages"]:
             run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
-                 "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, 1200)
+                 "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, wanted.get("minutes", 20) * 60)
         for file, digest in wanted["files"].items():
             _download(VOICES + file, draft / file, digest, stopping)
         if "zip" in wanted:
             _download(wanted["zip"][0], draft / "it.zip", wanted["zip"][1], stopping)
             with zipfile.ZipFile(draft / "it.zip") as packed:
-                packed.extractall(draft)
+                only = wanted.get("only", "")  # Of a source archive, which has one folder with everything in it.
+                packed.extractall(draft, [n for n in packed.namelist() if not only or n.partition("/")[2].startswith(only)])
             (draft / "it.zip").unlink()
             for file in draft.iterdir():
                 file.chmod(0o755)

@@ -19,6 +19,7 @@ from spedicus.agent.llm import ModelError, Ollama
 from spedicus.agent.loop import Agent
 from spedicus.agent.server import make_server
 from spedicus.agent.tools import Toolbox
+from spedicus.agent.training import chosen
 
 
 BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
@@ -49,7 +50,7 @@ def pick_model():
     """The biggest model that fits entirely on the card. One that spills over onto
     the processor is several times slower, which matters more than its size."""
     memory = graphics_memory()
-    model = BIG if memory > 9 else SMALL
+    model = chosen(Path.home() / ".spedicus", BIG if memory > 9 else SMALL)  # Or the one trained from it.
     print(f"Graphics card: {f'{memory:.0f} GB' if memory else 'no NVIDIA card found'}. "
           f"Using {model}.")
     return model

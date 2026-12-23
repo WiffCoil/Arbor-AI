@@ -218,6 +218,9 @@ class Toolbox:
 
     def wipe(self, chat=None):
         """Remove a chat, or everything, from the action log and the saved examples."""
+        examples = self.home / "feedback.jsonl"
+        if chat is None or examples.exists() and f'"chat": "{chat}"' in examples.read_text(encoding="utf-8"):
+            shutil.rmtree(self.home / "training", ignore_errors=True)  # Unfinished training has a copy of them.
         for name in ("actions.jsonl", "feedback.jsonl"):
             path = self.home / name
             if chat is None:
