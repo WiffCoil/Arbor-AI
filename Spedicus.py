@@ -11,6 +11,7 @@ import time
 import webbrowser
 from pathlib import Path
 
+from spedicus.agent import guard
 from spedicus.agent.chats import Chats
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
@@ -127,6 +128,8 @@ def main():
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--ollama", default="http://127.0.0.1:11434")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--no-leak-check", action="store_true",
+                        help="do not turn off when data or memory seems to be leaking (safety protocol 10)")
     args = parser.parse_args()
 
     llm = Ollama(args.model or pick_model(), args.ollama, args.context)
@@ -174,16 +177,28 @@ def main():
         print(f"Guests on your network: http://{own_address()}:{args.guest_port}  Invite code: {code}", flush=True)
     if not args.no_browser:
         webbrowser.open(address)
+
+    def turn_off(wait):
+        print(f"\n{agent.leak}", flush=True)
+        end = threading.Timer(wait, server.shutdown)
+        force = threading.Timer(wait + 30, os._exit, [1])  # In case something does not let go.
+        end.daemon = force.daemon = True
+        end.start(), force.start()
+    agent.turn_off, agent.guarded = turn_off, not args.no_leak_check
+    if agent.guarded:
+        guard.watch(lambda reason: agent.leaked("Memory", reason))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("Closing...")
         agent.stop()
-        if toolbox.private:
-            agent.reset()
-        llm.unload()
     finally:
         server.server_close()
+    if toolbox.private:
+        agent.reset()
+    llm.unload()
+    if agent.leak:
+        sys.exit("Spedicus is off.")
 
 
 if __name__ == "__main__":

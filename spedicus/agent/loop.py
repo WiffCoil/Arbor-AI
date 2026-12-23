@@ -10,6 +10,7 @@ import threading
 from collections import Counter
 from pathlib import Path
 
+from . import guard
 from .llm import ModelError
 from .tools import NOTHING, SHELL, WINDOWS
 
@@ -32,6 +33,9 @@ MISSING = ("[Automatic check, not from the user: you said you made {0}, but it i
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
 LONG = {"study", "look_at", "make_short"}  # Tools that say how they are getting on.
+PROTOCOL = """{0} leakage detected. Safety protocol 10 initiated.
+{1} I have stopped what I was doing and am turning myself off. \
+Start Spedicus again when you are ready."""
 MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Spedicus, an AI agent running on the user's own computer.
@@ -114,6 +118,11 @@ def fit(messages, budget):
 
 
 class Agent:
+    turn_off = staticmethod(lambda wait: None)  # Ends the program after some seconds.
+    leak = None  # What leaked, once something did. Nothing works after that.
+    guarded = True
+    working = False
+
     def __init__(self, llm, toolbox, chats=None):
         self.llm = llm
         self.toolbox = toolbox
@@ -268,18 +277,54 @@ class Agent:
 
         think: True, False, or "auto" to think only after something goes wrong.
         """
+        if self.leak:
+            yield {"type": "error", "text": "Safety protocol 10: Spedicus is turning itself off."}
+            return
         self.toolbox.stopping.clear()
+        self.working, self.leaks = True, guard.Leaks()
+        try:
+            yield from self._answer(text, think)
+        finally:
+            self.working = False
+
+    def leaked(self, what, reason):
+        """Safety protocol 10. Stop everything, say so in the chat and turn off."""
+        if self.leak:
+            return
+        self.leak = PROTOCOL.format(what, reason)
+        self.stop()
+        if not self.working:  # Otherwise _answer says it as soon as the work has stopped.
+            self._sign_off()
+            self.turn_off(35)  # The page asks for news every 30 seconds.
+
+    def _sign_off(self):
+        self.messages.append({"role": "assistant", "content": self.leak})
+        self.shown.append({"role": "assistant", "text": self.leak})
+        try:
+            self._save()
+        except sqlite3.Error:
+            pass  # Turning off matters more.
+
+    def _answer(self, text, think):
         hint = self.toolbox.library.hint(text)
         note = f"\n\n[Possibly useful in the library: {', '.join(hint)}]" if hint else ""
         self.messages.append({"role": "user", "content": text + note})
         self.shown.append({"role": "user", "text": text})
         try:
             self._save()  # First, so that the question survives a crash.
-            yield from self._work(think)
+            for event in self._work(think):
+                if not (self.leak and event["type"] == "stopped"):
+                    yield event
         except ModelError as exc:
-            yield {"type": "error", "text": str(exc)}
+            if not self.leak:
+                yield {"type": "error", "text": str(exc)}
         except sqlite3.Error as exc:
             yield {"type": "error", "text": f"This chat could not be saved: {exc}"}
+        if self.leak:
+            self._sign_off()
+            self.turn_off(3)
+            yield {"type": "protocol", "text": self.leak}
+            return
         try:
             self._save()
         except sqlite3.Error as exc:
@@ -357,7 +402,14 @@ class Agent:
                     worked, result = False, "Not run: stopped by the user."
                 else:
                     yield {"type": "tool", "name": name, "args": args}
-                    worked, result = yield from self._act(name, args)
+                    problem = self.guarded and isinstance(args, dict) and self.leaks.check(
+                        name, args, self.messages, "\n".join(m["text"] for m in self.shown if m["role"] == "user"),
+                        self.toolbox.facts())
+                    if problem:
+                        self.leaked("Data", problem)
+                        worked, result = False, "Not run: it would have leaked data."
+                    else:
+                        worked, result = yield from self._act(name, args)
                     yield {"type": "result", "ok": worked, "text": result}
                     self.shown.append({"role": "tool", "name": name, "ok": worked, "text": result[:2000],
                                        "args": {k: v[:2000] if isinstance(v, str) else v

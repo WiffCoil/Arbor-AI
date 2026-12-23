@@ -78,7 +78,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
                 "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
-                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown),
+                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak,
                 "chats": agent.chats.list() if agent.chats else []})
 
         def do_GET(self):

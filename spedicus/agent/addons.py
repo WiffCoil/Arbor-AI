@@ -13,6 +13,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import guard
+
 VOICES = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 ADDONS = {
     "pdf": {"about": "PDF reader, 4 MB", "packages": ["pypdfium2==5.16.0"], "files": {}},
@@ -34,14 +36,17 @@ def run(argv, stopping, timeout=600, folder=None, both=False):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as problems:
         process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder,
                                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+        guard.started.add(process.pid)
         deadline = time.monotonic() + timeout
         while process.poll() is None:
             late = time.monotonic() > deadline
             if stopping.is_set() or late:
                 process.kill()
                 process.wait()
+                guard.started.discard(process.pid)
                 raise AddonError("Took too long." if late else "Stopped by the user.")
             time.sleep(0.05)
+        guard.started.discard(process.pid)
         out.seek(0), problems.seek(0)
         if process.returncode:
             raise AddonError((out if both else problems).read().decode("utf-8", "replace").strip()[-600:] or "It failed without saying why.")
