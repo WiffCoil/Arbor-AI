@@ -65,10 +65,12 @@ class WebTests(unittest.TestCase):
                 problem = web.WebError("Too many")
                 problem.wait = wait
                 raise problem
+            if len(calls) < 4:  # Busy too, but it looks like any other answer.
+                return url, "application/json", '{"error": {"code": "ratelimited", "info": "Try later."}}'
             return url, "application/json", '{"query": {"search": [{"title": "Oak"}]}}'
         with mock.patch.object(web, "fetch", fetch), mock.patch.object(web.time, "sleep") as sleep:
             source, found = web.search("oak")
-        sleep.assert_called_once_with(6)
+        self.assertEqual(sleep.call_args_list, [mock.call(6)] * 2)
         self.assertIn("proof that a person", source)
         self.assertEqual(found[0][0], "Oak")
         calls.clear()

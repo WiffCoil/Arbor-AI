@@ -56,7 +56,7 @@ photos of text, using the same model it chats with. Nothing leaves your PC.
 
 Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
 job after another: research, write the script, check the facts, record the voiceover, draw the
-animation, edit, and check the finished video. You get a 1080x1920 video with captions that follow
+animation, make the music and sounds, edit, and check the finished video. You get a 1080x1920 video with captions that follow
 the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
 folder.
 
@@ -74,6 +74,11 @@ folder.
   lines. Clips are used in order.
 - **Real photos:** ask for photos. They come from Wikimedia Commons, only ones that may be used
   freely, with their makers in `post.txt`. Lines without a good photo are animated.
+- **Music and sounds:** hearts beat, things pop, whoosh and land as you see them, with quiet music under
+  the voice. Spedicus works out every sound itself, so nobody else owns any of it and there is no one
+  to credit. The music fits what is shown and differs for each topic. Ask for calm, curious, upbeat or tense music,
+  for only sound effects, or for only the voice. You can also name a music file of your own; use
+  only music that you may post.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
 - The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
 - Watch each video before you post it. The check is strict, but a small model can still miss a mistake,

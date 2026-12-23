@@ -4,9 +4,10 @@ import pathlib
 import re
 import shutil
 import unittest
+import wave
 from unittest import mock
 
-from spedicus.agent import art, shorts, web
+from spedicus.agent import addons, art, shorts, sound, web
 from spedicus.agent.loop import Agent
 from tests.test_agent import Base, FakeModel, call
 from tests.test_reading import UploadTests
@@ -150,16 +151,20 @@ class ShortTests(Base):
         # Still wrong after it was written again, and there is nothing to write a new caption from.
         line = self.line(good, half, better, bad, good, good, good, bad)
         script = line.check(fresh(), self.NOTES)
-        self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, SCRIPT["title"], True))
+        self.assertEqual((len(script["lines"]), script["caption"], line.sure), (3, "Octopuses have three hearts. The octopus tires quickly.", True))
         self.assertIn("nine lives", line.notes[0])
         self.assertNotIn("nine lives", line.report())
         # What replaces it must not say the same as another line.
         line = self.line(good, half, {"say": "An octopus has three hearts."}, good, good, good, good)
         self.assertEqual(len(line.check(fresh(), self.NOTES)["lines"]), 3)
         # A title that does not hold up gives way to a line that does.
-        line = self.line(good, bad, good, good, bad, bad)
+        line = self.line(good, bad, good, good, bad, bad, bad)
         script = line.check(fresh(), self.NOTES)
-        self.assertEqual((script["title"], script["caption"]), ("Octopuses have three hearts",) * 2)
+        self.assertEqual(script["title"], "Octopuses have three hearts")
+        self.assertTrue(script["caption"].startswith("Octopuses have three hearts. "))
+        # But its first part may hold up.
+        line = self.line(good, bad, good, good, bad, good, good)
+        self.assertEqual(line.check(fresh(), self.NOTES)["title"], "Three hearts")
         # Too little is left, or the user wrote the words: keep them and say so.
         for final, answers in ((False, [good, bad, bad, good, good, good]), (True, [good, half, good, good, good, good])):
             line = self.line(*answers)
@@ -170,6 +175,17 @@ class ShortTests(Base):
         line = self.line(*[good] * 6)
         line.check(fresh(), "")
         self.assertTrue(line.report().startswith(shorts.UNCONFIRMED))
+
+    def test_one_word_too_many_does_not_cost_a_line(self):
+        asked, answers = [], [self.GOOD, {"tiny": "none"}, {"say": "Octopuses have three hearts."}] + [self.GOOD] * 5
+        line = self.line()
+        line.ask = lambda role, request, shape, **more: asked.append(request) or (
+            {"fits": True} if shape is shorts.FITS else dict(answers.pop(0)))
+        script = {"title": "Octopuses", "caption": "Octopuses crawl.", "lines": [
+            {"say": say, "show": "x"} for say in ("Octopuses have three tiny hearts.", "The octopus tires.", "It crawls.")]}
+        self.assertEqual(line.check(script, self.NOTES)["lines"][0]["say"], "Octopuses have three hearts.")
+        self.assertIn("The source does not say: tiny.", asked[2])
+        self.assertEqual((answers, line.notes, line.sure), ([], [], True))
 
     def test_a_script_that_does_not_hold_up_is_written_again(self):
         line, asked = self.line(), []
@@ -216,6 +232,15 @@ class ShortTests(Base):
             self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
         self.assertEqual(len(asked), before)
 
+    def test_the_animal_of_the_topic_is_the_one_shown(self):
+        flamingo, bird, crab, gear = "\U0001f9a9", "\U0001f426", "\U0001f980", "\u2699"
+        animals = art.subjects("Why flamingos are pink")
+        self.assertEqual((animals, art.subjects("octopus"), art.subjects("tea in space")), ([flamingo], ["\U0001f419"], []))
+        for say, things, shown in (("Flamingos eat algae.", [bird, crab], [flamingo, crab]), ("They eat crabs.", [crab], [crab]),
+                                   ("Enzymes help.", [gear], [gear]), ("Flamingos rest.", [gear], [flamingo, gear])):
+            self.assertEqual(art.cast(things, say, animals), shown)
+        self.assertEqual(art.cast([bird], "A bird.", []), [bird])
+
     def test_numbers_and_colors_fit_the_words(self):
         heart, octopus, blood = "\U0001fac0", "\U0001f419", "\U0001fa78"
         self.assertEqual(art.counted([octopus, heart], "Octopuses have three hearts."), [octopus, heart, heart, heart])
@@ -239,10 +264,64 @@ class ShortTests(Base):
         art.in_step(scene, spoken)
         self.assertEqual([round(a["from"], 2) for a in scene["art"]], [0, 1.65, 1.8])
         self.assertEqual([a.get("stop") for a in scene["art"]], [None, None, 4])
+        alone = {"art": [heart(True)]}  # It beats once before it stops.
+        art.in_step(alone, [("The", 0, 0.1), ("heart", 0.1, 0.3), ("stops", 0.3, 0.6), ("when", 0.6, 1), ("swimming.", 1, 2)])
+        self.assertEqual(alone["art"][0]["stop"], 0.9)
         late = {"art": [heart(True), {"name": "volcano", "stops": False}, {"name": "rocket", "stops": False}]}
         art.in_step(late, [("It", 0, 0.5), ("rests:", 0.5, 1), ("volcano", 1, 1.2)])
         self.assertEqual([round(a["from"], 2) for a in late["art"]], [0, 0.3, 0.3])
         self.assertEqual(late["art"][0]["stop"], 0.6)
+
+    def test_pages_have_to_be_about_the_topic(self):
+        pages = [("Pink Flamingos", "a", "A film."), ("Flamingo", "b", "A bird."), ("FP-5 Flamingo", "c", "A missile.")]
+        self.assertEqual(self.line({"about": [2, 9, 2]}).fitting("why flamingos are pink", pages), [pages[1]])
+        self.assertEqual(self.line({"about": []}).fitting("why flamingos are pink", pages), [])
+        texts = {"a": "John Waters made it.", "b": "The bird is pink because of what it eats.", "c": "It flies."}
+        self.box.online, asked = True, []
+        find, about = {"search": "flamingo color science", "thing": "flamingos"}, {"about": [1, 2, 3, 4]}
+
+        def search(query):
+            asked.append(query)
+            if "science" in query:
+                raise web.WebError("Busy.")
+            return "", pages
+        with mock.patch.object(web, "search", search), \
+                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts[a])):
+            line = self.line(find, about)
+            line.research("why flamingos are pink")
+        self.assertEqual((asked, [n for n, _ in line.sources]), (["flamingos", find["search"]], ["Flamingo, b"]))
+
+    def test_copied_and_repeated_lines_are_not_said(self):
+        source = "Octopuses have three hearts."
+        lines = [{"fact": source, "say": s, "show": "octopus"} for s in
+                 (source, "An octopus has three hearts.", "It would rather crawl.", "word " * 18, "?")]
+        line = self.line({"title": "T", "post": "P", "hashtags": [], "lines": lines}, {"say": "It has  three."}, {"say": "Short."})
+        self.assertEqual([l["say"] for l in line.write("octopus", 20, self.NOTES)["lines"]],
+                         ["It has three.", "It would rather crawl.", "Short."])
+
+    def test_sounds_come_when_things_happen(self):
+        def thing(motion, comes, **more):
+            return {"motion": motion, "from": comes, **more}
+        scenes = [{"place": "ocean", "art": [thing("swim", 0), thing("swim", 1), thing("beat", 0.5), thing("beat", 1, stop=1.9)]},
+                  {"place": "ocean", "art": []}, None, {"place": "fire", "art": [thing("fall", 0.2)]}]
+        got, places = sound.cues(scenes, [0, 3, 5, 6], 8)
+        kinds = [kind for kind, *_ in got]
+        # One splash, a pop for each heart, and one heart that beats until the scene ends.
+        self.assertEqual([kinds.count(k) for k in ("swim", "pop", "beat", "stop", "cut", "fall")], [1, 2, 3, 1, 2, 1])
+        self.assertEqual([c[1] for c in got if c[0] in ("stop", "cut", "fall")], [1.9, 5, 6, 6.2])
+        self.assertAlmostEqual(got[3][1] - got[2][1], 1 / 1.15)
+        self.assertEqual(places, [["ocean", 0, 5], ["plain", 5, 6], ["fire", 6, 8]])
+        self.assertEqual([sound.mood(s) for s in (scenes, [None], [scenes[3]])], ["calm", "curious", "tense"])
+        self.assertEqual({p for fits in sound.MUSIC.values() for p in fits.split()}, set(art.PLACES))
+
+    def test_the_voice_is_enough_if_there_is_no_music(self):
+        line = self.line()
+        line.music = "none"
+        self.assertFalse(line.mix([], [], []))
+        line.music, line._addon = "auto", mock.Mock(side_effect=addons.AddonError("Broken."))
+        self.assertFalse(line.mix([{"lasts": 1}], [None], [30]))
+        self.assertEqual(line.notes, ["It has no music, only the voice. Broken."])
+        self.assertIn("no music called zork", self.bad("make_short", topic="tea", script="Hi there.", music="zork"))
 
     def test_own_pictures_are_matched_to_the_lines(self):
         for name in ("a.jpg", "b.png", "notes.txt"):
@@ -280,7 +359,17 @@ class ShortTests(Base):
         self.assertTrue((folder / "facts.txt").read_text(encoding="utf-8").startswith(shorts.CONFIRMED))
         self.assertTrue(re.search(r"Made a [3-8] second video", text), text)
         self.assertIn("no voice called zork", self.bad("make_short", topic="tea", script="Hi there.", voice="zork"))
+        self.assertNotIn("no music", text)
         line = self.line()
+        # Every kind of sound, in one go: five seconds of the user's own music, repeated, and then our own.
+        shutil.copy(folder / "video.mp4", self.box.folder / "song.mp4")
+        line._ffmpeg("-f", "lavfi", "-i", "sine=300:r=24000:d=5", "-ac", 1, "0.wav")
+        moves = [{"motion": m, "from": 0.05} for m in ("swim", "fall", "zoom", "shake", "spin", "beat")]
+        scenes = [{"place": p, "art": moves[n % 4:n % 4 + 3]} for n, p in enumerate(art.PLACES)]
+        for line.music in ("song.mp4", *sound.MUSIC):
+            self.assertTrue(line.mix([{}], scenes, [15] * len(scenes)), line.notes)
+            with wave.open(str(line.temp / "mix.wav")) as mix:
+                self.assertEqual((mix.getnchannels(), round(mix.getnframes() / mix.getframerate(), 1)), (2, 5.5))
         silent = line.temp / "video.mp4"
         line._ffmpeg("-f", "lavfi", "-i", "color=black:s=1080x1920:r=30:d=1", "-f", "lavfi", "-t", 1, "-i",
                      "anullsrc", "-c:v", "libx264", silent.name)

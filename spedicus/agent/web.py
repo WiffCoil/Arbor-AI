@@ -61,14 +61,14 @@ def download(url):
 
 
 def patiently(attempt):
-    """Try once more if a site asks for a short pause."""
-    try:
-        return attempt()
-    except WebError as exc:
-        if exc.wait is None or exc.wait > LONGEST_WAIT:
-            raise
-        time.sleep(exc.wait + 1)
-        return attempt()
+    """Try up to twice more if a site asks for a short pause."""
+    for more in (True, True, False):
+        try:
+            return attempt()
+        except WebError as exc:
+            if not more or exc.wait is None or exc.wait > LONGEST_WAIT:
+                raise
+            time.sleep(exc.wait + 1)
 
 
 def patient_fetch(url):
@@ -100,7 +100,8 @@ def _open(url, use):
         problem = WebError("The site says it is getting too many requests." if exc.code == 429
                            else f"The site answered with error {exc.code}.")
         after = exc.headers.get("Retry-After") or ""
-        problem.wait = int(after) if exc.code == 429 and after.isdigit() else None
+        # Some do not say how long.
+        problem.wait = (int(after) if after.isdigit() else 8) if exc.code == 429 else None
         raise problem from exc
     except (OSError, ValueError) as exc:
         raise WebError(f"Could not open the page: {getattr(exc, 'reason', exc)}") from exc
@@ -187,6 +188,15 @@ def parse_results(source):
     return found
 
 
+def _ask_wikipedia(query):
+    reply = json.loads(fetch(WIKIPEDIA + quote_plus(query))[2])
+    if "error" in reply:  # Sent like any other answer, mostly when it is busy.
+        busy = WebError(f"It answered: {_plain(str(reply['error'].get('info')))[:200]}")
+        busy.wait = 5
+        raise busy
+    return reply["query"]["search"]
+
+
 def search(query, limit=6):
     """Return (where the results came from, [(title, address, summary)])."""
     try:
@@ -200,8 +210,7 @@ def search(query, limit=6):
         problem = str(exc)
     # DuckDuckGo sometimes turns programs away. Take the no, and use Wikipedia.
     try:
-        reply = patient_fetch(WIKIPEDIA + quote_plus(query))
-        hits = json.loads(reply[2])["query"]["search"]
+        hits = patiently(lambda: _ask_wikipedia(query))
     except (WebError, ValueError, KeyError, TypeError) as exc:
         raise WebError(f"Search is not working right now. DuckDuckGo: {problem} Wikipedia: {exc} "
                        "Do not search or study again now. Tell the user, and mark anything you "

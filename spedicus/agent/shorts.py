@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import addons, art, web
+from . import addons, art, sound, web
 from .library import relevant, words
 
 WIDE, HIGH, RATE = 1080, 1920, 30
@@ -53,11 +53,14 @@ MIXABLE = re.compile(rf"\b({STRONG.pattern}|than|more|less|fewer|before|after)\b
 GLUE = set("""while other others really even still very much when during instead rather thing things way keep keeps
 actually yet here now around between because called means work works working happen happens use uses used using makes
 making made take takes get gets getting goes going come comes start starts begin begins let lets help helps seem seems
-needs become becomes move moves""".split())
+needs become becomes move moves too also""".split())
 CONFIRMED = "Every line was found in the sources below."
 UNCONFIRMED = "NOT CONFIRMED: read this before you post the video."
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
     "pictures": {"type": "array", "items": {"type": "integer"}}}}
+PAGES = {"type": "object", "required": ["about"], "properties": {
+    "about": {"type": "array", "maxItems": 4, "items": {"type": "integer"}}}}
+FIND = {"type": "object", "required": ["search", "thing"], "properties": {"search": {"type": "string"}, "thing": {"type": "string"}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
 
 ROLE = "You help to make short videos that are true to their sources. You do each task by filling in a form."
@@ -223,6 +226,7 @@ class Line:
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
+        self.music, self.topic = "auto", ""
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -235,26 +239,52 @@ class Line:
 
     def research(self, topic):
         """The words of the sources themselves, not a summary, so that lines can be checked against them."""
+        why = "Spedicus was started offline."
         for name, text in self.box.library.search(topic, 2):
             self.sources.append((f"Your library, {name}", text[:1200]))
         if self.box.online:
             self.box.tell("1. Looking up the facts.")
-            try:
-                for _, address, _ in web.search(topic)[1]:
-                    self._go_on()
-                    try:
-                        address, title, text = web.read(address)
-                    except web.WebError:
-                        continue
-                    self.sources.append((f"{title}, {address}", relevant(text, topic, 3000)))
-                    if len(self.sources) >= 3:
-                        break
-            except web.WebError:
-                pass
+            find = self.ask(ROLE, f"A video will be about: {topic}\n\nFill in: \"search\", what to type into an encyclopedia to "
+                                  "find that out, 1 to 4 words; \"thing\", the noun that would be the title of the page about it: "
+                                  "the animal, person, place, object or event, never what it is like.", FIND)
+            asked = {stem(w) for w in words(topic)}  # The model may guess a wrong name, so only the topic's own words count.
+            names = [n for part in ("thing", "search") if (n := [stem(w) for w in words(find[part]) if stem(w) in asked])][:1]
+            names = names[0] if names else []
+            why, pages = "No page about it was found.", {}
+            for query in dict.fromkeys((find["thing"], find["search"])):
+                self._go_on()
+                try:
+                    pages.update({page[1]: page for page in web.search(query)[1] if page[1] not in pages})
+                except web.WebError as exc:
+                    why = str(exc).split(" Do not search")[0]
+            pages = self.fitting(topic, list(pages.values())) if pages else []
+            # The page that has just the name of the thing comes first.
+            named = find["thing"].lower().rstrip("s")
+            for _, address, _ in sorted(pages, key=lambda page: page[0].lower().rstrip("s") != named):
+                self._go_on()
+                try:
+                    address, title, text = web.patiently(lambda: web.read(address))
+                except web.WebError as exc:
+                    why = str(exc)
+                    continue
+                # A page that hardly names the thing is about something else, whatever the model thinks.
+                if not names or any(n in title.lower() or text.lower().count(n) >= 5 for n in names):
+                    told = "\n".join(line for line in text.splitlines() if len(line) > 60)  # Sentences, not tables and menus.
+                    self.sources.append((f"{title}, {address}", relevant(told or text, topic, 3000)))
+                if len(self.sources) >= 3:
+                    break
         if not self.sources:
-            self.notes.append("No sources could be reached, so the facts come from the model's memory. Check them.")
+            self.notes.append(f"No sources could be reached, so the facts come from the model's memory. Check them. {why}")
             self.box.tell("No sources could be reached.")
         return "\n\n".join(f"From {name}:\n{text}" for name, text in self.sources)[:9000]
+
+    def fitting(self, topic, pages):
+        """The pages that are about the topic, and not about a film or a ship with the same name."""
+        listed = "\n".join(f"{n}. {title}: {summary[:200]}" for n, (title, _, summary) in enumerate(pages, 1))
+        picked = self.ask(ROLE, f"A video will be about: {topic}\n\nWhich of these pages can explain that? Give the numbers of the "
+                                "best four at most. A page about the thing in general is better than one about a single kind. Leave out "
+                                f"films, music, places and products that only have a similar name.\n\n{listed}", PAGES)["about"]
+        return [pages[n - 1] for n in dict.fromkeys(picked) if isinstance(n, int) and 0 < n <= len(pages)]
 
     def write(self, topic, seconds, facts, avoid=()):
         self.box.tell("2. Writing the script.")
@@ -266,10 +296,30 @@ class Line:
             request += "\nThe notes do not say this, so leave it out:\n" + "\n".join(f"- {a}" for a in avoid)
         script = self.ask(ROLE, request, SCRIPT, notes=facts, steady=False)
         script["caption"] = script.pop("post")
-        script["lines"] = [l for l in script["lines"] if re.search(r"\w", l["say"])]
+        lines, script["lines"] = script["lines"], []
+        for line in lines:  # Nothing empty, and nothing twice.
+            if re.search(r"\w", line["say"]) and not any(repeats(line["say"], l["say"]) for l in script["lines"]):
+                script["lines"].append(line)
+        known = bare(facts)
+        for number, line in enumerate(script["lines"], 1):  # Small models like to copy whole sentences. Nobody talks like that.
+            if len(line["say"].split()) > 17 or bare(line["say"]) in known:
+                self._go_on()
+                self.box.tell(f"2. Putting line {number} of {len(script['lines'])} in plain words.")
+                line["say"] = self.retell(line["say"]) or line["say"]
         if len(script["lines"]) < 3:
             raise ShortError("The model did not write a usable script. Try again, or give the exact words to say.")
         return script
+
+    def retell(self, fact):
+        return " ".join(self.ask(ROLE, "Tell a friend the most interesting part of this in one short sentence of at most 14 words. "
+                                       "Use everyday words of your own instead of copying, and add nothing that it does not say."
+                                       f"\n\n{fact}", LINE)["say"].split())
+
+    def trim(self, say, fact, added):
+        """The line without what its source does not say. Often it is only one word, such as "tiny"."""
+        return " ".join(self.ask(ROLE, f"The source says: {fact}\n\nLine: {say}\n\nThe source does not say: {', '.join(added)}. "
+                                       "Write the line again without that and without another word for it. Keep the rest, in at "
+                                       "most 14 words.", LINE)["say"].split())
 
     def confirm(self, say, facts):
         """Check one line against the sources: {"ok", "copied", "where"}."""
@@ -284,6 +334,7 @@ class Line:
                 "- \"copied\": what is known about it.\n"
                 "- \"extra\": the parts that are not well known to be true, or \"nothing\".\n"
                 "- \"right\": true only if every part, above all any reason given, is well known to be true.")
+        added = []
         found = self.ask(ROLE, f"Check this line of a video. {rule}\nA line that states no fact at all, such as an opinion, "
                                f"is right.\n\nLine: {say}", CLAIM, notes=facts)
         ok, copied = found["right"], plain(found["copied"])
@@ -300,23 +351,25 @@ class Line:
                     ROLE, "Does this line state something that can be looked up, rather than an opinion, a question or a "
                           f"feeling?\n\nLine: {say}", VERDICT)["yes"]
             elif ok:
-                ok = self._adds_nothing(say, copied, facts)
+                added = self._added(say, copied, facts)
+                ok = not added
                 if ok and (MIXABLE.search(bare(say)) or DENIED.search(bare(copied)) or bare(claimed) not in bare(copied)):
                     ok = self._fits(say, copied)
         proof = words(copied)
         most, where = max(((sum(w in text.lower() for w in proof), name) for name, text in self.sources), default=(0, ""))
-        return {"ok": ok, "copied": copied, "where": where if most else ""}
+        return {"ok": ok, "copied": copied, "where": where if most else "", "added": added}
 
-    def _adds_nothing(self, say, fact, facts):
+    def _added(self, say, fact, facts):
+        """The words of a line that the notes do not say in any way."""
         extra, known = new_words(say, facts, fact), facts.lower()
         if not extra:
-            return True
+            return []
         same = self.ask(ROLE, "Some words of a line are not in the notes. For each one, copy the words of the notes that mean "
                               "the same thing in the same place, or write \"none\" if the notes do not say it in any way."
                               f"\n\nLine: {say}\n\nWords: {', '.join(extra)}",
                         {"type": "object", "required": extra, "properties": {w: {"type": "string"} for w in extra}},
                         notes=facts)
-        return all(any(stem(w) in known for w in words(same[e])) and not NONE.match(same[e]) for e in extra)
+        return [e for e in extra if NONE.match(same[e]) or not any(stem(w) in known for w in words(same[e]))]
 
     def _fits(self, say, fact):
         """The right words may still be the wrong way round, such as two hearts for the body and one for the gills."""
@@ -337,11 +390,15 @@ class Line:
             self._go_on()
             self.box.tell(f"3. Checking the facts: line {number} of {len(lines)}.")
             result = self.confirm(line["say"], facts)
+            if line is title and not result["ok"] and (short := re.split(r"[:\u2013\u2014]| - ", line["say"])[0].strip()) != line["say"]:
+                again = self.confirm(short, facts)
+                if again["ok"]:
+                    line["say"], result = short, again
             if not result["ok"] and result["copied"] and line is not title and (not final or line is caption):
-                better = " ".join(self.ask(ROLE, "Tell this fact in one plain spoken sentence of at most 16 words, and add "
-                                                 f"nothing to it.\n\nFact: {result['copied']}", LINE)["say"].split())
+                better = (self.trim(line["say"], result["copied"], result["added"]) if result["added"]
+                          else self.retell(result["copied"]))
                 others = [l["say"] for l in script["lines"] if l is not line and l.get("ok", True)]
-                if line is caption or not any(repeats(better, other) for other in others):
+                if len(better.split()) <= 25 and (line is caption or not any(repeats(better, other) for other in others)):
                     again = self.confirm(better, facts)
                     if again["ok"]:
                         line["say"], result = better, again
@@ -349,10 +406,11 @@ class Line:
             if not result["ok"]:
                 doubtful.append(line)
             self.checked.append((line["say"], result))
-        # A title that does not hold up gives way to the first line that does, and a caption to the title.
+        # A title that does not hold up gives way to the first line that does, and a caption to the first two.
         script["title"] = title["say"] if title["ok"] else next(
             (l["say"].rstrip(".") for l in script["lines"] if l["ok"]), title["say"])[:100]
-        script["caption"] = caption["say"] if caption["ok"] else script["title"]
+        script["caption"] = caption["say"] if caption["ok"] else (
+            " ".join([l["say"] for l in script["lines"] if l["ok"]][:2]) or script["title"])
         doubtful = [l for l in doubtful if l is not title and l is not caption]
         self.doubts = [l["say"] for l in doubtful]
         kept = [l for l in script["lines"] if l["ok"]]
@@ -430,7 +488,7 @@ class Line:
     def drawn(self, lines):
         """An animated scene for each line: [(scene, credit)]."""
         self.box.tell("5. Planning the animation.")
-        scenes = art.plan(self.ask, lines, self.box.home / "art", self.box.online)
+        scenes = art.plan(self.ask, lines, self.box.home / "art", self.box.online, self.topic)
         if not any(s["art"] for s in scenes):
             self.notes.append("The artwork could not be reached, so it has moving backgrounds without pictures.")
         return [(s, art.CREDIT if s["art"] else "") for s in scenes]
@@ -543,10 +601,13 @@ class Line:
             scenes.append(f"scene{number}.mp4")
         (self.temp / "scenes.txt").write_text("".join(f"file '{s}'\n" for s in scenes), encoding="utf-8")
         (self.temp / "words.ass").write_text(captions(lines, spoken), encoding="utf-8")
-        self.box.tell("7. Putting it together with the voice and captions.")
-        sounds = [part for n in range(len(lines)) for part in ("-i", f"{n}.wav")]
-        joined = "".join(f"[{n + 1}:a]aresample=48000,apad=pad_dur={GAP}[s{n}];" for n in range(len(lines)))
-        joined += "".join(f"[s{n}]" for n in range(len(lines))) + f"concat=n={len(lines)}:v=0:a=1,"
+        if self.mix(spoken, [file for file, _ in pictures], frames):
+            sounds, joined = ["-i", "mix.wav"], "[1:a]"
+        else:
+            sounds = [part for n in range(len(lines)) for part in ("-i", f"{n}.wav")]
+            joined = "".join(f"[{n + 1}:a]aresample=48000,apad=pad_dur={GAP}[s{n}];" for n in range(len(lines)))
+            joined += "".join(f"[s{n}]" for n in range(len(lines))) + f"concat=n={len(lines)}:v=0:a=1,"
+        self.box.tell("8. Putting it together with the captions.")
         # The loudness the apps play at, so that they do not turn it down.
         self._ffmpeg("-f", "concat", "-i", "scenes.txt", *sounds, "-filter_complex",
                      f"[0:v]ass=words.ass[v];{joined}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]",
@@ -554,9 +615,34 @@ class Line:
                      "-r", RATE, "-ac", 2, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "video.mp4")
         return self.temp / "video.mp4"
 
+    def mix(self, spoken, scenes, frames):
+        """Put music and effects under the voice, in mix.wav. Returns whether there is one."""
+        if self.music == "none":
+            return False
+        self.box.tell("7. Making the music and the sounds.")
+        starts = [sum(frames[:n]) / RATE for n in range(len(frames))]
+        length, own = sum(frames) / RATE, ""
+        happens, places = sound.cues(scenes, starts, length)
+        chosen = sound.mood(scenes) if self.music == "auto" else self.music
+        try:
+            if chosen not in (*sound.MUSIC, "effects"):
+                self._ffmpeg("-i", self.box._path(chosen), "-vn", "-t", MOST, "-ar", 48000, "-ac", 2, "own.wav")
+                chosen, own = "", str(self.temp / "own.wav")
+            job = self.temp / "sound.json"
+            job.write_text(json.dumps({
+                "length": length, "seed": self.topic, "mood": "" if chosen == "effects" else chosen, "own": own,
+                "voice": [[str(self.temp / f"{n}.wav"), starts[n]] for n in range(len(spoken))],
+                "cues": happens, "places": places}), encoding="utf-8")
+            addons.work(self._addon("voice"), "sound", job, self.temp, stopping=self.box.stopping)
+        except addons.AddonError as exc:
+            self._go_on()
+            self.notes.append(f"It has no music, only the voice. {exc}")
+            return False
+        return True
+
     def inspect(self, video, expected):
         """Measure the finished video. Raises if it is not fit to post."""
-        self.box.tell("8. Checking the finished video.")
+        self.box.tell("9. Checking the finished video.")
         report = self._ffmpeg("-i", video.name, "-vf", "blackdetect=d=0.4:pix_th=0.05", "-af", "volumedetect",
                               "-f", "null", "-")
         size = re.search(r"Video: h264.*?, (\d+x\d+)", report)
@@ -593,7 +679,10 @@ class Line:
         (folder / "script.txt").write_text("\n".join(l["say"] for l in script["lines"]) + "\n", encoding="utf-8")
         return folder
 
-    def make(self, topic, seconds, words, place, voice, look="animated"):
+    def make(self, topic, seconds, words, place, voice, look="animated", music="auto"):
+        self.music, self.topic = music, topic
+        if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
+            raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
         if words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)
