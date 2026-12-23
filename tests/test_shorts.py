@@ -3,11 +3,13 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
+import tempfile
 import unittest
 import wave
 from unittest import mock
 
-from spedicus.agent import addons, art, shorts, sound, web
+from spedicus.agent import addons, art, paint, shorts, sound, web
 from spedicus.agent.loop import Agent
 from tests.test_agent import Base, FakeModel, call
 from tests.test_reading import UploadTests
@@ -341,6 +343,220 @@ class ShortTests(Base):
         (self.box.folder / "empty").mkdir()
         with self.assertRaisesRegex(shorts.ShortError, "no pictures"):
             line.pictures(SCRIPT["lines"], "empty")
+
+    LOOKS = {"looks": "a plump orange octopus with big eyes.", "name": "octopus"}
+
+    def paint(self, line, fails=(), card=True, look="painted", lines=SCRIPT["lines"]):
+        """What `line` shows, with the picture program replaced by a stand-in: (pictures, descriptions)."""
+        asked = []
+
+        def stand_in(box, description, shape):
+            asked.append(description)
+            self.assertEqual(shape, "tall")
+            box.tell("Making the picture.")
+            if len(asked) in fails:
+                raise fails[len(asked)]
+            work = pathlib.Path(tempfile.mkdtemp(dir=self.root / "work"))
+            (work / "picture.png").write_bytes(b"picture %d" % len(asked))
+            return work / "picture.png", work, card
+        (self.root / "work").mkdir(exist_ok=True)
+        with mock.patch.object(paint, "paint", stand_in):
+            got = line.pictures(lines, "", look)
+        self.assertFalse(list((self.root / "work").iterdir()))  # Nothing is left behind.
+        return got, asked
+
+    def test_a_picture_is_painted_for_each_line(self):
+        scenes = [{"scene": s} for s in ("An octopus by a sign that says \"HELLO\".", "", "Two octopuses swim.", "The sea floor.")]
+        line = self.line(self.LOOKS, *scenes)
+        line.judge = self.box.looker = mock.Mock(side_effect=AssertionError)  # Not evidence, so nobody judges it.
+        with mock.patch.object(shorts, "find_pictures", side_effect=AssertionError):
+            got, asked = self.paint(line)
+        self.assertEqual([(f.name, f.read_bytes()) for f, _ in got], [(f"painted{n}.png", b"picture %d" % (n + 1)) for n in range(4)])
+        # The octopus is described in the same words wherever it is seen. The second line falls back to its few words.
+        self.assertEqual(["plump orange octopus with big eyes. Style" in a for a in asked], [True, True, True, False])
+        self.assertTrue(all(shorts.CARTOON in a and "without any text" in a and '"' not in a for a in asked))
+        self.assertEqual({credit for _, credit in got}, {shorts.PAINTED})
+        self.assertNotIn("Wikimedia", shorts.PAINTED)
+        self.assertEqual((line.notes, line.checked, line.sources), ([], [], []))
+        # First every description, then every picture.
+        self.assertEqual([t[:12] for t in self.told], ["5. Planning "] * 5 + ["5. Picture 1", "5. Picture 2", "5. Picture 3", "5. Picture 4"])
+        got, asked = self.paint(self.line(self.LOOKS, *scenes), look="Painted: watercolor")
+        self.assertTrue(all("Style: watercolor." in a and shorts.CARTOON not in a for a in asked))
+
+    def test_a_picture_that_fails_is_animated(self):
+        self.box.online = False
+        scenes, plan = [{"scene": "The sea."}] * 4, {"lines": [{"motion": "pop", "place": "ocean", "things": []}] * 4}
+        line = self.line(self.LOOKS, *scenes, plan)
+        got, asked = self.paint(line, {2: paint.PaintError("It broke.")}, card=False)
+        self.assertEqual([isinstance(f, dict) for f, _ in got], [False, True, False, False])
+        self.assertIn("No graphics card", line.notes[0])
+        self.assertEqual(line.notes[1], "1 of the 4 pictures could not be painted, so those lines are animated. It broke.")
+        self.assertEqual([credit for _, credit in got], [shorts.PAINTED, "", shorts.PAINTED, shorts.PAINTED])
+        # If it cannot work at all, it is not tried for every line.
+        line = self.line(self.LOOKS, *scenes, plan)
+        got, asked = self.paint(line, dict.fromkeys(range(1, 9), addons.AddonError("Not installed.")))
+        self.assertEqual((len(asked), [isinstance(f, dict) for f, _ in got]), (2, [True] * 4))
+        self.assertIn("4 of the 4 pictures", line.notes[0])
+        self.assertNotIn("photos", " ".join(line.notes))
+        # An answer that cannot be used costs a description, not the video.
+        line = self.line(plan)
+        useful, line.ask = line.ask, lambda role, request, shape, **more: useful(role, request, shape) if shape is art.PLAN else (
+            _ for _ in ()).throw(RuntimeError("The model did not give a usable answer."))
+        self.assertTrue(self.paint(line)[1][3].startswith("sea floor. Style: "))
+
+    def test_a_painted_picture_is_made_to_move(self):
+        scenes = [{"scene": f"Sea {n}.", "moves": f"The octopus jumps {n} times."} for n in range(4)]
+        for fails, moving in (((), [0, 1, 2, 3]), ((1,), [0, 2, 3]), ((1, 2, 3), [0])):
+            line, asked = self.line(self.LOOKS, *scenes), []
+            line.lasts = {0: 2.5, 1: 3.5}
+
+            def move(box, picture, description, seconds):
+                asked.append((picture.name, seconds))
+                self.assertIn(f"The octopus jumps {picture.stem[-1]} times.", description)
+                if int(picture.stem[-1]) in fails:
+                    raise paint.PaintError("It broke.")
+                work = pathlib.Path(tempfile.mkdtemp(dir=self.root / "work"))
+                (work / "clip.avi").write_bytes(b"clip")
+                return work / "clip.avi", work, 2.75, True
+            with mock.patch.object(paint, "move", move):
+                got, _ = self.paint(line, look="video: clay")
+            self.assertEqual([n for n, (f, _) in enumerate(got) if f.name == f"moving{n}.avi"], moving)
+            self.assertEqual([n for n, (_, credit) in enumerate(got) if credit == shorts.ACTING], moving)
+            self.assertEqual(asked[:2], [("painted0.png", 2.5), ("painted1.png", 3.5)])
+            self.assertEqual(len(asked), 3 if len(fails) == 3 else 4)  # Two in a row, and it stops trying.
+            self.assertEqual([n.split(" scenes")[0] for n in line.notes], [f"{4 - len(moving)} of the 4"] if fails else [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_a_clip_is_slowed_down_to_its_line(self):
+        line = self.line()
+        line._program = lambda: shutil.which("ffmpeg")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=96x168:r=16", "-frames:v", "33", "-c:v", "mjpeg",
+                        line.temp / "moving0.avi"], check=True)
+        line.useful = {0: (33 - paint.SETTLES) / paint.PACE}
+        for frames in (20, 90):  # Shorter and longer than the clip.
+            line.scene(0, line.temp / "moving0.avi", frames)
+            said = subprocess.run(["ffmpeg", "-i", line.temp / "scene0.mp4", "-f", "null", "-"], capture_output=True, text=True).stderr
+            self.assertIn("1080x1920", said)
+            self.assertEqual(re.findall(r"frame=\s*(\d+)", said)[-1], str(frames))
+
+    def test_stop_ends_the_painting(self):
+        scenes = [{"scene": "The sea."}] * 4
+        for when in ("describing", "painting"):
+            line = self.line(self.LOOKS, *scenes)
+            self.box.stopping.clear()
+            asked, answer = [], line.ask
+
+            def ask(role, request, shape, **more):
+                if when == "describing":
+                    self.box.stopping.set()
+                    raise RuntimeError("Stopped by the user.")
+                return answer(role, request, shape)
+
+            def stand_in(box, description, shape):
+                asked.append(description)
+                box.stopping.set()
+                raise addons.AddonError("Stopped by the user.")
+            line.ask = ask
+            with mock.patch.object(paint, "paint", stand_in), self.assertRaisesRegex(shorts.ShortError, "Stopped"):
+                line.pictures(SCRIPT["lines"], "", "painted")
+            self.assertEqual(len(asked), int(when == "painting"))
+        self.box.stopping.clear()
+
+    def test_the_post_says_who_made_the_pictures(self):
+        line = self.line()
+        line.sure = True
+        line.temp.joinpath("video.mp4").write_bytes(b"x")
+        post = (line.pack(SCRIPT, line.temp / "video.mp4", [shorts.PAINTED]) / "post.txt").read_text(encoding="utf-8")
+        self.assertIn("Made with AI", post)
+        self.assertNotRegex(post, "Wikimedia|CC BY|Google")
+
+    def test_a_story_keeps_its_form(self):
+        start = {"rule": "Everybody they all walks backwards.", "hero": "A tired woman in a green coat."}
+        rest = {"examples": ["The baker walks backwards into his oven.", "The baker walks backwards into his oven.",
+                             "The bus drives backwards to school."],
+                "title": "Backwards", "post": "Do not look.", "hashtags": ["story"]}
+        wrong, last = [{"instead": "I walk " + how, "ending": "And they elected me mayor."} for how in ("backwards.", "forwards.")]
+        twice = {"instead": "I walk forwards.", "ending": "And I walk forwards."}
+        # A hero who follows the rule, and one who says the same thing twice, are sent back.
+        line = self.line(start, rest, wrong, {"yes": True}, twice, last, {"yes": False})
+        script = line.tell_story("a video about shoes, with huss huss huss", 15)
+        self.assertEqual([l["say"] for l in script["lines"]], [
+            "In this town, everybody walks backwards.", "The baker walks backwards into his oven.", "The bus drives backwards to school.",
+            "Except me. Huss, huss, huss.", "I walk forwards.", "And they elected me mayor."])
+        self.assertEqual(self.line(start, rest, last, {"yes": False}).tell_story("in this school everybody sleeps", 15)["lines"][0]["say"],
+                         "In this school, everybody walks backwards.")
+        # The hero looks the same everywhere, and is never called a hero, which would be painted with a cape.
+        scenes = [{"scene": s} for s in ["People in a street."] * 3 + ["The narrator stands still."] * 3]
+        line.ask = self.line(*scenes).ask
+        described = [d for d, _ in line.describe(script["lines"], "clay")]
+        self.assertEqual(["tired woman in a green coat" in d for d in described], [False] * 3 + [True] * 3)
+        self.assertNotRegex(" ".join(described), "(?i)narrator|hero")
+
+    def test_a_longer_story_gets_more_examples(self):
+        def some(*who):
+            return [f"The {w} walks backwards into a very deep lake on a cold Monday." for w in who]
+        line = self.line({"rule": "walks backwards", "hero": "A man in red."},
+                         {"examples": some("baker"), "title": "T", "post": "P", "hashtags": []},
+                         {"examples": ["The mayor marries a lamp. Two dogs vote for a chair in the rain, facing home."] * 2},
+                         {"examples": ["Every single police car chases itself around the block until the moon gets dizzy tonight."]},
+                         {"instead": "I walk forwards.", "ending": "And they elected me mayor."}, {"yes": False})
+        lines = [l["say"] for l in line.tell_story("shoes", 25)["lines"]]
+        self.assertEqual(lines[1:-3], [some("baker")[0], "The mayor marries a lamp.", "Two dogs vote for a chair in the rain, facing home.",
+                                       "Every single police car chases itself around the block until the moon gets dizzy tonight."])
+
+    def test_a_story_is_not_checked_and_says_so(self):
+        line, seen = self.line(), {}
+        script = {**SCRIPT, "caption": "x"}
+        for part in ("research", "check", "write"):
+            setattr(line, part, mock.Mock(side_effect=AssertionError))
+        line.tell_story = lambda topic, seconds: setattr(line, "hero", "A girl with a hat") or script
+        line.speak = lambda lines, voice: seen.update(voice=voice) or [{"lasts": 1}] * len(lines)
+        line.pictures = lambda lines, place, look: seen.update(look=look) or [(None, "")] * len(lines)
+        line.edit, line.inspect, line.pack = mock.Mock(), mock.Mock(return_value=9), mock.Mock()
+        line.make("x", 15, "", "", "", story=True)
+        self.assertEqual(seen, {"voice": "bella", "look": f"video: {shorts.BLOCKS}"})
+        self.assertEqual(line.report(), shorts.MADE_UP + "\n")
+        self.assertFalse(line.report().startswith(shorts.UNCONFIRMED))  # So it can be posted.
+
+    def test_the_users_words_decide_the_kind_and_the_style(self):
+        for asked, args, story, look in (
+                ("make a video like the viral in this town ones", {"look": "photos", "voice": "bella"}, True, "video"),
+                ("an in this town story with still pictures", {}, True, "painted"),
+                ("in this school everybody sleeps", {"kind": "facts"}, True, "video"),
+                ("a video about the oldest house in this city", {}, False, "animated"),
+                ("a funny made-up one", {"kind": "story", "look": "photos"}, True, "video"),
+                ("an in this town story with real photos", {"look": "photos"}, True, "photos"),
+                ("paint cartoon pictures", {"look": "painted: watercolor"}, False, "painted"),
+                ("paint it in watercolor", {"look": "painted: watercolor"}, False, "painted: watercolor")):
+            got = []
+
+            def make(line, topic, seconds, words, place, voice, look, music, story):
+                self.assertEqual(seconds, 35 if story else 15)
+                got.extend((story, look))
+                self.assertEqual(voice, "")
+                return self.root, {"title": "T", "lines": []}, 15
+            self.box.asked = asked
+            with mock.patch.object(shorts.Line, "make", make):
+                said = self.box.make_short("things", seconds=15, **args)
+            self.assertEqual(got, [story, look], asked)
+            self.assertEqual("made up" in said, story)
+        # A length that the user gives is kept.
+        self.box.asked = "an in this town video of 20 seconds"
+        with mock.patch.object(shorts.Line, "make", side_effect=shorts.ShortError("x")) as made, self.assertRaises(shorts.ShortError):
+            self.box.make_short("things", seconds=20)
+        self.assertEqual(made.call_args[0][1], 20)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_a_painted_picture_fills_the_screen(self):
+        line = self.line()
+        line._program = lambda: shutil.which("ffmpeg")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=384x672,format=rgb24", "-frames:v", "1",
+                        line.temp / "painted0.png"], check=True)
+        line.scene(0, line.temp / "painted0.png", 3)
+        # The top line is as red as the rest: no dark blurred edge, which photos get.
+        top = subprocess.run(["ffmpeg", "-v", "error", "-i", line.temp / "scene0.mp4", "-vf", "crop=2:2:540:0,format=rgb24", "-frames:v",
+                              "1", "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
+        self.assertGreater(top[0], 230)
 
     def test_the_real_thing(self):
         """Installs the voice and the editor, so it needs the internet, and makes a video."""

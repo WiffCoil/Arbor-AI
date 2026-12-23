@@ -75,11 +75,15 @@ SPECS = [
     _spec("make_short", "Make a finished vertical video for TikTok, Reels or Shorts, with a voiceover, captions "
           "and pictures. It does everything from research to editing, and takes several minutes.", ["topic"],
           topic=("string", "What it is about, as specific as possible."),
-          seconds=("integer", "Length, 15 to 60. Default 30."),
+          kind=("string", "facts (default): true, looked up and checked. story: made up and funny, such as the \"In this town, "
+                "everybody does this, except me\" videos."),
+          seconds=("integer", "Length, 15 to 60. Default 30, and 35 or more for a story."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
-          look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
-          voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
+          look=("string", "animated (default): moving drawings of what is said. photos: real photos. "
+                "painted: new cartoon pictures that you make, slow. If the user names another style, put it after "
+                "it, as in painted: oil painting. video: the same, but everything really moves, even slower."),
+          voice=("string", "Only if the user asked for one. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
     _spec("make_picture", "Make a new picture, drawing or photo of anything, from a description. Use this whenever the user "
@@ -321,14 +325,29 @@ class Toolbox:
         return text, (f"\n[Pages {first} to {last} of {book['total']}. Continue with first_page={last + 1}]"
                       if last < book["total"] else "")
 
-    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
+    def make_short(self, topic, seconds=30, script="", pictures="", voice="", look="animated", music="auto", kind="facts"):
+        # The words of a well-known kind of story count, whatever the model made of them.
+        story = kind.strip().lower() == "story" or bool(re.search(r"\bin this (town\b|\w+,? every(body|one)\b)", f"{topic} {self.asked}", re.I))
+        if story and re.search(r"\bhuss\b", self.asked, re.I) and "huss" not in topic.lower():
+            topic += ", with huss huss huss"
+        seconds = min(60, max(15, int(seconds)))
+        if story and not re.search(r"\d\s*-?\s*s(ec|\b)", self.asked, re.I):
+            seconds = max(35, seconds)  # People like these to last half a minute or more.
+        if story:  # Its own look and a voice that suits the hero, unless the user said otherwise.
+            look = look if re.search(r"\bphoto", self.asked, re.I) or ":" in look else (
+                "painted" if re.search(r"\b(still|picture|image)s?\b", self.asked, re.I) else "video")
+            voice = voice if voice.lower() in self.asked.lower() or "voice" in self.asked.lower() else ""
+        style = set(re.findall(r"\w{4,}", look.partition(":")[2].lower()))
+        if style and not style & set(re.findall(r"\w{4,}", self.asked.lower())):
+            look = look.partition(":")[0]  # Small models make up a style that nobody asked for.
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
-            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
-                                            pictures.strip(), voice, look, music.strip() or "auto")
+            folder, made, length = line.make(topic, seconds, script.strip(),
+                                            pictures.strip(), voice.strip(), look,
+                                            music.strip() or "auto", story)
         self.made.append(folder / "video.mp4")
-        return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt, "
-                "and what each line rests on in facts.txt.\n"
+        return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt"
+                + (". Tell the user: The story is made up." if story else ", and what each line rests on in facts.txt.") + "\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
 

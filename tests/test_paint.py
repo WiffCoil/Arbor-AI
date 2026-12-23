@@ -73,6 +73,30 @@ class PaintTests(unittest.TestCase):
         worked, text = self.make(prompt="A café on the moon", file_name="moon")  # Never over an older one.
         self.assertTrue((self.box.folder / "moon (2).png").exists(), text)
 
+    def test_a_picture_is_made_to_move(self):
+        base, said = self.base / "home" / "addons", []
+        (base / "paint").mkdir(parents=True)
+        first = self.base / "first.png"
+        first.write_bytes(b"first")
+
+        def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
+            argv = [str(a) for a in argv]
+            if "--list-devices" in argv:
+                return "CPU\tSome processor\n" + "".join(f"Vulkan0\t{c}\n" for c in self.cards)
+            said.append(argv)
+            self.assertEqual((folder / argv[argv.index("-i") + 1]).read_bytes(), b"first")
+            (folder / argv[argv.index("-o") + 1]).write_bytes(b"x" * 2000)
+            return ""
+        with mock.patch.object(addons, "get", lambda home, name, *_: base / name), mock.patch.object(addons, "run", run):
+            for cards, seconds, frames in ((["Card"], 4, "69"), (["Card"], 9, "81"), ([], 4, "49"), ([], 1, "33")):
+                self.cards = cards
+                clip, work, useful, card = paint.move(self.box, first, "A man jumps.", seconds)
+                self.assertEqual((clip.name, clip.parent, card), ("clip.avi", work, bool(cards)))
+                self.assertEqual(said[-1][said[-1].index("--video-frames") + 1], frames)
+                self.assertEqual(useful, (int(frames) - paint.SETTLES) / paint.PACE)
+            with self.assertRaises(paint.PaintError):
+                paint.move(self.box, first, "a naked child", 3)
+
     def test_without_a_graphics_card_it_is_smaller_and_says_so(self):
         self.cards = []
         worked, text = self.make(prompt="A red fox in the snow")
