@@ -20,6 +20,7 @@ from unittest import mock
 
 from spedicus.agent import savefile, update
 from spedicus.agent.chats import Chats
+from spedicus.agent.server import Server
 from tests.test_agent import Base, ServerTests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,7 +195,7 @@ class UpdateTests(unittest.TestCase):
         state = self.until(lambda s: s["checked"])
         self.assertEqual((state["made"], state["failed"], state["offer"]), (2000, True, False))
         self.assertEqual(state["last"], 1000)  # It can still go back further.
-        self.assertIn("Going back to the last one", self.said())
+        self.assertIn("Going back to the one before it", self.said())
         # One that is not even Python is never installed.
         self.release(D, "Worse", **{"spedicus/agent/loop.py": b"def ("})
         self.ask(body={"do": "check"})
@@ -253,6 +254,30 @@ class UpdateTests(unittest.TestCase):
             self.close()  # The window is closed, or the power fails.
             state = self.start(wait=tries == 3)
         self.assertEqual(state["made"], 1000)
+
+    def test_a_second_one_does_not_start_or_count_as_a_failure(self):
+        self.start()
+        self.release(B, "Better")
+        second = self.root / "second"
+        for name, data in self.net.versions[B].items():
+            savefile.put(data, second / name)
+        update_state, installed = self.home / ".spedicus/program/state.json", A[0][:12]
+        for name, data in self.net.versions[A].items():
+            savefile.put(data, update_state.parent / installed / name)
+        savefile.put(json.dumps({"use": installed, "last": None, "home": A[0], "proved": True, "tries": 0, "failed": ""}).encode(), update_state)
+        env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home)}
+        for _ in range(update.TRIES + 1):
+            done = subprocess.run([sys.executable, str(second / "Spedicus.py"), "--no-browser", "--model", "fake", "--ollama", self.net.address,
+                                   "--port", str(self.port)], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            self.assertEqual(done.returncode, update.NOT_ITS_FAULT, done.stderr)
+            self.assertIn("open already", done.stderr)
+        state = json.loads(update_state.read_text(encoding="utf-8"))
+        self.assertEqual((state["use"], state["last"], state["failed"]), ("", installed, ""))
+        self.assertEqual(self.ask()["made"], 1000)  # The first one goes on.
+
+    def test_two_cannot_share_an_address(self):
+        with Server(("127.0.0.1", 0), BaseHTTPRequestHandler) as first, self.assertRaises(OSError):
+            Server(first.server_address, BaseHTTPRequestHandler).server_close()
 
     def test_a_git_checkout_is_left_alone_but_can_load_a_save_file(self):
         (self.folder / ".git").mkdir()

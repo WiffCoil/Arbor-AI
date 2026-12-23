@@ -24,6 +24,18 @@ from spedicus.agent.tools import Toolbox
 BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
 
 
+def stop(message):
+    """End, for a reason that has nothing to do with the version."""
+    print(message, file=sys.stderr, flush=True)
+    sys.exit(update.NOT_ITS_FAULT)
+
+
+def in_use(port):
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def keep_old_data(old, new):
     """Spedicus used to be called Arbor. Carry its folders over to the new name."""
     if old.is_dir() and not new.exists():
@@ -91,8 +103,8 @@ def ready(llm):
     if not llm.running():
         program = find_ollama() or install_ollama()
         if not program:
-            sys.exit("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
-                     "Install it from https://ollama.com/download, then start Spedicus again.")
+            stop("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
+                 "Install it from https://ollama.com/download, then start Spedicus again.")
         print("Starting Ollama...")
         subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -101,7 +113,7 @@ def ready(llm):
             if llm.running():
                 break
         else:
-            sys.exit("Ollama did not start. Open the Ollama app, then start Spedicus again.")
+            stop("Ollama did not start. Open the Ollama app, then start Spedicus again.")
     if not llm.installed():
         print(f"Downloading {llm.model}. This is several GB and happens once.")
         for item in llm.pull():
@@ -132,6 +144,11 @@ def main():
                         help="do not turn off when data or memory seems to be leaking (safety protocol 10)")
     parser.add_argument("--last-version", action="store_true", help="go back to the version before the last update")
     args = parser.parse_args()
+    busy = (f"Spedicus seems to be open already. Close its black window first, also if it is an older version, and then start "
+            f"this one again.\nIf it is not open, another program uses its place (port {args.port}). Then run: "
+            f"Spedicus.cmd --port {args.port + 1}")
+    if in_use(args.port):  # Before anything of the other one is touched.
+        stop(busy)
 
     llm = Ollama(args.model or pick_model(), args.ollama, args.context)
     home = Path.home()
@@ -167,8 +184,7 @@ def main():
     try:
         server = make_server(agent, args.port, desk, suggestions)
     except OSError:
-        sys.exit(f"Port {args.port} is in use. Spedicus may already be open; "
-                 f"if not, try: python Spedicus.py --port {args.port + 1}")
+        stop(busy)
     toolbox.clear_private()
     address = f"http://127.0.0.1:{args.port}"
     print(f"Spedicus is running at {address}\n"
@@ -178,7 +194,7 @@ def main():
         try:
             guests = make_guest_server(llm, desk, data, suggestions, code, port=args.guest_port)
         except OSError:
-            sys.exit(f"Port {args.guest_port} is in use. Try --guest-port {args.guest_port + 1}")
+            stop(f"Port {args.guest_port} is in use. Try --guest-port {args.guest_port + 1}")
         threading.Thread(target=guests.serve_forever, daemon=True).start()
         print(f"Guests on your network: http://{own_address()}:{args.guest_port}  Invite code: {code}", flush=True)
     if not args.no_browser and not update.restarted():

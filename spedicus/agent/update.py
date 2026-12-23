@@ -5,7 +5,8 @@ version to start. So nothing is ever half replaced, the last version stays ready
 folder that was downloaded, with whatever the user changed there, is never touched.
 
 `launch` runs in the folder that was downloaded and may be years older than the program it starts. So these
-must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again", state.json and version.txt.
+must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again" and 76 for
+"it is not because of this version", state.json and version.txt.
 """
 import datetime
 import hashlib
@@ -31,7 +32,7 @@ from . import savefile
 NEWS = "https://api.github.com/repos/WiffCoil/Arbor-AI/commits?sha=main&per_page=100"
 ZIP = "https://codeload.github.com/WiffCoil/Arbor-AI/zip/"
 HERE = Path(__file__).resolve().parents[2]
-RESTART, TRIES, DAY = 75, 3, 24 * 3600
+RESTART, NOT_ITS_FAULT, TRIES, DAY = 75, 76, 3, 24 * 3600
 MAX_ZIP, MAX_PROGRAM, MAX_FILES = 100_000_000, 400_000_000, 5000
 NEEDED = {"Spedicus.py", "spedicus/agent/update.py", "spedicus/agent/version.txt", "spedicus/agent/page.html"}
 
@@ -101,7 +102,7 @@ def _choose(state):
         write_state(state)
     if not state["proved"]:
         if state["tries"] >= TRIES and go_back(state, failed=True):
-            print("The new version did not start properly, so this is the last one.", flush=True)
+            print("The new version did not start properly, so this is the one before it.", flush=True)
         else:
             state["tries"] += 1
             write_state(state)
@@ -148,9 +149,13 @@ def launch(main):
         code = _run(folder_of(state["use"] if state else ""), again)
         state, again = read_state(), True
         if code == RESTART:
+            print("\nStarting again. Leave this window open.", flush=True)
             continue
+        if code == NOT_ITS_FAULT and state and not state["proved"]:  # Spedicus was still open, or there is no Ollama.
+            write_state({**state, "tries": max(0, state["tries"] - 1)})
+            return code
         if code and state and not state["proved"] and go_back(state, failed=True):
-            print("\nThe new version did not start. Going back to the last one.", flush=True)
+            print("\nThe new version did not start. Going back to the one before it.", flush=True)
             continue
         return code
 
@@ -355,7 +360,7 @@ class Updates:
             if self.doing:
                 raise ValueError("Spedicus is already busy with that.")
             if self.agent.toolbox.private:
-                raise ValueError("Close your private chat first. It would be lost.")
+                raise ValueError("A private chat is open, and it would be lost. Close it when you are done with it, and try again.")
             self.doing, self.problem, self.changed = doing, "", []
 
         def work():
@@ -416,7 +421,7 @@ class Updates:
             time.sleep(1)
         try:
             if self.agent.toolbox.private:
-                raise UpdateError("Close your private chat first. It would be lost.")
+                raise UpdateError("A private chat is open, and it would be lost. Close it when you are done with it, and try again.")
             self.doing = "Keeping a copy of your things…"
             self.save(savefile.automatic(self.agent.toolbox.home, why), page)
             change()
