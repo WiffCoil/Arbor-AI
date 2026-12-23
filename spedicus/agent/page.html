@@ -220,7 +220,7 @@ function ideas(items){$('review').hidden=!items.length;$('review').textContent=`
 const boss=async body=>{const r=body?await post('/api/boss',body):await fetch('/api/boss');return r.json()};
 function decisions(s){$('decisions').replaceChildren(...s.decisions.slice().reverse().map(d=>{const e=document.createElement('div'),b=document.createElement('b'),p=document.createElement('p'),n=document.createElement('p'),i=document.createElement('input');
     e.className='decision';b.textContent=d.answer=='ask the owner'?'Waiting for you':d.answer=='yes'?'Yes':'No';p.textContent=d.question+(d.details?'\n'+d.details:'');
-    n.className='note';n.textContent=`${d.from}, ${d.time.replace('T',' ')}. `+(d.owner?'You decided this. '+d.note:d.reason);
+    n.className='note';n.textContent=`${d.from}, ${d.time.replace('T',' ')}. `+(d.owner?'You decided this. '+d.note:d.reason)+(d.used?' Approval used.':'');
     i.placeholder='Why? (optional, helps it learn)';i.setAttribute('aria-label',i.placeholder);i.maxLength=300;i.value=d.note;
     const say=yes=>boss({id:d.id,yes,note:i.value}).then(decisions).catch(x=>{n.textContent=x.message}),r=document.createElement('div');r.className='row';
     r.append(i,button('Yes',()=>say(true)),button('No',()=>say(false)),button('Remove',()=>boss({id:d.id,forget:true}).then(decisions).catch(x=>{n.textContent=x.message})));

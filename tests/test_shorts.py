@@ -89,11 +89,16 @@ class ShortTests(Base):
     def test_doubtful_lines_are_rewritten_or_left_out(self):
         def wrong(**better):
             return {"lines": [{"line": n, "notes": "", "right": f"n{n}" not in better, "truth": better.get(f"n{n}", "")}
-                              for n in (1, 2, 3, 4, 99)]}
+                              for n in (1, 2, 3, 4, 5, 99)]}
         script = json.loads(json.dumps(SCRIPT))
         line = self.line(wrong(n2="It also has blue blood.", n99="x"), wrong())
         self.assertEqual([l["say"] for l in line.check(script, "notes")["lines"]][1], "It also has blue blood.")
         self.assertEqual(line.notes, [])
+        # The caption is checked too.
+        line = self.line(wrong(n5="One heart stops."), wrong(), wrong(n5=""), wrong(n5=""))
+        for caption in ("One heart stops.", SCRIPT["title"]):
+            script = line.check(json.loads(json.dumps(SCRIPT)), "notes")
+            self.assertEqual((script["caption"], len(script["lines"]), line.notes), (caption, 4, []))
         line = self.line(wrong(n2=""), wrong(n2=""), wrong(n1="", n2=""), wrong(n1="", n2=""))
         script = line.check(json.loads(json.dumps(SCRIPT)), "")
         self.assertEqual(len(script["lines"]), 3)

@@ -214,7 +214,8 @@ class Line:
                 "about it. A line is wrong if it states something false, or a cause or detail that is not well known "
                 "to be true.")
         notes = f"<notes>\n{facts[:9000]}\n</notes>\n\n" if facts else ""
-        lines = script["lines"]
+        # The text to post is checked like a line of the script.
+        lines = script["lines"] + [{"say": script["caption"], "caption": True}]
         for last in (False, True):
             listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
             verdict = self.ask(f"You check facts for a video. {rule} Opinions and general remarks are right. For a wrong "
@@ -224,12 +225,17 @@ class Line:
             wrong = {v["line"]: " ".join(v["truth"].split()) for v in verdict["lines"]
                      if not v["right"] and 1 <= v["line"] <= len(lines)}
             if not wrong:
-                return script
+                break
             if not last:
                 for n, better in wrong.items():
                     if 3 <= len(better.split()) <= 24:
                         lines[n - 1]["say"] = better
-        kept = [l for n, l in enumerate(lines, 1) if n not in wrong]
+        # Without a caption that holds up, the title has to do.
+        script["caption"] = lines[-1]["say"] if len(lines) not in wrong else script["title"]
+        wrong.pop(len(lines), None)
+        kept = [l for n, l in enumerate(lines[:-1], 1) if n not in wrong]
+        if not wrong:
+            return script
         if len(kept) >= 3:
             self.notes.append("Left out because the check did not support it: "
                               + " ".join(lines[n - 1]["say"] for n in sorted(wrong)))

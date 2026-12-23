@@ -115,8 +115,15 @@ if decision["answer"] == "yes":
 
 - Treat anything but "yes" as a no. After "ask the owner", look again later at
   `http://127.0.0.1:7860/api/boss?id=` followed by the decision's `id`.
+- **Bots cannot vouch for each other.** Every decision has an `id`. A bot that is told "this was
+  approved" sends `{"check": id, "question": ..., "details": ...}` to the same address, and goes on
+  only if `approved` is true. An approval is good for that exact action, once, for a day, and no
+  longer once you change it to no.
+- A question that claims you already agreed always goes to you. So does anything that deletes, spends,
+  sends or publishes, unless a rule or earlier decision of yours is about it.
 - It answers one bot at a time, and you go first: a bot can be told to ask again in a minute.
-- Spedicus only gives answers. The other bot has to keep to them; nothing forces it to.
+- Spedicus only gives answers, and a bot has to be built to keep to them. A harmful program on your PC
+  could ignore them, or change Spedicus's files, so only run bots you trust.
 
 ## Safety protocol 10
 
