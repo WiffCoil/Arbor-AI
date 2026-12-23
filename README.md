@@ -1,11 +1,11 @@
-# Arbor AI
+# Spedicus AI
 
 This repository holds two things:
 
-- **[Arbor agent](docs/AGENT.md): an AI agent that runs on your own PC.** It reads and
+- **[Spedicus agent](docs/AGENT.md): an AI agent that runs on your own PC.** It reads and
   writes files, runs commands and remembers things, using a free open model. No credits.
-  Install Python and [Ollama](https://ollama.com/download), then double-click `Arbor.cmd`.
-- **Arbor's own language model**, trained from scratch as a learning project. It is
+  Install Python and [Ollama](https://ollama.com/download), then double-click `Spedicus.cmd`.
+- **Spedicus's own language model**, trained from scratch as a learning project. It is
   described below and is separate from the agent.
 
 # Independent local language model (experimental v0.6)

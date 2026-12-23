@@ -7,10 +7,11 @@ import time
 import unittest
 from pathlib import Path
 
-from arbor.agent.llm import ModelError
-from arbor.agent.loop import MAX_STEPS, Agent, fit
-from arbor.agent.server import make_server
-from arbor.agent.tools import Toolbox
+from Spedicus import keep_old_data
+from spedicus.agent.llm import ModelError
+from spedicus.agent.loop import MAX_STEPS, Agent, fit
+from spedicus.agent.server import make_server
+from spedicus.agent.tools import Toolbox
 
 
 def call(name, **args):
@@ -207,6 +208,19 @@ class LoopTests(Base):
         self.assertLess(len(agent.messages), 24)
 
 
+class RenameTests(Base):
+    def test_old_folder_moves_once_and_never_replaces(self):
+        old, new = self.root / "old", self.root / "new"
+        old.mkdir()
+        (old / "memory.json").write_text("mine")
+        keep_old_data(old, new)
+        self.assertEqual((new / "memory.json").read_text(), "mine")
+        old.mkdir()
+        keep_old_data(old, new)
+        self.assertTrue(old.exists())
+        self.assertEqual((new / "memory.json").read_text(), "mine")
+
+
 class ServerTests(Base):
     def setUp(self):
         super().setUp()
@@ -226,7 +240,7 @@ class ServerTests(Base):
         return reply.status, reply.read().decode()
 
     def test_chat_and_state(self):
-        self.assertIn("Arbor", self.request("GET", "/")[1])
+        self.assertIn("Spedicus", self.request("GET", "/")[1])
         status, body = self.request("POST", "/api/chat", '{"message": "hi"}')
         self.assertEqual((status, [json.loads(x)["type"] for x in body.splitlines()]),
                          (200, ["text", "done"]))

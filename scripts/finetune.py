@@ -7,8 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import torch
 import torch.nn.functional as F
-from arbor import ByteTokenizer
-from arbor.checkpoint import load_checkpoint, save_checkpoint
+from spedicus import ByteTokenizer
+from spedicus.checkpoint import load_checkpoint, save_checkpoint
 
 
 def run(args):

@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from arbor.inference import LocalChat
+from spedicus.inference import LocalChat
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
@@ -15,7 +15,7 @@ if __name__ == "__main__":
     args = p.parse_args()
     session = LocalChat(args.model, args.device, args.abliteration, args.strength)
     history = []
-    print("Arbor AI local chat (type /quit to exit). No API requests are made.")
+    print("Spedicus AI local chat (type /quit to exit). No API requests are made.")
     while True:
         try:
             prompt = input("You> ").strip()
@@ -27,5 +27,5 @@ if __name__ == "__main__":
         if not prompt:
             continue
         reply = session.reply(prompt, history, max_new_tokens=args.max_tokens)
-        print("Arbor>", reply)
+        print("Spedicus>", reply)
         history.append((prompt, reply))

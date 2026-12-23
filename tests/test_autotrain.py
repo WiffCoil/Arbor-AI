@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import torch
-from arbor.checkpoint import load_checkpoint
+from spedicus.checkpoint import load_checkpoint
 from scripts.autotrain import Guard, GracefulStop, validation_starts
 
 ROOT = Path(__file__).resolve().parents[1]

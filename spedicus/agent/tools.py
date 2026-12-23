@@ -1,4 +1,4 @@
-"""The actions Arbor can take. Every one goes through Toolbox.run."""
+"""The actions Spedicus can take. Every one goes through Toolbox.run."""
 import datetime
 import json
 import os
@@ -94,7 +94,7 @@ class Toolbox:
             verdict = self.approve(name, args)
             if verdict is not True:
                 raise PermissionError(f"Not allowed: {verdict or 'refused'}")
-            # Logged before it runs, so the log still shows an action that breaks Arbor.
+            # Logged before it runs, so the log still shows an action that breaks Spedicus.
             self._log("start", name, args)
             worked, text = True, tool(**args)
         except Exception as exc:  # The model needs to see any failure to recover.

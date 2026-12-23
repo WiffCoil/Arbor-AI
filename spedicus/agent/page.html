@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Arbor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Spedicus</title>
 <style>
 :root{color-scheme:dark;--bg:#0e1514;--panel:#18211e;--line:#2c3a35;--text:#e8efed;--dim:#9eaea7;--leaf:#8acdad;--bad:#f0a08c}
 *{box-sizing:border-box}
@@ -29,9 +29,9 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 label{flex:1;color:var(--dim);font-size:14px}
 #send{background:var(--leaf);border-color:var(--leaf);color:#092017;font-weight:650}
 </style></head><body>
-<header><h1>Arbor</h1><div id="info"></div><button id="new" type="button">New chat</button></header>
+<header><h1>Spedicus</h1><div id="info"></div><button id="new" type="button">New chat</button></header>
 <main id="log" aria-live="polite"></main>
-<form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Arbor do?" autofocus></textarea>
+<form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
 <button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form>
 <script>
@@ -68,7 +68,7 @@ async function send(){const text=$('prompt').value.trim();if(!text||$('send').di
   try{const r=await post('/api/chat',{message:text,think:$('think').value});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
-  }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Arbor is not running. Start it again, then reload this page.':err.message})}
+  }catch(err){handle({type:'error',text:err.message=='Failed to fetch'?'Spedicus is not running. Start it again, then reload this page.':err.message})}
   wait?.remove();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};

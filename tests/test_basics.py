@@ -1,5 +1,5 @@
 import unittest
-from arbor.basics import solve
+from spedicus.basics import solve
 
 
 class Basics(unittest.TestCase):

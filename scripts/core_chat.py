@@ -7,8 +7,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.evaluate_curriculum import greedy_answer
-from arbor.basics import solve
-from arbor.checkpoint import load_checkpoint
+from spedicus.basics import solve
+from spedicus.checkpoint import load_checkpoint
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(2)
     model = load_checkpoint(args.model)
-    print("Arbor Core | experimental single-turn model | /quit to exit")
+    print("Spedicus Core | experimental single-turn model | /quit to exit")
     print("Try: Factors of 36  or  Is 7 a factor of 49?")
     while True:
         try:

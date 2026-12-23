@@ -1,4 +1,4 @@
-# Arbor Core v0.5
+# Spedicus Core v0.5
 
 Extract the bundle and run Basics.cmd on Windows with Python 3.10+ installed,
 or use `python Basics.py`. This mode works offline using the standard library.

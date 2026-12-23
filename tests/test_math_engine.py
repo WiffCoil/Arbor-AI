@@ -1,5 +1,5 @@
 import unittest
-from arbor.math_engine import solve
+from spedicus.math_engine import solve
 
 
 class MathTests(unittest.TestCase):

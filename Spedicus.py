@@ -1,4 +1,4 @@
-"""Start Arbor's local agent and open it in your browser."""
+"""Start Spedicus's local agent and open it in your browser."""
 import argparse
 import shutil
 import subprocess
@@ -7,13 +7,23 @@ import time
 import webbrowser
 from pathlib import Path
 
-from arbor.agent.llm import ModelError, Ollama
-from arbor.agent.loop import Agent
-from arbor.agent.server import make_server
-from arbor.agent.tools import Toolbox
+from spedicus.agent.llm import ModelError, Ollama
+from spedicus.agent.loop import Agent
+from spedicus.agent.server import make_server
+from spedicus.agent.tools import Toolbox
 
 
 BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
+
+
+def keep_old_data(old, new):
+    """Spedicus used to be called Arbor. Carry its folders over to the new name."""
+    if old.is_dir() and not new.exists():
+        try:
+            old.rename(new)
+            print(f"Renamed {old} to {new}")
+        except OSError as exc:
+            print(f"Could not rename {old} to {new}: {exc}")
 
 
 def graphics_memory():
@@ -42,8 +52,8 @@ def ready(llm):
     if not llm.running():
         program = shutil.which("ollama")
         if not program:
-            sys.exit("Arbor needs Ollama, a free program that runs AI models on your PC.\n"
-                     "Install it from https://ollama.com/download, then start Arbor again.")
+            sys.exit("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
+                     "Install it from https://ollama.com/download, then start Spedicus again.")
         print("Starting Ollama...")
         subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -52,7 +62,7 @@ def ready(llm):
             if llm.running():
                 break
         else:
-            sys.exit("Ollama did not start. Open the Ollama app, then start Arbor again.")
+            sys.exit("Ollama did not start. Open the Ollama app, then start Spedicus again.")
     if not llm.installed():
         print(f"Downloading {llm.model}. This is several GB and happens once.")
         for item in llm.pull():
@@ -65,8 +75,8 @@ def ready(llm):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="any Ollama model that supports tools (default: chosen to fit your graphics card)")
-    parser.add_argument("--folder", default=Path.home() / "Arbor-Workspace",
-                        help="folder Arbor starts in")
+    parser.add_argument("--folder", default=None,
+                        help="folder Spedicus starts in (default: Spedicus-Workspace in your home folder)")
     parser.add_argument("--context", type=int, default=16384,
                         help="tokens the model can hold at once; lower it if replies are slow")
     parser.add_argument("--port", type=int, default=7860)
@@ -75,7 +85,10 @@ def main():
     args = parser.parse_args()
 
     llm = Ollama(args.model or pick_model(), args.ollama, args.context)
-    agent = Agent(llm, Toolbox(args.folder, Path.home() / ".arbor"))
+    home = Path.home()
+    keep_old_data(home / ".arbor", home / ".spedicus")
+    keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
+    agent = Agent(llm, Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus"))
     try:
         ready(llm)
         # Left over from last time, it would push this one off the graphics card.
@@ -91,10 +104,10 @@ def main():
     try:
         server = make_server(agent, args.port)
     except OSError:
-        sys.exit(f"Port {args.port} is in use. Arbor may already be open; "
-                 f"if not, try: python Arbor.py --port {args.port + 1}")
+        sys.exit(f"Port {args.port} is in use. Spedicus may already be open; "
+                 f"if not, try: python Spedicus.py --port {args.port + 1}")
     address = f"http://127.0.0.1:{args.port}"
-    print(f"Arbor is running at {address}\n"
+    print(f"Spedicus is running at {address}\n"
           "It acts without asking first. Press Ctrl+C here to quit.", flush=True)
     if not args.no_browser:
         webbrowser.open(address)

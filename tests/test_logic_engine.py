@@ -1,5 +1,5 @@
 import unittest
-from arbor.logic_engine import solve
+from spedicus.logic_engine import solve
 
 
 class LogicTests(unittest.TestCase):

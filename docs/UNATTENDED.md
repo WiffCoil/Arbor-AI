@@ -1,6 +1,6 @@
 # Local, resumable training on Windows
 
-Arbor is an independent byte-level transformer initialized from random weights.
+Spedicus is an independent byte-level transformer initialized from random weights.
 It does not rely on a cloud language model or paid inference service. This
 experimental training loop repeatedly learns from data that you deliberately
 provide, evaluates it on held-out text, saves improvements, and stops within
@@ -25,7 +25,7 @@ rights, drivers, startup entries, or scheduled tasks are created by the launcher
    [Git for Windows](https://git-scm.com/download/win) (if cloning the repo).
    If GPU training is intended, confirm an up-to-date driver compatible with
    your chosen PyTorch build through the vendor's official support channels.
-2. Open PowerShell in the Arbor-AI folder. Create an isolated environment:
+2. Open PowerShell in the project folder. Create an isolated environment:
 
    ```powershell
    py -3 -m venv .venv

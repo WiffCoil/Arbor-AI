@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import torch
-from arbor import ArborConfig, ArborLM
+from spedicus import SpedicusConfig, SpedicusLM
 
 
 @dataclass(frozen=True)
@@ -300,7 +300,7 @@ def settings_for(args, profile):
 
 def train_loop(args, run_dir, guard):
     profile = PROFILES[args.profile]
-    cfg = ArborConfig(block_size=profile.context, n_layer=profile.layers,
+    cfg = SpedicusConfig(block_size=profile.context, n_layer=profile.layers,
                       n_head=profile.heads, n_embd=profile.dim, dropout=0.0)
     train, val, identity = load_corpora(args, profile.context)
     starts = validation_starts(len(val), profile.context, args.eval_windows)
@@ -319,7 +319,7 @@ def train_loop(args, run_dir, guard):
         torch.cuda.manual_seed(args.seed)
     generator = torch.Generator(device="cpu")
     generator.manual_seed(args.seed + 1)
-    model = ArborLM(cfg).to(profile.device)
+    model = SpedicusLM(cfg).to(profile.device)
     # foreach=False reduces optimizer peak allocator use.
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.1, foreach=False)
     step, best_loss, best_step, bad_evals, last_eval_step = 0, math.inf, -1, 0, -1
