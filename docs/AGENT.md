@@ -10,7 +10,7 @@ are no credits, and after the first download it works offline.
 2. Install [Ollama](https://ollama.com/download).
 3. Double-click `Arbor.cmd` in this folder. (Or run `python Arbor.py`.)
 
-The first start downloads the model, about 6 GB. Your browser then opens at
+The first start downloads the model, about 3 to 7 GB. Arbor then loads it, and your browser then opens at
 http://127.0.0.1:7860. Close the black window to quit.
 
 On Mac or Linux, run `python3 Arbor.py`.
@@ -22,7 +22,8 @@ On Mac or Linux, run `python3 Arbor.py`.
 - Which files in my Documents folder are the biggest?
 - Remember that I like short answers
 
-**Think first** makes it reason before acting. It is slower but better on hard tasks.
+**Thinking** sets when it reasons before acting. *When stuck* does so only after
+something goes wrong. *Always* is slower but can help with puzzles and tricky tasks.
 
 ## Before you rely on it
 
@@ -34,14 +35,26 @@ On Mac or Linux, run `python3 Arbor.py`.
 - Every action is saved in `.arbor/actions.jsonl` in your home folder, and what it
   remembers about you in `.arbor/memory.json`. Both are plain text you can edit or delete.
 
-## Choosing a model
+## If it is slow
 
-| Graphics memory | Command |
-|---|---|
-| About 8 GB | `python Arbor.py` (uses `qwen3.5:9b`) |
-| Less, or replies are slow | `python Arbor.py --model qwen3.5:4b` |
+Look at the line at the top of the page after your first message.
 
-Any Ollama model that lists "tools" works. `--context 8192` also saves memory, but
+- **"not fully on graphics card (slow)"**: part of the model runs on your processor.
+  Close games and other programs that use the graphics card and restart Arbor. If it
+  still says so, use a smaller model.
+- **"all on graphics card"**, but slow: set Thinking to *Never*, or use a smaller model.
+
+Arbor picks its model from the size of your NVIDIA card: `qwen3.5:9b` above 9 GB,
+otherwise `qwen3.5:4b`. The 9B model needs about 8 GB for itself, so on an 8 GB card it
+spills onto the processor. Other brands of card are not detected and get the 4B model.
+To choose for yourself:
+
+```
+python Arbor.py --model qwen3.5:9b
+python Arbor.py --model qwen3.5:2b
+```
+
+Any Ollama model that lists "tools" works. `--context 8192` saves a little memory, but
 Arbor then forgets earlier steps sooner. `--folder` changes where it starts.
 Run `python Arbor.py --help` for the rest.
 

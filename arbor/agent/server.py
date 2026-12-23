@@ -46,9 +46,8 @@ def make_server(agent, port=7860):
                 self._send(200, {
                     "model": agent.llm.model, "folder": str(agent.toolbox.folder),
                     "busy": busy.locked(),
-                    "messages": [{"role": m["role"], "text": m["content"]}
-                                 for m in list(agent.messages)
-                                 if m["role"] != "tool" and m["content"].strip()]})
+                    "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
+                    "messages": list(agent.shown)})
             else:
                 self._send(404, {"error": "Not found"})
 
@@ -82,7 +81,7 @@ def make_server(agent, port=7860):
                 elif not text.strip():
                     self._send(400, {"error": "Empty message"})
                 else:
-                    self._chat(text, bool(data.get("think")))
+                    self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
             finally:
                 busy.release()
 

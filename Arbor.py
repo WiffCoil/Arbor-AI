@@ -13,6 +13,30 @@ from arbor.agent.server import make_server
 from arbor.agent.tools import Toolbox
 
 
+BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
+
+
+def graphics_memory():
+    """Memory of the largest NVIDIA graphics card in GB, or 0 if none is found."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total",
+                              "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=15, check=True).stdout
+        return max(float(line) for line in out.splitlines() if line.strip()) / 1024
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
+def pick_model():
+    """The biggest model that fits entirely on the card. One that spills over onto
+    the processor is several times slower, which matters more than its size."""
+    memory = graphics_memory()
+    model = BIG if memory > 9 else SMALL
+    print(f"Graphics card: {f'{memory:.0f} GB' if memory else 'no NVIDIA card found'}. "
+          f"Using {model}.")
+    return model
+
+
 def ready(llm):
     """Make sure the engine is running and the model is downloaded."""
     if not llm.running():
@@ -40,7 +64,7 @@ def ready(llm):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="qwen3.5:9b", help="any Ollama model that supports tools")
+    parser.add_argument("--model", help="any Ollama model that supports tools (default: chosen to fit your graphics card)")
     parser.add_argument("--folder", default=Path.home() / "Arbor-Workspace",
                         help="folder Arbor starts in")
     parser.add_argument("--context", type=int, default=16384,
@@ -50,12 +74,20 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    llm = Ollama(args.model, args.ollama, args.context)
+    llm = Ollama(args.model or pick_model(), args.ollama, args.context)
+    agent = Agent(llm, Toolbox(args.folder, Path.home() / ".arbor"))
     try:
         ready(llm)
+        # Left over from last time, it would push this one off the graphics card.
+        for other in {BIG, SMALL} - {llm.model}:
+            llm.unload(other)
+        print("Loading the model, so that your first message is quick...", flush=True)
+        agent.warm()
     except ModelError as exc:
         sys.exit(f"\n{exc}")
-    agent = Agent(llm, Toolbox(args.folder, Path.home() / ".arbor"))
+    if llm.on_graphics_card() is False:
+        print("Note: the model is not fully on a graphics card, so replies will be slow.\n"
+              "See \"If it is slow\" in docs/AGENT.md.")
     try:
         server = make_server(agent, args.port)
     except OSError:
@@ -69,7 +101,9 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
+        print("Closing...")
         agent.stop()
+        llm.unload()
     finally:
         server.server_close()
 

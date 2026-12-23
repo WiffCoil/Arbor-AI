@@ -5,17 +5,20 @@ import platform
 from pathlib import Path
 
 from .llm import ModelError
-from .tools import SHELL, SPECS
+from .tools import SHELL, SPECS, WINDOWS
 
 MAX_STEPS = 40
+MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Arbor, an AI agent running on the user's own computer.
 You act through tools. When asked to do something, do it with the tools instead of \
 explaining how. Organizing, sorting or tidying files means moving the real files into \
 subfolders, not writing a list of them. Look before you change things: list a folder or read a file first. \
-After an error, work out why and try another way. Check that the work is really done, \
-then say in a sentence or two what you did. Never claim something you have not done or seen. \
+After an error, work out why and try another way. Finish the whole job yourself: never \
+leave part of it for the user. Check that the work is really done, then say in a sentence or two what you did. Never claim something you have not done or seen. \
 For ordinary conversation or questions, just answer.
+Be quick: do related steps in one command{joiner}, use short relative paths, and keep \
+answers brief unless asked for more.
 
 Computer: {system}. Commands run in {shell}.
 Current folder, where names like notes.txt are looked up: {folder}
@@ -30,6 +33,9 @@ def _size(message):
 def fit(messages, budget):
     """Leave out the oldest steps so that the conversation fits the model.
 
+    Cuts well below the budget when it cuts at all. Any cut makes the model read
+    everything again, so one big cut is much faster than a small one every step.
+
     An assistant message and the results of its tool calls are one step and are
     dropped together. The latest request and the latest step always stay.
     """
@@ -41,9 +47,11 @@ def fit(messages, budget):
             steps.append([message])
     asked = max((i for i, s in enumerate(steps) if s[0]["role"] == "user"), default=0)
     total = sum(_size(m) for m in messages)
+    if total <= budget:
+        return messages
     keep = [True] * len(steps)
     for i, step in enumerate(steps[:-1]):
-        if total <= budget:
+        if total <= budget * 0.6:
             break
         if i != asked:
             keep[i] = False
@@ -55,10 +63,17 @@ class Agent:
     def __init__(self, llm, toolbox):
         self.llm = llm
         self.toolbox = toolbox
-        self.messages = []
+        self.reset()
 
     def reset(self):
-        self.messages = []
+        self.messages = []  # What the model sees; old steps are cut from it.
+        self.shown = []     # The whole conversation, for the page.
+
+    def warm(self):
+        """Load the model and have it read its instructions, ahead of a request."""
+        for _ in self.llm.chat([self._system(), {"role": "user", "content": "hi"}],
+                               SPECS, limit=1):
+            pass
 
     def stop(self):
         self.toolbox.stopping.set()
@@ -67,6 +82,7 @@ class Agent:
     def _system(self):
         text = PROMPT.format(
             system=platform.platform(), shell=Path(SHELL).name,
+            joiner=" separated by ;" if WINDOWS else " joined with &&",
             folder=self.toolbox.folder, home=Path.home(),
             today=datetime.date.today().strftime("%A %d %B %Y"))
         facts = self.toolbox.facts()
@@ -74,17 +90,38 @@ class Agent:
             text += "\n\nWhat you remember about the user:\n" + "\n".join(f"- {f}" for f in facts)
         return {"role": "system", "content": text}
 
-    def ask(self, text, think=False):
-        """Work on a request, yielding events for the page to show."""
+    def ask(self, text, think="auto"):
+        """Work on a request, yielding events for the page to show.
+
+        think: True, False, or "auto" to think only after something goes wrong.
+        """
         self.toolbox.stopping.clear()
         self.messages.append({"role": "user", "content": text})
+        self.shown.append({"role": "user", "text": text})
         try:
             yield from self._work(think)
         except ModelError as exc:
             yield {"type": "error", "text": str(exc)}
 
+    def _show(self, reply):
+        if reply["content"].strip():
+            self.shown.append({"role": "assistant", "text": reply["content"]})
+
+    def _reply(self, messages, think):
+        """One reply from the model. If it thinks for too long, have it just answer."""
+        used = 0
+        pieces = self.llm.chat(messages, SPECS, think)
+        for piece in pieces:
+            used += len(piece.get("thinking") or "")
+            if used > MAX_THINKING:
+                pieces.close()
+                yield from self.llm.chat(messages, SPECS, False)
+                return
+            yield piece
+
     def _work(self, think):
         stopping = self.toolbox.stopping
+        trouble = silent = False
         for _ in range(MAX_STEPS):
             if stopping.is_set():
                 yield {"type": "stopped"}
@@ -92,9 +129,11 @@ class Agent:
             system = self._system()
             # Room for the reply and the tool list; about 3 characters per token.
             budget = int(self.llm.context * 0.7) * 3 - _size(system)
+            self.messages = fit(self.messages, budget)
             reply = {"role": "assistant", "content": ""}
             calls = []
-            for piece in self.llm.chat([system] + fit(self.messages, budget), SPECS, think):
+            thinking = False if silent else trouble if think == "auto" else think
+            for piece in self._reply([system] + self.messages, thinking):
                 if stopping.is_set():
                     break
                 if piece.get("thinking"):
@@ -107,16 +146,22 @@ class Agent:
             if stopping.is_set():
                 if reply["content"]:
                     self.messages.append(reply)
+                    self._show(reply)
                 yield {"type": "stopped"}
                 return
+            if not calls and not reply["content"].strip() and not silent:
+                silent = True  # It only thought. Ask once more, for an answer this time.
+                continue
             if calls:
                 reply["tool_calls"] = calls
             self.messages.append(reply)
+            self._show(reply)
             if not calls:
                 if not reply["content"].strip():
                     yield {"type": "error", "text": "The model gave an empty reply. Try asking again."}
                 yield {"type": "done"}
                 return
+            trouble = False
             for call in calls:
                 name = call["function"]["name"]
                 args = call["function"].get("arguments") or {}
@@ -126,5 +171,6 @@ class Agent:
                     yield {"type": "tool", "name": name, "args": args}
                     worked, result = self.toolbox.run(name, args)
                     yield {"type": "result", "ok": worked, "text": result}
+                trouble = trouble or not worked
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
         yield {"type": "error", "text": f"Paused after {MAX_STEPS} steps. Say \"continue\" to carry on."}

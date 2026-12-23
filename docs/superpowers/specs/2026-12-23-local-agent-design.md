@@ -22,8 +22,11 @@ The from-scratch model and its scripts are a separate project and stay as is.
 
 - Python 3.10+ standard library only. Ollama's native `/api/chat` is used because
   it honours the context size (`num_ctx`).
-- Default model `qwen3.5:9b`, aimed at 8 GB graphics cards (assumed from the
-  existing docs). `--model` changes it.
+- The default model is the largest that fits entirely on the graphics card:
+  `qwen3.5:9b` above 9 GB, otherwise `qwen3.5:4b`. `--model` changes it.
+- The model reads its instructions before the browser opens, and old steps are cut in
+  big chunks, because re-reading is the main avoidable delay.
+- It thinks only after a failed action by default; thinking costs 2 to 3 times as long.
 - No approval prompts. Every action passes through `Toolbox.run`, which calls one
   `approve` function that currently always says yes. That is where guardrails go.
 - Actions are logged to `~/.arbor/actions.jsonl`. Work starts in
