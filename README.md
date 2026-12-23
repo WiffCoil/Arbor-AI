@@ -1,13 +1,30 @@
 # Spedicus AI
 
-This repository holds two things:
+An AI agent that runs on your own PC. It works with your files, runs programs, looks things up
+online, remembers what you tell it and can talk out loud. It uses a free open model, so there
+are no accounts, credits or subscriptions, and your chats stay on your PC.
 
-- **[Spedicus agent](docs/AGENT.md): an AI agent that runs on your own PC.** It reads and
-  writes files, runs commands, looks things up online and remembers things, using a free open
-  model. No credits. What is planned next is on the [task board](docs/ROADMAP.md).
-  Install Python and [Ollama](https://ollama.com/download), then double-click `Spedicus.cmd`.
-- **Spedicus's own language model**, trained from scratch as a learning project. It is
-  described below and is separate from the agent.
+## Get it (Windows)
+
+1. [Download it](https://github.com/WiffCoil/Arbor-AI/archive/refs/heads/main.zip). Right-click the
+   file, choose **Extract All**, and open the new folder.
+2. Double-click `Spedicus.cmd`. If Windows warns about an unknown program, choose **More info**,
+   then **Run anyway**.
+3. Say yes when it offers to install [Python](https://www.python.org/downloads/) and
+   [Ollama](https://ollama.com/download), the two free programs it needs.
+
+The first start downloads the model, about 3 to 7 GB. After that your browser opens by itself.
+An NVIDIA graphics card with 8 GB or more is best. It works without one, but slowly.
+
+**Know this first:** Spedicus does what you ask without checking with you first, and it can change
+or delete anything you can. Small models also make mistakes. Keep backups of files you care about.
+
+- [Guide](docs/AGENT.md): what it can do, making it faster, voice, guests
+- [How it learns](docs/LEARNING.md)
+- [Task board](docs/ROADMAP.md)
+
+The rest of this page is about a separate learning project in the same repository: a language
+model trained from scratch.
 
 # Independent local language model (experimental v0.6)
 

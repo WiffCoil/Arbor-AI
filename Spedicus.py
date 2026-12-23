@@ -1,5 +1,6 @@
 """Start Spedicus's local agent and open it in your browser."""
 import argparse
+import os
 import shutil
 import socket
 import sqlite3
@@ -63,10 +64,31 @@ def own_address():
             return "127.0.0.1"
 
 
+def find_ollama():
+    """Ollama's program, also if it was installed a moment ago and is not on the path yet."""
+    installed = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe"
+    return shutil.which("ollama") or (str(installed) if installed.is_file() else None)
+
+
+def install_ollama():
+    """Offer to install Ollama with Windows's own installer. Returns the program or None."""
+    winget = shutil.which("winget")
+    if not winget:
+        return None
+    print("Spedicus needs Ollama, a free program that runs AI models on your PC.")
+    try:
+        if input("Install it now? [Y/n] ").strip().lower() not in ("", "y", "yes"):
+            return None
+    except EOFError:  # Nobody is there to answer.
+        return None
+    subprocess.run([winget, "install", "-e", "--id", "Ollama.Ollama"], check=False)
+    return find_ollama()
+
+
 def ready(llm):
     """Make sure the engine is running and the model is downloaded."""
     if not llm.running():
-        program = shutil.which("ollama")
+        program = find_ollama() or install_ollama()
         if not program:
             sys.exit("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
                      "Install it from https://ollama.com/download, then start Spedicus again.")
