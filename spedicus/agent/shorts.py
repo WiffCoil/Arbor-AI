@@ -34,8 +34,9 @@ SHOTS = {"type": "object", "required": ["title", "show", "caption", "hashtags"],
     "title": {"type": "string"}, "caption": {"type": "string"},
     "hashtags": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
     "show": {"type": "array", "items": {"type": "string"}}}}
-VERDICTS = {"type": "object", "required": ["wrong"], "properties": {
-    "wrong": {"type": "array", "items": {"type": "integer"}}}}
+VERDICTS = {"type": "object", "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
+    "type": "object", "required": ["line", "reason", "right"], "properties": {
+        "line": {"type": "integer"}, "reason": {"type": "string"}, "right": {"type": "boolean"}}}}}}
 CHOICES = {"type": "object", "required": ["pictures"], "properties": {
     "pictures": {"type": "array", "items": {"type": "integer"}}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
@@ -202,23 +203,25 @@ class Line:
         return script
 
     def check(self, script, facts):
-        """Drop lines that the notes do not support."""
-        if not facts:
-            return script
-        self.box.tell("3. Checking the script against the facts.")
+        """Drop lines that the notes do not support, or without notes, that the model doubts itself."""
+        self.box.tell("3. Checking the script against the facts." if facts else "3. Checking the script.")
         listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(script["lines"], 1))
-        verdict = self.ask("You check facts. Compare each numbered line with the notes. A line is wrong if it states a "
-                           "number, name or fact that the notes contradict or do not contain. Opinions and "
-                           "general remarks are fine.",
-                           f"<notes>\n{facts[:9000]}\n</notes>\n\nLines:\n{listed}\n\nNumbers of the wrong lines:", VERDICTS)
-        wrong = {n for n in verdict["wrong"] if 1 <= n <= len(script["lines"])}
+        rule = ("Compare each numbered line with the notes. A line is wrong if it states a number, name or fact that "
+                "the notes contradict or do not contain." if facts else
+                "Someone who tends to make things up wrote these lines. A line is wrong if it states something false, "
+                "or a cause or detail that is not well known to be true.")
+        notes = f"<notes>\n{facts[:9000]}\n</notes>\n\n" if facts else ""
+        verdict = self.ask(f"You check facts strictly. {rule} Opinions and general remarks are fine. For each line, first "
+                           "give the reason in a few words, then the verdict.",
+                           f"{notes}Lines:\n{listed}", VERDICTS)
+        wrong = {v["line"] for v in verdict["lines"] if not v["right"] and 1 <= v["line"] <= len(script["lines"])}
         kept = [l for n, l in enumerate(script["lines"], 1) if n not in wrong]
         if wrong and len(kept) >= 3:
-            self.notes.append("Left out because the sources did not support it: "
+            self.notes.append("Left out because the check did not support it: "
                               + " ".join(script["lines"][n - 1]["say"] for n in sorted(wrong)))
             script["lines"] = kept
         elif wrong:
-            self.notes.append("Check the script: the sources did not support several of its lines.")
+            self.notes.append("Check the script: several of its lines could not be confirmed.")
         return script
 
     def plan(self, text):

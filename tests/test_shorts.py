@@ -87,7 +87,9 @@ class ShortTests(Base):
         self.assertIn("colored backgrounds", line.notes[0])
 
     def test_unsupported_lines_are_left_out(self):
-        line = self.line({"wrong": [2, 99]}, {"wrong": [1, 2, 3]})
+        def wrong(*lines):
+            return {"lines": [{"line": n, "reason": "", "right": n not in lines} for n in (1, 2, 3, 4, 99)]}
+        line = self.line(wrong(2, 99), wrong(1, 2, 3))
         script = line.check(json.loads(json.dumps(SCRIPT)), "Octopuses have three hearts.")
         self.assertEqual(len(script["lines"]), 3)
         self.assertIn("nine lives", line.notes[0])
