@@ -202,6 +202,34 @@ class LoopTests(Base):
             list(Agent(model, self.box).ask("go", think))
             self.assertEqual(model.thought, expected)
 
+    def test_a_false_claim_is_checked(self):
+        lie = [{"content": "I've created a file called note.txt for you."}]
+        model = FakeModel(lie, [call("write_file", path="note.txt", content="x")], [{"content": "Now it is there."}])
+        events = [e["type"] for e in Agent(model, self.box).ask("make a note")]
+        self.assertEqual(events, ["text", "check", "tool", "result", "text", "done"])
+        self.assertTrue((self.box.folder / "note.txt").exists())
+        model = FakeModel(lie)  # Insists. Asked only once, so that it cannot go on for ever.
+        self.assertEqual([e["type"] for e in Agent(model, self.box).ask("go")], ["text", "check", "text", "done"])
+
+    def test_a_claimed_file_must_exist(self):
+        said = [{"content": "I've created the file note.txt in your folder."}]
+        model = FakeModel([call("run_command", command="echo hello")], said, [{"content": "It was not made."}])
+        self.assertIn("check", [e["type"] for e in Agent(model, self.box).ask("go")])
+        self.assertIn("note.txt", model.seen[2][-1]["content"])
+        place = self.box.folder / "deep" / "note.txt"  # Named in full by the action, so it is found.
+        model = FakeModel([call("write_file", path=str(place), content="x")], said)
+        self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("go")])
+        model = FakeModel([call("run_command", command="echo hello")], [{"content": "I deleted the file old.txt."}])
+        self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("go")])
+
+    def test_true_and_harmless_statements_are_not_checked(self):
+        model = FakeModel([call("write_file", path="a.txt", content="x")], [{"content": "I created a.txt."}])
+        self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("go")])
+        for text in ("I have not created a file.", "I made a mistake. Oaks live longer.", "I've written a poem about trees.",
+                     "I could create a file for you.", "You created a file called a.txt.", "Shall I save it to a file?"):
+            model = FakeModel([{"content": text}])
+            self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("go")], text)
+
     def test_going_in_circles_is_noticed_and_stopped(self):
         model = FakeModel([call("run_command", command="echo same")], [call("list_files")],
                           [call("run_command", command="echo same")], [{"content": "Finished."}])

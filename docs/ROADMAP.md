@@ -14,6 +14,11 @@
 1. **Image generation**: which model fits depends on the graphics card
 2. **Training the model itself**: see [LEARNING.md](LEARNING.md) for what is still needed
 
+## Ideas worth trying
+- **Reading scans and photos of text** into the library, with [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
+- **Making pictures larger and sharper**, by opening them in [Upscayl](https://github.com/upscayl/upscayl)
+- **Testing Spedicus for weak spots** with [garak](https://github.com/NVIDIA/garak), which works with Ollama
+
 ## Paused
 - **Guest access from the internet**: for now, friends download their own copy instead
 

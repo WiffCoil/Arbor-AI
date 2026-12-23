@@ -2,6 +2,7 @@
 import datetime
 import json
 import platform
+import re
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -14,6 +15,19 @@ MAX_REPEATS = 4  # Times it may do exactly the same thing with the same outcome.
 LOOKING = {"list_files", "read_file", "search_library"}  # Fine to repeat.
 AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it again will not help. "
          "Find the mistake in it, then do it a different way.]")
+# Tools that change nothing. A claim to have changed something needs another one to have worked.
+HARMLESS = LOOKING | {"math", "web_search", "read_page"}
+CLAIM = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written|"
+                   r"deleted|removed|moved|renamed|edited|updated|changed|fixed|copied|sorted|organi[sz]ed|added)\b"
+                   r"[^.!?\n]{0,80}?(?:\bfiles?\b|\bfolders?\b|\bscripts?\b|\blibrary\b|[\w-]\.[a-z]\w{1,4}\b)", re.I)
+CHECK = ("[Automatic check, not from the user: you said you changed something, but no action that changes "
+         "anything has worked since their last message. If it still needs doing, do it now with a tool. "
+         "If not, tell the user plainly that it was not done.]")
+MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written)\b"
+                  r"[^.!?\n]{0,80}?([\w-]+\.[a-z]\w{1,4})\b", re.I)
+MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
+           "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
+           "tool, or tell the user plainly that it was not done.]")
 MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Spedicus, an AI agent running on the user's own computer.
@@ -178,8 +192,18 @@ class Agent:
             text += "\n\nWhat you remember about the user, and corrections they gave you:\n" + "\n".join(f"- {f}" for f in facts)
         if self.toolbox.private:
             text += ("\n\nThis is a private chat. Nothing is remembered, and the current folder is deleted "
-                     "when it ends. A file the user wants to keep must be saved somewhere else; say so.")
+                     "when it ends. If asked to remember something, just say that a private chat forgets it; "
+                     "do not make a file for it on your own. Files the user asks for are fine: write exactly "
+                     "what they ask, in the current folder unless they name another place.")
         return {"role": "system", "content": text}
+
+    def _doubt(self, text, changed, used):
+        """What to tell the model if it says it did something that did not happen."""
+        if not changed:
+            return CHECK if CLAIM.search(text) else None
+        for name in MADE.findall(text):
+            if name not in used and not (self.toolbox.folder / name).exists():
+                return MISSING.format(name)
 
     def ask(self, text, think="auto"):
         """Work on a request, yielding events for the page to show.
@@ -221,8 +245,8 @@ class Agent:
 
     def _work(self, think):
         stopping = self.toolbox.stopping
-        trouble = silent = False
-        done = Counter()
+        trouble = silent = checked = changed = False
+        done, used = Counter(), ""
         for _ in range(MAX_STEPS):
             if stopping.is_set():
                 yield {"type": "stopped"}
@@ -260,6 +284,11 @@ class Agent:
             if not calls:
                 if not reply["content"].strip():
                     yield {"type": "error", "text": "The model gave an empty reply. Try asking again."}
+                elif not checked and (problem := self._doubt(reply["content"], changed, used)):
+                    checked = trouble = True
+                    self.messages.append({"role": "user", "content": problem})
+                    yield {"type": "check"}
+                    continue
                 yield {"type": "done"}
                 return
             trouble = False
@@ -277,6 +306,10 @@ class Agent:
                                                 for k, v in dict(args).items()}
                                        if isinstance(args, dict) else {}})
                 trouble = trouble or not worked
+                if worked and name not in HARMLESS:
+                    changed = True
+                    if name not in ("run_command", "run_python"):  # Those can work and still make nothing.
+                        used += json.dumps(args, ensure_ascii=False)
                 if name not in LOOKING:
                     action = json.dumps([name, args, result], sort_keys=True)
                     done[action] += 1

@@ -49,7 +49,8 @@ of its own. Closing the chat, opening another one or closing the page deletes th
 folder. If the PC crashes, the folder is deleted the next time Spedicus starts.
 
 - To keep a file, ask for it somewhere else, such as your Desktop.
-- Files it changes outside its folder stay changed.
+- Files it changes or makes outside its folder stay. It is told not to do that unless you name the
+  place, but nothing blocks it, so check the steps it shows if that matters.
 - Websites and your internet provider can still see searches and page visits.
 
 ## Appearance
@@ -181,6 +182,9 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
+
+If it says it changed a file when no such action worked, or that it made a file that is not there,
+it is told to do it or take it back. This catches common wordings, not every false claim.
 
 It notices when it repeats the same action with the same result: it is told so, and after four
 times it stops. Shell commands that rename or move files are

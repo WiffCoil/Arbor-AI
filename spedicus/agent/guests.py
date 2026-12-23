@@ -247,7 +247,7 @@ def make_guest_server(llm, desk, home, suggestions, code, host="0.0.0.0", port=7
                 clock.start()
                 watching = True
                 for event in agent.ask(text, False):
-                    if event["type"] in ("thinking", "tool", "result") or not watching:
+                    if event["type"] in ("thinking", "tool", "result", "check") or not watching:
                         continue
                     if event["type"] == "error":
                         event = {"type": "error", "text": "Something went wrong. Try again."}
