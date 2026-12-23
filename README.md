@@ -4,6 +4,10 @@ An AI agent that runs on your own PC. It works with your files, runs programs, l
 online, remembers what you tell it and can talk out loud. It uses a free open model, so there
 are no accounts, credits or subscriptions, and your chats stay on your PC.
 
+Under **World** it lives in a 3D place of its own: it chooses its body, builds, brings in 3D models,
+learns from what works and slowly gets a character, which it also has in your chats. You can walk
+around there and talk to it.
+
 ## Get it (Windows)
 
 1. [Download it](https://github.com/WiffCoil/Arbor-AI/archive/refs/heads/main.zip). Right-click the

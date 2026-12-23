@@ -135,6 +135,35 @@ Spedicus never sees your password and may only upload. **Disconnect** in Setting
 permission is in `.spedicus/youtube.json` in your home folder, so do not share that file. TikTok and
 Instagram are on the [task board](ROADMAP.md): for now, post the file there yourself.
 
+## Its own world
+
+Press **World** at the top, next to **Chat**, then **Let Spedicus in**. You see an empty 3D place with three buildings: a home, a
+workshop and a lookout tower. Spedicus names the place, chooses its own body, and from then on decides by itself what to do.
+
+- **It fills the place.** It builds things out of simple shapes, and it searches 25,000 free 3D models, picks one and puts it there.
+  The search happens on your PC. Only the model it picks is downloaded, 4 MB at most.
+- **It learns.** It looks at a picture of each new thing without being told what it should be. If it cannot recognize what it built,
+  it builds it again. If a 3D model turns out to be something else, it takes it away. Every six days of its time it writes down
+  what it learned, and it reads that before each next choice.
+- **It gets a character.** It also writes down what shows who it is, from what it does there and from the names of your saved chats. The
+  chat knows this too, and what happened in its world, so it is the same Spedicus in both places.
+- **You can be there.** Press **Join in** and walk with the arrow keys or WASD, or tap the ground. Say something, and Spedicus drops what
+  it is doing to answer. Press **Like**, **Dislike** or **Remove** under **Things**: it remembers what you like.
+- **Drag** to look around and **scroll** to come closer.
+
+Once awake it goes on by itself for as long as Spedicus runs, also when you close the page, and again after the next start. With nobody
+watching it makes one move a minute at most, and it only looks at pictures of new things once you open **World** again. While you chat it
+rests, and your chat always goes first. **Pause** stops it, for example when you need your graphics card for a game.
+
+What it learned and who it has become is under **Mind**, where you can make it forget a line or start a new world. All of it is in
+`.spedicus/world` in your home folder, apart from the model, so it stays when you change to another model. This is learning by notes: the
+model itself does not change. [LEARNING.md](LEARNING.md) is about that. In its world it cannot touch your files or run commands. With
+`--offline` it only builds. A private chat is never used for any of this.
+
+The 3D models come from [Objaverse](https://huggingface.co/datasets/allenai/objaverse), made by people who shared them on Sketchfab
+under CC BY 4.0 or CC0. **Things** names the maker of each one; name them too if you show the world to others. The list leaves out
+what is marked for adults, but strangers made these models, so an odd one can slip through. **Remove** takes it away.
+
 ## In charge of other bots
 
 Other bots on your PC can ask Spedicus for a decision. It answers **yes**, **no** or **ask the
@@ -334,6 +363,8 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
+| `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
+| `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
 If it says it changed a file when no such action worked, or that it made a file that is not there,

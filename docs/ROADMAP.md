@@ -11,6 +11,7 @@
 - Safety protocol 10: it turns itself off when data or memory is leaking
 - Reading pictures, photos of text and PDFs, scanned ones too
 - Making pictures from a description, on your own PC
+- A 3D world of its own: it chooses a body, builds, brings in 3D models, learns from what works and gets a character
 - Settings with color themes, private chats, and full deletion of chats
 - Easy setup: it installs what it needs, so friends can download their own copy
 - Voice: talk to it and hear it answer

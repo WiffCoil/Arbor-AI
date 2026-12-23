@@ -11,9 +11,11 @@ from urllib.parse import parse_qs, urlsplit
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
+from .world import World
 from .youtube import PostError
 
 PAGE = Path(__file__).with_name("page.html")
+WORLD, THREE = PAGE.with_name("world.html"), PAGE.with_name("three")
 MAX_UPLOAD = 2_000_000_000
 MAX_REQUEST = 1_000_000
 
@@ -22,18 +24,20 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
     """desk and suggestions come from guests.py, if guests are let in."""
     desk = desk or Desk()
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
+    world = World(agent, desk, agent.toolbox.home / "world")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
-        def _send(self, status, body, kind="application/json"):
+        def _send(self, status, body, kind="application/json", **more):
             raw = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", f"{kind}; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Frame-Options", "DENY")
+            for name, value in {"X_Frame_Options": "DENY", **more}.items():
+                self.send_header(name.replace("_", "-"), value)
             self.end_headers()
             self.wfile.write(raw)
 
@@ -95,6 +99,21 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(200, PAGE.read_bytes(), "text/html")
             elif url.path == "/api/state":
                 self._state()
+            elif url.path == "/world":  # It shows 3D models made by strangers, so it may load nothing from elsewhere.
+                self._send(200, WORLD.read_bytes(), "text/html", X_Frame_Options="SAMEORIGIN", Content_Security_Policy="default-src 'none'; script-src 'self' "
+                           "'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:")
+            elif url.path.startswith("/three/"):  # The drawing library Three.js.
+                name = url.path[len("/three/"):]
+                file = next((f for f in THREE.rglob("*.js") if f.relative_to(THREE).as_posix() == name), None)
+                self._send(200, file.read_bytes(), "text/javascript") if file else self._send(404, {"error": "Not found"})
+            elif url.path == "/api/world":
+                self._send(200, world.view(parse_qs(url.query).get("have", [""])[0]))
+            elif url.path == "/api/world/model":
+                file = world.model(parse_qs(url.query).get("id", [""])[0])
+                try:
+                    self._send(200, file.read_bytes(), "model/gltf-binary")
+                except (AttributeError, OSError):
+                    self._send(404, {"error": "Not found"})
             elif url.path == "/api/boss":
                 state = boss.state()
                 which = parse_qs(url.query).get("id", [""])[0]
@@ -156,6 +175,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     return self._send(400, {"error": str(exc)})
             if self.path == "/api/boss":
                 return self._boss(data)
+            if self.path == "/api/world":
+                return self._world(data, text)
             if self.path == "/api/close":  # The page with a private chat was closed.
                 if agent.toolbox.private:
                     if desk.lock.locked() and not desk.guest:
@@ -216,6 +237,27 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(500, {"error": f"The saved chats could not be used: {exc}"})
             finally:
                 desk.leave()
+
+        def _world(self, data, text):
+            """What the owner does in Spedicus's world."""
+            try:
+                if text:
+                    world.hear(text, data.get("at"))
+                if data.get("new") is True:
+                    world.start_over()
+                if isinstance(data.get("awake"), bool):
+                    world.live(data["awake"])
+                if isinstance(data.get("picture"), str):
+                    world.picture(data.get("thing"), data["picture"])
+                if isinstance(data.get("like"), bool):
+                    world.rate(data.get("thing"), data["like"])
+                if isinstance(data.get("forget"), str):
+                    world.forget(data["forget"])
+                if data.get("remove") is True:
+                    world.remove(data.get("thing"))
+                self._send(200, world.view(data.get("have")))
+            except (ValueError, OSError) as exc:
+                self._send(400, {"error": str(exc)})
 
         def _boss(self, data):
             """Questions from other bots, and the owner's rules and corrections."""
@@ -286,4 +328,6 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     watching = False
                     agent.stop()
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.world = world
+    return server
