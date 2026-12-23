@@ -160,6 +160,7 @@ def main():
     except OSError:
         sys.exit(f"Port {args.port} is in use. Spedicus may already be open; "
                  f"if not, try: python Spedicus.py --port {args.port + 1}")
+    toolbox.clear_private()
     address = f"http://127.0.0.1:{args.port}"
     print(f"Spedicus is running at {address}\n"
           "It acts without asking first. Press Ctrl+C here to quit.", flush=True)
@@ -178,6 +179,8 @@ def main():
     except KeyboardInterrupt:
         print("Closing...")
         agent.stop()
+        if toolbox.private:
+            agent.reset()
         llm.unload()
     finally:
         server.server_close()

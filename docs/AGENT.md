@@ -35,8 +35,28 @@ it, or type a folder name to file it under. A folder appears when a chat is in i
 it is empty. Search looks inside the chats too.
 
 They are stored in `.spedicus/chats.db` in your home folder. Copy that file to back them up.
-Deleting a chat does not remove what it left elsewhere: the action log, or an example you saved
-with *Good answer*.
+
+**Delete chat** at the top removes the open chat. It also removes it from the action log and from
+the examples you saved with *Good answer*. Files it made for you stay, and so does anything it
+remembered; ask it to forget that. **Settings** has a button that deletes every chat. Log entries
+from before this feature are only removed by *Delete all chats*.
+
+## Private chats
+
+**New private chat** works like a private browser window. The chat is never saved, nothing is
+logged or remembered, and Spedicus does not use what it remembers about you. It works in a folder
+of its own. Closing the chat, opening another one or closing the page deletes the chat and that
+folder. If the PC crashes, the folder is deleted the next time Spedicus starts.
+
+- To keep a file, ask for it somewhere else, such as your Desktop.
+- Files it changes outside its folder stay changed.
+- Websites and your internet provider can still see searches and page visits.
+
+## Appearance
+
+**Settings** has dark, light and same-as-my-PC modes, 23 color themes, and a slider for your own.
+Your choice is kept in the browser. To add a theme, add a line to `COLORS` in
+`spedicus/agent/page.html`.
 
 ## Talking to it
 
@@ -108,7 +128,7 @@ refuse some things; when it does, it should say so plainly.
   of anything you care about.
 - Small local models make mistakes and sometimes say a job is done when it is not.
   Click a step to see what really happened.
-- Every action is saved in `.spedicus/actions.jsonl` in your home folder, and what it
+- Every action outside a private chat is saved in `.spedicus/actions.jsonl` in your home folder, and what it
   remembers about you in `.spedicus/memory.json`. Both are plain text you can edit or delete.
 
 ## If it is slow

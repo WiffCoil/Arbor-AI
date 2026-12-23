@@ -103,7 +103,11 @@ class Agent:
         toolbox.reader = self._read_aside
         self.reset()
 
-    def reset(self, folder=""):
+    def reset(self, folder="", private=False):
+        if self.toolbox.private:
+            self.toolbox.end_private()
+        if private:
+            self.toolbox.start_private()
         self.chat, self.folder = None, folder  # A new chat gets its id once it has a message.
         self.messages = []  # What the model sees; old steps are cut from it.
         self.shown = []     # The whole conversation, for the page.
@@ -111,11 +115,20 @@ class Agent:
     def open(self, chat):
         """Carry on with a saved conversation."""
         folder, messages, shown = self.chats.load(chat)
+        self.reset()
         self.chat, self.folder, self.messages, self.shown = chat, folder, messages, shown
 
     def _save(self):
-        if self.chats:
+        if self.chats and not self.toolbox.private:
             self.chat = self.chats.save(self.chat, self.folder, self.messages, self.shown)
+        self.toolbox.chat = self.chat
+
+    def delete(self, chat=None):
+        """Delete a saved chat and its traces in the log and examples, or all of them."""
+        self.chats.delete(chat)
+        self.toolbox.wipe(chat)
+        if not self.toolbox.private and (chat is None or chat == self.chat):
+            self.reset()
 
     def _read_aside(self, text, question):
         """Answer a question about a text in a separate exchange without tools."""
@@ -130,12 +143,14 @@ class Agent:
         A note is remembered from now on. The conversation is saved on this
         computer as an example that a model could be trained on later.
         """
+        if self.toolbox.private:
+            raise ValueError("Nothing is saved in a private chat.")
         if not self.messages or self.messages[-1]["role"] != "assistant":
             raise ValueError("There is no finished answer to rate.")
         note = " ".join(note.split())[:300]
         if note:
             self.toolbox.remember(note)
-        entry = {"time": datetime.datetime.now().isoformat(timespec="seconds"),
+        entry = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "chat": self.chat,
                  "model": self.llm.model, "good": bool(good), "note": note,
                  "messages": self.messages}
         with open(self.toolbox.home / "feedback.jsonl", "a", encoding="utf-8") as f:
@@ -161,6 +176,9 @@ class Agent:
         facts = self.toolbox.facts()
         if facts:
             text += "\n\nWhat you remember about the user, and corrections they gave you:\n" + "\n".join(f"- {f}" for f in facts)
+        if self.toolbox.private:
+            text += ("\n\nThis is a private chat. Nothing is remembered, and the current folder is deleted "
+                     "when it ends. A file the user wants to keep must be saved somewhere else; say so.")
         return {"role": "system", "content": text}
 
     def ask(self, text, think="auto"):

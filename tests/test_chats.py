@@ -1,5 +1,9 @@
 import json
+import os
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -85,6 +89,94 @@ class ChatServerTests(ServerTests):
         self.agent.llm = FakeModel(ModelError("gone"))
         self.post("/api/chat", message="hello?")
         self.assertEqual(self.agent.chats.list()[0]["title"], "hello?")
+
+
+class PrivateTests(ServerTests):
+    def setUp(self):
+        super().setUp()
+        self.agent.chats = Chats(self.root / "chats.db")
+        self.home, self.work = self.root / "home", self.box.folder
+        self.box.remember("Likes tea")
+
+    post = ChatServerTests.post
+
+    def everything_saved(self):
+        self.agent.chats.list()
+        return b"".join(p.read_bytes() for p in self.root.rglob("*") if p.is_file())
+
+    def test_private_chat_leaves_nothing_behind(self):
+        kept = self.work / "mine.txt"
+        kept.write_text("mine")
+        self.agent.llm = FakeModel([call("write_file", path="a.txt", content="zebra-secret")],
+                                   [call("run_command", command="echo zebra-secret")],
+                                   [call("remember", fact="zebra-secret")], [{"content": "zebra-secret"}])
+        self.assertTrue(self.post("/api/new", private=True)[1]["private"])
+        folder = self.box.folder
+        self.assertEqual(folder.parent, self.home / "private")
+        self.post("/api/chat", message="my zebra-secret", private=True)
+        self.assertEqual((folder / "a.txt").read_text(), "zebra-secret")
+        self.assertNotIn("Likes tea", self.agent.llm.seen[0][0]["content"])
+        self.assertIn("private chat", self.agent.llm.seen[0][0]["content"])
+        self.assertIn("no tool called remember", self.agent.llm.seen[3][-1]["content"])
+        self.assertEqual(self.post("/api/feedback", good=True)[0], 400)
+        self.assertEqual(self.agent.chats.list(), [])
+        self.assertEqual(self.post("/api/close")[0], 200)
+        self.assertFalse(folder.exists())
+        self.assertNotIn(b"zebra", self.everything_saved())
+        self.assertEqual((self.agent.messages, self.agent.shown, self.box.folder), ([], [], self.work))
+        self.assertEqual(kept.read_text(), "mine")
+        self.assertIn("remember", [s["function"]["name"] for s in self.box.specs])
+
+    def test_a_private_message_is_never_saved_by_mistake(self):
+        self.post("/api/new", private=True)
+        self.post("/api/close")
+        self.assertEqual(self.post("/api/chat", message="secret", private=True)[0], 409)
+        self.post("/api/new", private=True)
+        self.assertEqual(self.post("/api/chat", message="not private")[0], 409)
+        self.assertEqual(self.agent.messages, [])
+
+    def test_closing_leaves_ordinary_chats_alone(self):
+        self.post("/api/chat", message="hi")
+        self.post("/api/close")
+        self.assertEqual(len(self.agent.messages), 2)
+        saved = self.agent.chat
+        self.post("/api/new", private=True)
+        folder = self.box.folder
+        self.post("/api/open", chat=saved)  # Leaving for another chat also ends it.
+        self.assertFalse(folder.exists() or self.box.private)
+
+    def test_closing_while_it_works_stops_it(self):
+        self.post("/api/new", private=True)
+        folder = self.box.folder
+        self.agent.llm = FakeModel([call("run_command", command=f'"{sys.executable}" -c "import time; time.sleep(30)"'
+                                         if os.name != "nt" else "Start-Sleep 30")])
+        thread = threading.Thread(target=self.post, args=("/api/chat",), kwargs={"message": "go", "private": True})
+        start = time.monotonic()
+        thread.start()
+        time.sleep(1)
+        self.post("/api/close")
+        thread.join(10)
+        self.assertLess(time.monotonic() - start, 15)
+        self.assertFalse(self.box.private)
+        self.assertFalse(folder.exists())
+
+    def test_deleting_a_chat_removes_its_traces(self):
+        ids = []
+        for word in ("zebra", "horse"):
+            self.agent.llm = FakeModel([call("list_files", path=f"{word}-folder")], [{"content": word}])
+            self.post("/api/new")
+            self.post("/api/chat", message=f"about {word}")
+            self.post("/api/feedback", good=True)
+            ids.append(self.agent.chat)
+        self.post("/api/delete", chat=ids[0])
+        left = self.everything_saved()
+        self.assertNotIn(b"zebra", left)
+        self.assertIn(b"horse", (self.home / "actions.jsonl").read_bytes())
+        self.assertIn(b"horse", (self.home / "feedback.jsonl").read_bytes())
+        self.assertEqual(self.agent.chat, ids[1])
+        self.assertEqual(self.post("/api/delete-all")[1]["chats"], [])
+        self.assertNotIn(b"horse", self.everything_saved())
+        self.assertEqual(self.box.facts(), ["Likes tea"])
 
 
 del ServerTests  # Otherwise it would run here a second time.
