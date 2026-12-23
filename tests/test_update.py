@@ -130,7 +130,8 @@ class UpdateTests(unittest.TestCase):
         env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home)}
         env.pop("SPEDICUS_LAUNCHED", None)
         start = ["cmd", "/c", str(self.folder / "Spedicus.cmd")] if sys.platform == "win32" else [sys.executable, str(self.folder / "Spedicus.py")]
-        self.out = open(self.root / "out.txt", "ab")
+        # Each window has a file of its own: on Windows, programs that share one write over each other's lines.
+        self.out = open(self.root / f"out-{len(self.windows()):02}.txt", "wb")
         self.addCleanup(self.out.close)
         self.process = subprocess.Popen([*start, "--no-browser", "--no-leak-check", "--model", "fake", "--ollama", self.net.address,
                                          "--port", str(self.port), *more], env=env, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out, start_new_session=True)
@@ -144,8 +145,12 @@ class UpdateTests(unittest.TestCase):
                 self.process.terminate()
             self.process.wait(20)
 
+    def windows(self):
+        """What each window said."""
+        return [path.read_text(encoding="utf-8", errors="replace") for path in sorted(self.root.glob("out-*.txt"))]
+
     def said(self):
-        return (self.root / "out.txt").read_text(encoding="utf-8", errors="replace")
+        return "\n".join(self.windows())
 
     def ask(self, path="/api/update", body=None, kind="application/json"):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
@@ -281,7 +286,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(code, update.NOT_ITS_FAULT)
         self.process = first
         self.assertEqual(self.after(run)["made"], 2000)
-        self.assertEqual(self.said().count("in another window"), update.TRIES + 1)
+        self.assertEqual(["in another window" in said for said in self.windows()], [False] + [True] * (update.TRIES + 1), self.windows())
 
     def test_going_back_when_nothing_can_be_noted(self):
         self.start()
