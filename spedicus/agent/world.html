@@ -17,7 +17,7 @@ input{flex:1;min-width:0;font:inherit;color:var(--text);background:none;border:1
 a{color:var(--leaf)}.bubble{position:fixed;left:0;top:0;max-width:260px;background:#fff;color:#1b1f1e;border-radius:14px;padding:8px 13px;font-size:14.5px;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 3px 14px #0004}
 .bubble::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:0}
 #start{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;background:#0008;color:#fff}#start p{max-width:32em}#start .main{font-size:17px;padding:11px 22px}
-[hidden]{display:none!important}@media(max-width:760px){#side{inset:auto 8px 8px;width:auto;height:46dvh}}
+[hidden]{display:none!important}@media(max-width:760px){#side{inset:auto 8px 8px;width:auto;height:max(46dvh,min(300px,100dvh - 16px))}}
 @media(max-width:760px),(max-height:560px){#about{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 </style></head><body>
 <canvas id="view" aria-label="Spedicus's world in 3D"></canvas><div class="bubble" id="bubble" hidden></div><div class="bubble" id="mine" hidden></div>
