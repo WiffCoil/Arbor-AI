@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -124,7 +125,7 @@ class UpdateTests(unittest.TestCase):
         self.out = open(self.root / "out.txt", "ab")
         self.addCleanup(self.out.close)
         self.process = subprocess.Popen([*start, "--no-browser", "--no-leak-check", "--model", "fake", "--ollama", self.net.address,
-                                         "--port", str(self.port), *more], env=env, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out)
+                                         "--port", str(self.port), *more], env=env, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out, start_new_session=True)
         return self.until(lambda s: True) if wait else None
 
     def close(self):
@@ -252,6 +253,34 @@ class UpdateTests(unittest.TestCase):
             self.close()  # The window is closed, or the power fails.
             state = self.start(wait=tries == 3)
         self.assertEqual(state["made"], 1000)
+
+    def test_a_git_checkout_is_left_alone_but_can_load_a_save_file(self):
+        (self.folder / ".git").mkdir()
+        self.release(B)
+        state = self.start()
+        self.ask(body={"do": "check"})
+        self.ask(body={"do": "update"})
+        state = self.until(lambda s: not s["doing"])
+        self.assertEqual((state["git"], state["newer"], state["made"]), (True, None, 1000))
+        self.ask("/api/save", {})
+        self.ask("/api/load", self.ask("/api/save"), "application/octet-stream")
+        self.after(state["run"])
+        self.assertIn("Your save file is loaded", self.said())
+        self.assertFalse((self.home / ".spedicus" / "program").exists())
+
+    @unittest.skipIf(sys.platform == "win32", "Windows gives Ctrl+C to the whole window.")
+    def test_ctrl_c_while_a_new_version_loads_is_not_a_failure(self):
+        state = self.start()
+        self.release(B, "Slow", **{"Spedicus.py": (ROOT / "Spedicus.py").read_bytes().replace(
+            b"    home = Path.home()\n", b"    print('slow', flush=True), time.sleep(99)\n")})
+        self.ask(body={"do": "check"})
+        self.ask(body={"do": "update"})
+        while "slow" not in self.said():
+            time.sleep(0.1)
+        os.killpg(self.process.pid, signal.SIGINT)
+        self.process.wait(20)
+        self.assertNotIn("Going back", self.said())
+        self.assertEqual(json.loads((self.home / ".spedicus/program/state.json").read_text())["use"], "b" * 12)
 
     def test_save_and_load(self):
         state = self.start()
