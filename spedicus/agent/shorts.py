@@ -4,6 +4,7 @@ Each station does one job and hands its work to the next:
 research, write, check, speak, find pictures, edit, inspect, pack.
 The model writes and judges. Everything that must be exact is ordinary code.
 """
+import copy
 import html
 import json
 import os
@@ -13,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import addons, art, sound, web
+from . import addons, art, paint, sound, web
 from .library import relevant, words
 
 WIDE, HIGH, RATE = 1080, 1920, 30
@@ -61,6 +62,8 @@ CHOICES = {"type": "object", "required": ["pictures"], "properties": {
 PAGES = {"type": "object", "required": ["about"], "properties": {
     "about": {"type": "array", "maxItems": 4, "items": {"type": "integer"}}}}
 FIND = {"type": "object", "required": ["search", "thing"], "properties": {"search": {"type": "string"}, "thing": {"type": "string"}}}
+MAIN = {"type": "object", "required": ["looks", "name"], "properties": {"looks": {"type": "string"}, "name": {"type": "string"}}}
+SCENE = {"type": "object", "required": ["scene"], "properties": {"scene": {"type": "string"}}}
 VERDICT = {"type": "object", "required": ["yes"], "properties": {"yes": {"type": "boolean"}}}
 
 ROLE = "You help to make short videos that are true to their sources. You do each task by filling in a form."
@@ -78,6 +81,13 @@ GROUNDED = """
 that same fact in plain spoken words and adds nothing to it: no reason, purpose, number or comparison of your own. \
 Each line uses another fact.
 - "post" is one or two sentences to post with the video, which say only what the lines say."""
+
+ARTIST = """You think up the pictures for a short video. An artist who has not read the script paints them from your \
+words alone. So write in plain English, whatever the language of the script, and name only things that can be seen: \
+who or what, what it does, where, and the light. Never ask for words, letters, numbers, signs, charts or screens."""
+CARTOON = "bold colorful cartoon, thick clean outlines, bright flat colors, simple background"
+FRAMED = "One tall scene, with the main thing large and a little above the middle, and without any text."
+PAINTED = "Made with AI (FLUX.2 klein) for this video. They are not photos."
 
 
 class ShortError(Exception):
@@ -493,10 +503,69 @@ class Line:
             self.notes.append("The artwork could not be reached, so it has moving backgrounds without pictures.")
         return [(s, art.CREDIT if s["art"] else "") for s in scenes]
 
+    def describe(self, lines, style):
+        """What to paint for each line. Small models describe a thing differently each time, so the main one is
+        described once, and code puts those words in every picture that shows it."""
+        listed = "\n".join(l["say"] for l in lines)
+        script = f"The video is about: {self.topic}\nIts script:\n{listed}\n\n"
+
+        def form(request, shape, instead):
+            self._go_on()
+            try:
+                return self.ask(ARTIST, script + request, shape, steady=False)
+            except RuntimeError:
+                self._go_on()
+                return instead
+        self.box.tell("5. Planning the pictures.")
+        main = form("Which one person, animal or thing is seen most in this video?\n- \"looks\": what it looks like, in 10 to 20 "
+                    "words: its kind, colors, shape and what makes it easy to recognize. Not what it does.\n- \"name\": what to "
+                    "call it, in one or two words.", MAIN, {"looks": "", "name": ""})
+        name, looks, described = (words(main["name"]) or [""])[-1], main["looks"].strip(" .\n"), []
+        shown = re.compile(rf"\b{re.escape(name.removesuffix('s'))}(s?es|s)?\b", re.I)
+        for number, line in enumerate(lines, 1):
+            self.box.tell(f"5. Planning picture {number} of {len(lines)}.")
+            scene = form(f"Describe the picture for line {number}: {line['say']}\n- \"scene\": one or two sentences, at most 40 "
+                         "words, that show what this line says. Not the same view as for the other lines."
+                         + (f" If the {name} is in it, call it \"{name}\"." if name else ""), SCENE, {"scene": ""})["scene"]
+            scene = " ".join(scene.split()[:60]) or line["show"]
+            seen = f" Main subject: {looks}." if name and looks and shown.search(scene) else ""
+            # What stands in quotes would be written in the picture.
+            described.append(re.sub('["\u201c\u201d]', "", f"{scene.rstrip('.')}.{seen} Style: {style}. {FRAMED}"))
+        return described
+
+    def painted(self, lines, style):
+        """A new picture for each line: [(file or None, credit)]. All are described first, since painting takes
+        the chat model off the graphics card. They show no facts, so nothing is checked against them."""
+        chosen, down, why, slow, box = [], 0, "", False, copy.copy(self.box)
+        for number, description in enumerate(self.describe(lines, style)):
+            self._go_on()
+            pick, step = (None, ""), f"5. Picture {number + 1} of {len(lines)}."
+            box.tell = lambda text, step=step: self.box.tell(f"{step} {text}")
+            if down < 2:  # After two failures in a row the others would fail too.
+                try:
+                    made, work, card = paint.paint(box, description, "tall")
+                    try:
+                        pick = Path(shutil.move(made, self.temp / f"painted{number}.png")), PAINTED
+                    finally:
+                        shutil.rmtree(work, ignore_errors=True)
+                    down, slow = 0, slow or not card
+                except (addons.AddonError, paint.PaintError, OSError) as exc:
+                    self._go_on()
+                    down, why = down + 1, str(exc)
+            chosen.append(pick)
+        if slow:
+            self.notes.append("No graphics card could be used, so painting took very long and the pictures are less sharp.")
+        if missing := sum(not file for file, _ in chosen):
+            self.notes.append(f"{missing} of the {len(chosen)} pictures could not be painted, so those lines are animated. {why}")
+        return chosen
+
     def pictures(self, lines, place, look="animated"):
         """[(file or scene to draw or None, credit)] for each line."""
         if place:
             return [(file, "") for file in self.match(lines, self.own_pictures(place))]
+        look, _, style = (part.strip() for part in look.partition(":"))
+        if look.lower() == "painted":
+            return self.filled(lines, self.painted(lines, style or CARTOON))
         if look != "photos" or not self.box.online:
             return self.drawn(lines)
         self.box.tell("5. Finding pictures that may be used freely.")
@@ -522,11 +591,14 @@ class Line:
             except (web.WebError, ValueError, KeyError):
                 down += 1
             chosen.append(pick)
-        # A line without a photo of its own gets an animated scene.
+        if not any(file for file, _ in chosen):
+            self.notes.append("No free photos could be found or reached, so it is animated.")
+        return self.filled(lines, chosen)
+
+    def filled(self, lines, chosen):
+        """A line without a picture of its own gets an animated scene."""
         gaps = [n for n, pick in enumerate(chosen) if not pick[0]]
         if gaps:
-            if len(gaps) == len(chosen):
-                self.notes.append("No free photos could be found or reached, so it is animated.")
             for n, scene in zip(gaps, self.drawn([lines[n] for n in gaps])):
                 chosen[n] = scene
         return chosen
@@ -572,6 +644,8 @@ class Line:
         front = f"scale={WIDE}:1300:force_original_aspect_ratio=increase,crop={WIDE}:1300"
         layers = (f"[0:v]split[a][b];[a]{fill},gblur=sigma=38,eq=brightness=-0.16[back];[b]{front}[front];"
                   f"[back][front]overlay=0:(H-h)/2-60,setsar=1")
+        if file == self.temp / f"painted{number}.png":  # Made in the shape of the screen, so it fills it.
+            layers = f"[0:v]{fill},setsar=1"
         if file.suffix.lower() in FILMS:
             self._ffmpeg("-stream_loop", -1, "-i", file, "-filter_complex", f"{layers},fps={RATE}[v]", "-map", "[v]", *end)
             return name

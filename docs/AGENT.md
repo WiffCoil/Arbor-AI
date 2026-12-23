@@ -75,6 +75,10 @@ folder.
   lines. Clips are used in order.
 - **Real photos:** ask for photos. They come from Wikimedia Commons, only ones that may be used
   freely, with their makers in `post.txt`. Lines without a good photo are animated.
+- **Painted pictures:** ask for painted pictures. Spedicus then makes a new cartoon picture for each line,
+  or another style if you name one. Without a graphics card it takes very long.
+  `post.txt` says that the pictures are made with AI. They are invented, so they prove nothing about the facts.
+  A line whose picture fails is animated.
 - **Music and sounds:** hearts beat, things pop, whoosh and land as you see them, with quiet music under
   the voice. Spedicus works out every sound itself, so nobody else owns any of it and there is no one
   to credit. The music fits what is shown and differs for each topic. Ask for calm, curious, upbeat or tense music,

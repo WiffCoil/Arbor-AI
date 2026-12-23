@@ -78,7 +78,8 @@ SPECS = [
           seconds=("integer", "Length, 15 to 60. Default 30."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
-          look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
+          look=("string", "animated (default): moving drawings of what is said. photos: real photos. "
+                "painted: new cartoon pictures, slow. painted: watercolor, for another style."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
