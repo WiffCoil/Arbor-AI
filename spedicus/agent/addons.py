@@ -16,6 +16,10 @@ from pathlib import Path
 VOICES = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 ADDONS = {
     "pdf": {"about": "PDF reader, 4 MB", "packages": ["pypdfium2==5.16.0"], "files": {}},
+    "video": {"about": "video editor FFmpeg, 30 MB", "packages": ["imageio-ffmpeg==0.8.2"], "files": {}},
+    "voice": {"about": "Kokoro voices, 170 MB", "packages": ["kokoro-onnx==0.6.1"], "files": {
+        "kokoro-v1.0.int8.onnx": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+        "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"}},
 }
 WINDOWS = sys.platform == "win32"
 
@@ -24,10 +28,11 @@ class AddonError(Exception):
     pass
 
 
-def run(argv, stopping, timeout=600):
-    """Run a program to its end, or until the user presses Stop. Returns what it printed."""
+def run(argv, stopping, timeout=600, folder=None, both=False):
+    """Run a program to its end, or until the user presses Stop. Returns what it printed,
+    or with `both` also its messages."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as problems:
-        process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=problems,
+        process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder,
                                    creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         deadline = time.monotonic() + timeout
         while process.poll() is None:
@@ -39,7 +44,7 @@ def run(argv, stopping, timeout=600):
             time.sleep(0.05)
         out.seek(0), problems.seek(0)
         if process.returncode:
-            raise AddonError(problems.read().decode("utf-8", "replace").strip()[-600:] or "It failed without saying why.")
+            raise AddonError((out if both else problems).read().decode("utf-8", "replace").strip()[-600:] or "It failed without saying why.")
         return out.read().decode("utf-8", "replace")
 
 

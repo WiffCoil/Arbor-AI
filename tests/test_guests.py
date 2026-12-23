@@ -17,7 +17,7 @@ class SlowModel(FakeModel):
         super().__init__([])
         self.halt = threading.Event()
 
-    def chat(self, messages, tools, think=False, limit=None):
+    def chat(self, messages, tools, think=False, limit=None, shape=None):
         self.halt.clear()
         while not self.halt.wait(0.02):
             yield {"content": "a "}

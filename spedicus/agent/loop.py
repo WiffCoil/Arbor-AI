@@ -31,7 +31,7 @@ MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* 
 MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
-LONG = {"study", "look_at"}  # Tools that say how they are getting on.
+LONG = {"study", "look_at", "make_short"}  # Tools that say how they are getting on.
 MAX_THINKING = 6000  # Characters. Small models can otherwise think in circles.
 
 PROMPT = """You are Spedicus, an AI agent running on the user's own computer.
@@ -119,6 +119,7 @@ class Agent:
         self.toolbox = toolbox
         self.chats = chats  # Where conversations are saved; None keeps none.
         toolbox.reader, toolbox.looker = self._read_aside, self._look
+        toolbox.asker, toolbox.judge = self._fill_in, self._judge
         self.reset()
 
     def reset(self, folder="", private=False):
@@ -161,6 +162,28 @@ class Agent:
             raise RuntimeError(f"The model {self.llm.model} cannot see pictures.")
         messages = [{"role": "user", "content": question, "images": [base64.b64encode(picture).decode()]}]
         return "".join(piece.get("content") or "" for piece in self.llm.chat(messages, [], False, limit=2000)).strip()
+
+    def _fill_in(self, role, request, shape, pictures=None):
+        """Have the model fill in a form (a JSON schema), in a separate exchange without tools."""
+        message = {"role": "user", "content": request, **({"images": pictures} if pictures else {})}
+        for _ in range(2):
+            text = "".join(piece.get("content") or "" for piece in self.llm.chat(
+                [{"role": "system", "content": role}, message], [], False, limit=1500, shape=shape))
+            if self.toolbox.stopping.is_set():
+                raise RuntimeError("Stopped by the user.")
+            try:
+                answer = json.loads(text)
+                if isinstance(answer, dict) and all(key in answer for key in shape["required"]):
+                    return answer
+            except ValueError:
+                pass  # Cut off, or an old Ollama that does not hold it to the shape. Once more.
+        raise RuntimeError("The model did not give a usable answer.")
+
+    def _judge(self, picture, question, shape):
+        if not self.llm.can_see():
+            return {"yes": True}
+        return self._fill_in("You look at a picture and answer yes or no.", question, shape,
+                             [base64.b64encode(picture).decode()])
 
     def _act(self, name, args):
         """Do one action, passing on how a long one is going. Returns what Toolbox.run does."""
@@ -340,11 +363,15 @@ class Agent:
                                        "args": {k: v[:2000] if isinstance(v, str) else v
                                                 for k, v in dict(args).items()}
                                        if isinstance(args, dict) else {}})
+                    while self.toolbox.made:
+                        file = {"path": str(self.toolbox.made.pop(0))}
+                        self.shown.append({"role": "file", **file})
+                        yield {"type": "file", **file}
                 trouble = trouble or not worked
                 if worked and (name not in HARMLESS or args.get("keep")):
                     changed = True
                     if name not in ("run_command", "run_python"):  # Those can work and still make nothing.
-                        used += json.dumps(args, ensure_ascii=False)
+                        used += json.dumps(args, ensure_ascii=False) + result
                 if name not in LOOKING:
                     action = json.dumps([name, args, result], sort_keys=True)
                     done[action] += 1

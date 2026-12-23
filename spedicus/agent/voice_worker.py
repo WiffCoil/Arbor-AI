@@ -1,0 +1,55 @@
+"""Speak lines of text: python voice_worker.py ADDON_FOLDER JOB_FILE OUT_FOLDER
+
+The job is JSON: {"voice": ..., "speed": ..., "lines": [...]}. Writes 0.wav, 1.wav
+and so on, without silence at the ends, and prints for each how many seconds it
+lasts and where the pauses in it are.
+"""
+import json
+import sys
+import wave
+from pathlib import Path
+
+LANGUAGES = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "i": "it", "p": "pt-br"}
+
+
+def pauses(sound, rate, np):
+    """[(from, to)] in seconds, of every quiet stretch of at least 0.07 seconds."""
+    step = rate // 100
+    quiet = [bool(np.abs(sound[i:i + step]).max() < 0.02) for i in range(0, len(sound) - step, step)]
+    found, start = [], None
+    for number, silent in enumerate(quiet + [False]):
+        if silent and start is None:
+            start = number
+        elif not silent and start is not None:
+            if number - start >= 7 and start:
+                found.append((start / 100, number / 100))
+            start = None
+    return found
+
+
+def main(addon, job, out):
+    sys.path.insert(0, addon)
+    import numpy as np
+    from kokoro_onnx import Kokoro
+    job = json.loads(Path(job).read_text(encoding="utf-8"))
+    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
+    voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
+    voice = next((v for v in voices if job["voice"].lower() in (v, v[3:])), None)
+    if not voice:
+        sys.exit(f"There is no voice called {job['voice']}. Choose from: {', '.join(v[3:] for v in voices)}")
+    done = []
+    for number, line in enumerate(job["lines"]):
+        sound, rate = kokoro.create(line, voice=voice, speed=job["speed"], lang=LANGUAGES[voice[0]])
+        loud = np.flatnonzero(np.abs(sound) > 0.01)
+        if not len(loud):
+            sys.exit(f"Nothing could be spoken for: {line}")
+        sound = sound[max(0, loud[0] - rate // 50):loud[-1] + rate // 20]
+        with wave.open(str(Path(out) / f"{number}.wav"), "wb") as file:
+            file.setnchannels(1), file.setsampwidth(2), file.setframerate(rate)
+            file.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+        done.append({"lasts": len(sound) / rate, "pauses": pauses(sound, rate, np)})
+    print(json.dumps(done))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

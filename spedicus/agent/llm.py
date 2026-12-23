@@ -55,12 +55,15 @@ class Ollama:
             self._sock = None
             conn.close()
 
-    def chat(self, messages, tools, think=False, limit=None):
-        """Yield pieces of the reply: dicts with thinking, content or tool_calls."""
+    def chat(self, messages, tools, think=False, limit=None, shape=None):
+        """Yield pieces of the reply: dicts with thinking, content or tool_calls.
+        With a shape (a JSON schema) the reply is JSON that fits it."""
         self._cancelled = False
         body = {"model": self.model, "messages": messages, "tools": tools,
                 "stream": True, "think": think, "keep_alive": "1h",
                 "options": {"num_ctx": self.context, **SAMPLING}}
+        if shape:
+            body["format"] = shape
         if limit:
             body["options"]["num_predict"] = limit
         for item in self._stream("POST", "/api/chat", body):
