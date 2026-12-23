@@ -345,7 +345,7 @@ class Toolbox:
                 found = web.search(query)[1]
             except web.WebError as exc:
                 problems.append(str(exc))
-                continue
+                break  # Search is down, and other words will not bring it back.
             taken = 0
             for _, address, _ in found:
                 if self.stopping.is_set():

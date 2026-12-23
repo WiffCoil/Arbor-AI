@@ -173,7 +173,9 @@ def search(query, limit=6):
             reply = fetch(WIKIPEDIA + quote_plus(query))
         hits = json.loads(reply[2])["query"]["search"]
     except (WebError, ValueError, KeyError, TypeError) as exc:
-        raise WebError(f"Search is not working. DuckDuckGo: {problem} Wikipedia: {exc}") from exc
+        raise WebError(f"Search is not working right now. DuckDuckGo: {problem} Wikipedia: {exc} "
+                       "Do not search or study again now. Tell the user, and mark anything you "
+                       "answer from memory as unchecked.") from exc
     return f"Wikipedia only (DuckDuckGo: {problem})", [
         (h["title"], "https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
          _plain(h.get("snippet", ""))) for h in hits[:limit]]

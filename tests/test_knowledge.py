@@ -212,10 +212,14 @@ class KnowledgeToolTests(Base):
             self.assertFalse(useless(answer), answer)
 
     def test_study_that_finds_nothing_saves_nothing(self):
+        tries = []
+
         def down(query):
+            tries.append(query)
             raise web.WebError("Search is not working.")
         with mock.patch.object(web, "search", down):
             self.assertIn("not working", self.bad("study", topic="Oak trees"))
+        self.assertEqual(len(tries), 1)
         self.assertEqual(list(self.box.library.folder.iterdir()), [])
 
 
