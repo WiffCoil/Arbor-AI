@@ -6,7 +6,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .boss import Boss
 from .guests import Desk
+from .llm import ModelError
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_UPLOAD = 2_000_000_000
@@ -16,6 +18,7 @@ MAX_REQUEST = 1_000_000
 def make_server(agent, port=7860, desk=None, suggestions=None):
     """desk and suggestions come from guests.py, if guests are let in."""
     desk = desk or Desk()
+    boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -89,6 +92,12 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(200, PAGE.read_bytes(), "text/html")
             elif url.path == "/api/state":
                 self._state()
+            elif url.path == "/api/boss":
+                state = boss.state()
+                which = parse_qs(url.query).get("id", [""])[0]
+                if which:  # A bot looks whether the owner has answered.
+                    state = next((d for d in state["decisions"] if d["id"] == which), None)
+                self._send(200 if state else 404, state or {"error": "That decision is no longer there."})
             elif url.path == "/file":
                 # Only files that Spedicus made and showed in this chat.
                 path = parse_qs(url.query).get("path", [""])[0]
@@ -122,6 +131,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
+            if self.path == "/api/boss":
+                return self._boss(data)
             if self.path == "/api/close":  # The page with a private chat was closed.
                 if agent.toolbox.private:
                     if desk.lock.locked() and not desk.guest:
@@ -182,6 +193,30 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self._send(500, {"error": f"The saved chats could not be used: {exc}"})
             finally:
                 desk.leave()
+
+        def _boss(self, data):
+            """Questions from other bots, and the owner's rules and corrections."""
+            texts = {k: data.get(k, "") for k in ("from", "question", "details", "rules", "id", "note")}
+            if not all(isinstance(v, str) for v in texts.values()):
+                return self._send(400, {"error": "Bad request"})
+            # Browsers say which page a request is from. This keeps a bot from approving itself by
+            # mistake; a program that lies about it could change the file on disk just as well.
+            if ("rules" in data or texts["id"]) and not self.headers.get("Origin"):
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            try:
+                if "rules" in data:
+                    boss.set_rules(texts["rules"])
+                elif texts["id"] and data.get("forget") is True:
+                    boss.forget(texts["id"])
+                elif texts["id"]:
+                    boss.correct(texts["id"], data.get("yes") is True, texts["note"])
+                else:
+                    return self._send(200, boss.ask(texts["from"], texts["question"], texts["details"]))
+                self._send(200, boss.state())
+            except ValueError as exc:
+                self._send(400, {"error": str(exc)})
+            except (RuntimeError, ModelError) as exc:
+                self._send(503, {"error": str(exc)})
 
         def _upload(self):
             """Put a file from the page into the current folder."""

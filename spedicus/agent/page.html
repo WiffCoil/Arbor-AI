@@ -27,6 +27,7 @@ dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:
 #waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
 .film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 .protocol{margin:14px 18px;border:2px solid var(--bad);border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-weight:600}
+#bots{width:min(600px,calc(100vw - 24px))}#bots h2{flex:1}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision .row{margin-top:6px;flex-wrap:wrap}.decision input{flex:1;min-width:160px}#ruled{flex:1}
 #remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
 #settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
@@ -78,7 +79,7 @@ function paint(){const [h,c,bh,bc]=look.color=='Custom'?[look.hue,.14,look.hue,.
 paint();day.onchange=paint;
 </script></head><body>
 <aside aria-label="Chats"><button id="new" type="button">New chat</button><button id="hidden" type="button">New private chat</button>
-<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="gear" type="button">Settings</button></aside>
+<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="crew" type="button">Other bots</button><button id="gear" type="button">Settings</button></aside>
 <div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="info"></div><button id="bin" type="button" hidden>Delete chat</button></header>
 <main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
@@ -95,6 +96,11 @@ paint();day.onchange=paint;
 <p>A private chat is not saved. When you close it, the chat and any files made in its own folder are deleted. Web searches still reach the websites.</p>
 <p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay.</p>
 <button id="wipe" type="button">Delete all chats</button></dialog>
+<dialog id="bots" aria-labelledby="bt"><div class="row" style="margin:0"><h2 id="bt">Other bots</h2><button id="botshut" type="button">Close</button></div>
+<p>Other bots on this PC can ask Spedicus for a yes or no. The guide shows how to connect one. Correct an answer, and Spedicus goes by yours from then on.</p>
+<label>Your rules, one per line<textarea id="rules" placeholder="Never spend more than $20 without asking me."></textarea></label>
+<div class="row"><span id="ruled" class="note" role="status"></span><button id="saverules" type="button">Save rules</button></div>
+<h3>Decisions</h3><div id="decisions"></div></dialog>
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
@@ -202,6 +208,18 @@ function ideas(items){$('review').hidden=!items.length;$('review').textContent=`
     const pick=keep=>post('/api/decide',{chat:i.id,keep}).then(r=>r.json()).then(ideas).catch(e=>{n.textContent=e.message});
     d.append(b,p,n,button('Teach it this',()=>pick(true)),button('Reject',()=>pick(false)));return d}));
   if(!items.length)$('ideas').close()}
+const boss=async body=>{const r=body?await post('/api/boss',body):await fetch('/api/boss');return r.json()};
+function decisions(s){$('decisions').replaceChildren(...s.decisions.slice().reverse().map(d=>{const e=document.createElement('div'),b=document.createElement('b'),p=document.createElement('p'),n=document.createElement('p'),i=document.createElement('input');
+    e.className='decision';b.textContent=d.answer=='ask the owner'?'Waiting for you':d.answer=='yes'?'Yes':'No';p.textContent=d.question+(d.details?'\n'+d.details:'');
+    n.className='note';n.textContent=`${d.from}, ${d.time.replace('T',' ')}. `+(d.owner?'You decided this. '+d.note:d.reason);
+    i.placeholder='Why? (optional, helps it learn)';i.setAttribute('aria-label',i.placeholder);i.maxLength=300;i.value=d.note;
+    const say=yes=>boss({id:d.id,yes,note:i.value}).then(decisions).catch(x=>{n.textContent=x.message}),r=document.createElement('div');r.className='row';
+    r.append(i,button('Yes',()=>say(true)),button('No',()=>say(false)),button('Remove',()=>boss({id:d.id,forget:true}).then(decisions).catch(x=>{n.textContent=x.message})));
+    e.append(b,p,n,r);return e}));
+  if(!s.decisions.length){const p=document.createElement('p');p.className='note';p.textContent='No bot has asked anything yet.';$('decisions').append(p)}}
+$('crew').onclick=()=>boss().then(s=>{$('rules').value=s.rules.join('\n');$('ruled').textContent='';decisions(s);$('bots').showModal()}).catch(oops);
+$('botshut').onclick=()=>$('bots').close();
+$('saverules').onclick=()=>boss({rules:$('rules').value}).then(s=>{$('rules').value=s.rules.join('\n');$('ruled').textContent='Saved.'}).catch(e=>{$('ruled').textContent=e.message});
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
 setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>{ideas(s.suggestions);if(s.leak&&!leaked)handle({type:'protocol',text:s.leak})}).catch(()=>{})},30000);
 let replaying=false;
