@@ -8,8 +8,11 @@ import unicodedata
 
 from . import web
 
-MOVING = "https://fonts.gstatic.com/s/e/notoemoji/latest/{}/512.webp"
-STILL = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/png/512/emoji_u{}.png"
+MOVING = "https://fonts.gstatic.com/s/e/notoemoji/latest/{}/"
+STILL = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/"
+# Drawings made of shapes (json, svg) stay sharp at any size. These few come out wrong that way: they
+# lose a part, or their glass and wings turn dark.
+DOTTED = "🪤🌝🌚🥂💞⌛⏳🪰💥"
 CREDIT = ("Noto Emoji by Google, CC BY 4.0 (animated) and Apache 2.0 (still), "
           "https://googlefonts.github.io/noto-emoji-animation/")
 PLACES = ["ocean", "body", "space", "sky", "nature", "night", "fire", "ice", "desert", "city", "plain"]
@@ -96,21 +99,33 @@ def in_step(scene, spoken):
             thing["stop"] = max(0.5, min(max(said, thing["from"] + 0.9), end - 0.6))  # It beats once before it stops.
 
 
+def have(folder, emoji):
+    """The best file of this emoji that was fetched before, or None."""
+    name = "_".join(f"{ord(c):x}" for c in emoji if c != "\ufe0f")
+    kinds = ("json", "svg", "webp", "png") if emoji[0] not in DOTTED else ("webp", "png", "svg", "json")
+    return next((file for kind in kinds if (file := folder / f"{name}.{kind}").is_file()), None)
+
+
 def fetch(folder, emoji):
     """The file with this emoji, animated if possible, or None."""
-    codes = [f"{ord(c):x}" for c in emoji if c != "\ufe0f"]
-    name = "_".join(codes)
-    for known in folder.glob(f"{name}.*"):
+    name = "_".join(f"{ord(c):x}" for c in emoji if c != "\ufe0f")
+    shapes = emoji[0] not in DOTTED
+    known = have(folder, emoji)
+    if known and (not shapes or known.suffix in (".json", ".svg")):
         return known
-    for address, kind in ((MOVING.format(name), "webp"), (MOVING.format(name + "_fe0f"), "webp"), (STILL.format(name), "png")):
+    moving = [(MOVING.format(code) + file, kind) for file, kind in (("lottie.json", "json"), ("512.webp", "webp"))
+              for code in (name, name + "_fe0f") if shapes or kind == "webp"]
+    for address, kind in (*moving, (f"{STILL}svg/emoji_u{name}.svg", "svg"), (f"{STILL}png/512/emoji_u{name}.png", "png")):
         try:
-            data = web.download(address)
+            data = web.download(address, ("image/", "application/json", "text/plain"))
         except web.WebError:
+            continue
+        if not data:  # Google keeps an empty file for some that do not move.
             continue
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{name}.{kind}").write_bytes(data)
         return folder / f"{name}.{kind}"
-    return None
+    return known
 
 
 def plan(ask, lines, folder, online, topic=""):
@@ -125,8 +140,7 @@ def plan(ask, lines, folder, online, topic=""):
         things = cast(list(filter(None, things)), line["say"], animals)
         for thing in things:
             if thing not in found:
-                known = next(folder.glob("_".join(f"{ord(c):x}" for c in thing if c != "\ufe0f") + ".*"), None)
-                found[thing] = known or (fetch(folder, thing) if online else None)
+                found[thing] = fetch(folder, thing) if online else have(folder, thing)
         things = counted([t for t in things if found.get(t)], line["say"])
         stop = STOPS.search(line["say"]) and not DENIED.search(line["say"])
         hearts = [n for n, t in enumerate(things) if t[0] in BEATING]

@@ -45,6 +45,48 @@ def bluer(picture):
     return Image.merge(picture.mode, (b, g, r, *rest))
 
 
+class Look:
+    """One drawing, moving or not, at any size. Shapes are drawn anew for each picture, so they are always sharp."""
+
+    def __init__(self, file, largest):
+        from PIL import Image
+        self.film, self.pictures, self.pace, self.kept = None, [], 25, {}
+        if file.endswith(".json"):
+            from rlottie_python import LottieAnimation
+            self.film = LottieAnimation.from_data(Path(file).read_text(encoding="utf-8"))
+            self.pace, count = self.film.lottie_animation_get_framerate(), self.film.lottie_animation_get_totalframe()
+        elif file.endswith(".svg"):
+            import io
+            import resvg_py
+            made = resvg_py.svg_to_bytes(svg_path=file, width=largest, height=largest)
+            self.pictures, count = [Image.open(io.BytesIO(bytes(made))).convert("RGBA")], 1
+        else:
+            source = Image.open(file)
+            count = min(getattr(source, "n_frames", 1), 120)
+            for n in range(count):
+                source.seek(n)
+                self.pictures.append(source.convert("RGBA"))
+        # Some drawings are gone for part of their time, such as a drop that has fallen. Leave that part out.
+        there = [self.picture(n, 48).getchannel("A").histogram() for n in range(count)] if count > 1 else [[1]]
+        there = [sum(level * many for level, many in enumerate(h)) for h in there]
+        self.order = [n for n, much in enumerate(there) if much >= 0.35 * max(there)]
+        self.kept.clear()
+
+    def picture(self, n, size):
+        from PIL import Image
+        if self.film:
+            made = self.film.lottie_animation_render(frame_num=n, width=size, height=size)
+            return Image.frombytes("RGBA", (size, size), bytes(made), "raw", "BGRa")
+        if (n, size) not in self.kept:
+            if len(self.kept) > 90:
+                self.kept.clear()
+            self.kept[n, size] = self.pictures[n].resize((size, size), Image.LANCZOS)
+        return self.kept[n, size]
+
+    def at(self, t, size):
+        return self.picture(self.order[int(t * self.pace) % len(self.order)], size)
+
+
 class Scene:
     def __init__(self, job, scene, dice):
         self.wide, self.high, self.rate, self.dice = job["wide"], job["high"], job["rate"], dice
@@ -54,9 +96,13 @@ class Scene:
         self.bits = [self.bit(kind) for _ in range(count)]
         if scene.get("blue"):
             self.back, self.bits = bluer(self.back), [[bluer(pic), *more] for pic, *more in self.bits]
-        self.art, self.loaded = scene["art"][:4], {}
+        self.art, looks = scene["art"][:4], {}
         sizes = {0: [], 1: [800], 2: [520] * 2, 3: [450] * 3, 4: [560, 380, 380, 380]}[len(self.art)]
-        self.looks = [self.load(thing, size) for thing, size in zip(self.art, sizes)]
+        self.sizes = [round(size * (1.1 if thing["motion"] == "zoom" else 1)) for thing, size in zip(self.art, sizes)]
+        for thing, size in zip(self.art, self.sizes):
+            if thing["file"] not in looks:
+                looks[thing["file"]] = Look(thing["file"], round(size * 1.25))
+        self.looks = [looks[thing["file"]] for thing in self.art]
 
     def backdrop(self, top, bottom):
         """A little taller than the video, so that it can glide."""
@@ -144,19 +190,6 @@ class Scene:
             pic = pic.filter(ImageFilter.GaussianBlur(3))
         return [pic, dice.uniform(-60, self.wide), dice.uniform(-60, self.high), 0.4 + near, dice.uniform(0, 6)]
 
-    def load(self, thing, size):
-        """All pictures of an animation, at the size needed."""
-        from PIL import Image
-        if thing["file"] in self.loaded:
-            return self.loaded[thing["file"]]
-        source, size = Image.open(thing["file"]), round(size * (1.1 if thing["motion"] == "zoom" else 1))
-        frames = self.loaded[thing["file"]] = []
-        for n in range(min(getattr(source, "n_frames", 1), 90)):
-            source.seek(n)
-            frame = source.convert("RGBA").resize((size, size), Image.LANCZOS)
-            frames.append(bluer(frame) if thing.get("blue") else frame)
-        return frames
-
     def pose(self, n, t, part):
         """(x, y, scale, turn) of thing number n, t seconds after it came. Part goes from 0 to 1 over its time."""
         count, middle, motion = len(self.art), self.high * 0.40, self.art[n]["motion"]
@@ -196,7 +229,7 @@ class Scene:
             x = (x + self.drift[0] * speed * number + room) % (self.wide + 2 * room) - room
             y = (y + self.drift[1] * speed * number + room) % (self.high + 2 * room) - room
             picture.paste(pic, (round(x + 10 * math.sin(t * 1.3 + sway)), round(y)), pic)
-        for n, (made, frames) in enumerate(zip(self.art, self.looks)):
+        for n, (made, look) in enumerate(zip(self.art, self.looks)):
             since, end, stop = t - made["from"], self.frames / self.rate, made.get("stop")
             if since < 0:
                 continue
@@ -206,12 +239,11 @@ class Scene:
                 scale += (0.92 - scale) * gone
             if scale <= 0.03:
                 continue
-            thing = frames[int((t if not gone else stop) * 25) % len(frames)]  # They were drawn for 25 a second.
+            thing = look.at(t if not gone else stop, max(2, round(self.sizes[n] * scale)))
+            if made.get("blue"):
+                thing = bluer(thing)
             if gone:
                 thing = Image.blend(thing, thing.convert("LA").convert("RGBA"), gone)
-            if abs(scale - 1) > 0.004:
-                size = max(2, round(thing.width * scale))
-                thing = thing.resize((size, size), Image.BILINEAR)
             if abs(turn) > 0.3:
                 thing = thing.rotate(turn, Image.BICUBIC)
             picture.paste(thing, (round(x - thing.width / 2), round(y - thing.height / 2)), thing)

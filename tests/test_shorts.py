@@ -72,7 +72,7 @@ class ShortTests(Base):
                  "octopus swimming": [], "sea floor": [{"address": "floor", "credit": "3"}]}
         line = self.line({"lines": []}, yes=lambda data: data != b"map")
         with mock.patch.object(shorts, "find_pictures", pages.get), \
-                mock.patch.object(web, "download", lambda address: address.encode()):
+                mock.patch.object(web, "download", lambda address, kinds=(): address.encode()):
             got = line.pictures(SCRIPT["lines"], "", "photos")
         self.assertEqual([credit for _, credit in got], ["2", art.CREDIT, art.CREDIT, "3"])
         self.assertEqual(got[0][0].read_bytes(), b"good")
@@ -208,11 +208,11 @@ class ShortTests(Base):
                          ["\U0001f419", "\U0001fa78", "\U0001f680", ""])
         asked = []
 
-        def download(address):
+        def download(address, kinds):
             asked.append(address)
-            if "1f680" in address and "gstatic" in address:
+            if "1f680" in address and address.endswith(".webp"):
                 raise web.WebError("This page does not exist.")
-            return b"picture"
+            return b"" if "1f680" in address and address.endswith(".json") else b"picture"
         plan = {"lines": [{"motion": "pop", "place": "city", "things": ["\U0001fac0\U0001fac0", "\U0001fac0"]},
                           {"motion": "zoom", "place": "body", "things": ["a rocket \U0001f680"]},
                           {"motion": "shake", "place": "plain", "things": ["an octopus", "\U0001fac0"]}]}
@@ -221,9 +221,9 @@ class ShortTests(Base):
         with mock.patch.object(web, "download", download):
             got = line.pictures(SCRIPT["lines"], "")
         shown = [(scene["place"], [(pathlib.Path(a["file"]).name, a["motion"], a["stops"]) for a in scene["art"]]) for scene, _ in got]
-        self.assertEqual(shown[0], ("body", [("1fac0.webp", "beat", False)] * 3))
-        self.assertEqual(shown[1], ("space", [("1f680.png", "zoom", False)]))
-        self.assertEqual(shown[2], ("body", [("1fac0.webp", "beat", True)] * 2))  # "Two hearts stop when it swims."
+        self.assertEqual(shown[0], ("body", [("1fac0.json", "beat", False)] * 3))
+        self.assertEqual(shown[1], ("space", [("1f680.svg", "zoom", False)]))
+        self.assertEqual(shown[2], ("body", [("1fac0.json", "beat", True)] * 2))  # "Two hearts stop when it swims."
         self.assertEqual(shown[3][0], "plain")  # Nothing was planned for this line, so its words decide.
         self.assertIn("Google", got[0][1])
         self.assertEqual(len(asked), len(set(asked)))
@@ -231,6 +231,14 @@ class ShortTests(Base):
         with mock.patch.object(web, "download", download):
             self.assertEqual(self.line(plan).pictures(SCRIPT["lines"], "")[0][0]["art"], got[0][0]["art"])
         self.assertEqual(len(asked), before)
+        # A few come out wrong as shapes, and what was fetched before is better than nothing.
+        folder, self.box.online = self.box.home / "art", True
+        with mock.patch.object(web, "download", download):
+            self.assertEqual(art.fetch(folder, "\U0001faa4").name, "1faa4.webp")
+        (folder / "1f41d.webp").write_bytes(b"old")
+        with mock.patch.object(web, "download", side_effect=web.WebError("Down.")):
+            self.assertEqual(art.fetch(folder, "\U0001f41d").name, "1f41d.webp")
+            self.assertIsNone(art.fetch(folder, "\U0001f42c"))
 
     def test_the_animal_of_the_topic_is_the_one_shown(self):
         flamingo, bird, crab, gear = "\U0001f9a9", "\U0001f426", "\U0001f980", "\u2699"

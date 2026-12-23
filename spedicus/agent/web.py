@@ -48,10 +48,10 @@ def fetch(url):
     return _open(url, _as_text)
 
 
-def download(url):
+def download(url, kinds=("image/",)):
     """Return the bytes of a picture."""
     def as_picture(reply):
-        if not reply.headers.get_content_type().startswith("image/"):
+        if not reply.headers.get_content_type().startswith(kinds):
             raise WebError("This is not a picture.")
         raw = reply.read(MAX_PICTURE + 1)
         if len(raw) > MAX_PICTURE:
