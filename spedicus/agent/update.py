@@ -5,8 +5,9 @@ version to start. So nothing is ever half replaced, the last version stays ready
 folder that was downloaded, with whatever the user changed there, is never touched.
 
 `launch` runs in the folder that was downloaded and may be years older than the program it starts. So these
-must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again", state.json, version.txt, and
-Spedicus.py as the file to start. Everything else can change with an update.
+must keep their meaning: SPEDICUS_LAUNCHED (the downloaded folder), exit code 75 for "start again" and 76 for
+"it is not because of this version", state.json, version.txt, and Spedicus.py as the file to start. Everything
+else can change with an update.
 
 Going back brings back the program, not the data. So a new version has to leave data that the one before it can read.
 """
@@ -35,7 +36,7 @@ from . import savefile
 NEWS = "https://api.github.com/repos/WiffCoil/Arbor-AI/commits?sha=main&per_page=100"
 ZIP = "https://codeload.github.com/WiffCoil/Arbor-AI/zip/"
 HERE = Path(__file__).resolve().parents[2]
-RESTART, TRIES, DAY = 75, 3, 24 * 3600
+RESTART, NOT_ITS_FAULT, TRIES, DAY = 75, 76, 3, 24 * 3600
 MAX_ZIP, MAX_PROGRAM, MAX_FILES = 100_000_000, 400_000_000, 5000
 NEEDED = {"Spedicus.py", "spedicus/agent/update.py", "spedicus/agent/version.txt", "spedicus/agent/page.html"}
 
@@ -116,7 +117,7 @@ def _choose(state):
         _note(state)
     if not state["proved"]:
         if state["tries"] >= TRIES and go_back(state, True, _note):
-            print("That version did not start properly, so this is the last one.", flush=True)
+            print("That version did not start properly, so this is the one before it.", flush=True)
         else:
             state["tries"] += 1
             _note(state)
@@ -165,7 +166,9 @@ def _alone():
 def launch():
     """Start the version that is in use, start it again when it asks, and go back if a new one fails."""
     if not _alone():
-        return "Spedicus is already open, or still starting, in another window."
+        print("Spedicus is already open, or still starting, in another window. Close that one first, also if it is an older version.",
+              file=sys.stderr, flush=True)
+        return NOT_ITS_FAULT
     back = "--last-version" in sys.argv
     sys.argv = [a for a in sys.argv if a != "--last-version"]
     if from_git():
@@ -184,10 +187,14 @@ def launch():
         code = _run(folder_of(state["use"] if state else ""), again)
         state, again = read_state(), True
         if code == RESTART:
+            print("\nStarting again. Leave this window open.", flush=True)
             failed = False
             continue
+        if code == NOT_ITS_FAULT and state and not state["proved"]:  # Spedicus was still open, or there is no Ollama.
+            _note({**state, "tries": max(0, state["tries"] - 1)})
+            return code
         if code and state and not state["proved"] and not failed and go_back(state, True, _note):
-            print("\nThat version did not start. Going back to the last one.", flush=True)
+            print("\nThat version did not start. Going back to the one before it.", flush=True)
             failed = True  # Once is enough, also if it could not be noted.
             continue
         return code
@@ -398,7 +405,7 @@ class Updates:
             if self.doing:
                 raise ValueError("Spedicus is already busy with that.")
             if self.agent.toolbox.private:
-                raise ValueError("Close your private chat first. It would be lost.")
+                raise ValueError("A private chat is open, and it would be lost. Close it when you are done with it, and try again.")
             self.doing, self.problem, self.changed = doing, "", []
 
         def work():
@@ -460,7 +467,7 @@ class Updates:
             time.sleep(1)
         try:
             if self.agent.toolbox.private:
-                raise UpdateError("Close your private chat first. It would be lost.")
+                raise UpdateError("A private chat is open, and it would be lost. Close it when you are done with it, and try again.")
             self.doing = "Keeping a copy of your things…"
             self.save(savefile.automatic(self.agent.toolbox.home, why), page)
             change()
