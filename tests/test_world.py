@@ -156,6 +156,17 @@ class WorldTests(Base):
         self.world.start_over()  # What it learned goes along, also with another model.
         self.assertEqual(world.World(self.agent, Desk(), self.root / "world").mind, self.world.mind)
 
+    def test_it_does_not_dance_forever(self):
+        self.live(move("build", "glass tree"), says(looks="Green.", parts=PARTS), move("dance"), move("rest"))
+        for _ in range(3):  # Builds, looks at it, dances.
+            self.world.step()
+        self.assertEqual(self.told(), "Danced.")
+        self.world.step()  # Resting now is not one of its choices.
+        self.assertTrue(self.model.seen[-1][-1]["content"].endswith("is one of: build, find, take away."))
+        self.world.hear("Have a rest!")  # Unless the owner wants it.
+        self.world.step()
+        self.assertTrue(self.model.seen[-1][-1]["content"].endswith("take away, walk, dance, wave, rest."))
+
     def test_the_chat_knows_its_other_life(self):
         self.live(move("build", "glass tree"), says(looks="Green.", parts=PARTS)).step()
         self.world.mind["traits"] = ["I love quiet mornings."]

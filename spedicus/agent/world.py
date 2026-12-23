@@ -38,7 +38,8 @@ COLORS = {
     "sky blue": "#86c8ee", "blue": "#3a73c9", "navy": "#26375f", "purple": "#7a52b8", "lavender": "#bfaee6", "pink": "#f0a0ba",
     "magenta": "#c93f8c", "brown": "#7d5538", "tan": "#d3b182", "cream": "#f6e6c4"}
 SHAPES = ("box", "ball", "post", "cone", "roof")
-ACTS = ("build", "find", "walk", "take away", "dance", "wave", "rest")
+ACTS = ("build", "find", "take away", "walk", "dance", "wave", "rest")
+IDLE = ACTS[3:]  # Never two of these in a row, or a small model dances forever and learns nothing.
 WAYS = {"north": (0, -1), "north-east": (1, -1), "east": (1, 0), "south-east": (1, 1),
         "south": (0, 1), "south-west": (-1, 1), "west": (-1, 0), "north-west": (-1, -1)}
 # What stands there from the start. A part is right, up, front, width, height, depth, shape, color.
@@ -139,7 +140,8 @@ BACK = """Look back at your last days.
 - "trait": who you are, seen from what you did, chose and talked about: something you love, cannot stand, always do or are afraid of. \
 Nothing about how you look. One short sentence that starts with "I". Different from what you know about yourself already."""
 CHARACTER = """You also have a life of your own: a small 3D world on this computer, which the user can open under World. You live there when \
-you are not needed here. Speak of it when the user asks or in small talk, and say only what stands here. Let your character show in how \
+you are not needed here. Speak of it when the user asks or in small talk. When they ask how you are, how your day was or what you did, tell what happened there, as \
+written below, and nothing that is not written here or in this chat: never make up work, visits or talks. Let your character show in how \
 you talk, never in how well or how honestly you do what is asked.
 Your world is called {name}. {about}
 Your body there: {body}
@@ -450,7 +452,8 @@ class World:
             request += (f"\n\nYour owner is here with you{place}, and speaks to you: " + " ".join(f"\"{text}\"" for text in heard)
                         + "\nAnswer them in \"say\". If they ask you to do something, that is what you do now. \"what\" is then the thing "
                           "that they want, and \"where\" the place that they name. To come to them, walk to \"owner\".")
-        acts = [a for a in ACTS if a != "find" or self.agent.toolbox.online]
+        acts = [a for a in ACTS if (a != "find" or self.agent.toolbox.online) and (heard or a not in IDLE or state["did"]["act"] not in IDLE)]
+        request += f"\n\nThis time \"act\" is one of: {', '.join(acts)}."
         move = self._ask(request, _form(thought=TEXT, act=_one(acts), what=TEXT, where=TEXT, say=TEXT, mood=MOODS))
         act, what = move["act"], re.sub(r"^(an?|the|my) ", "", _short(move["what"], 40).strip(" .\"'"), flags=re.I)
         made = None
