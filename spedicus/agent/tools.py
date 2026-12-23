@@ -18,6 +18,9 @@ from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
 SHELL = "powershell" if WINDOWS else shutil.which("bash") or "/bin/sh"
+# A shell command that moves or renames files.
+SHELL_MOVE = re.compile(r"(?:^|[;&|({\n]|\bdo\b|\bthen\b|\bxargs\b|-exec\b)\s*"
+                        r"(?:mv|move|ren|rename|move-item|rename-item)\s", re.I)
 LIMIT = 6000  # Characters of a result shown to the model.
 
 
@@ -237,6 +240,11 @@ class Toolbox:
         return text
 
     def run_command(self, command, timeout=120):
+        # Not a limit on what may be done: small models get these loops wrong, and
+        # renaming several files to one name destroys all but the last.
+        if SHELL_MOVE.search(command):
+            raise ValueError("Nothing was run. Move and rename files with the move_files tool: list "
+                             "every file with its exact new path. It never overwrites a file.")
         if WINDOWS:
             setup = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
             return self._execute([SHELL, "-NoProfile", "-NonInteractive", "-Command",

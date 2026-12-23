@@ -113,7 +113,8 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/server.py`, `page.html` | The browser page |
 
 It notices when it repeats the same action with the same result: it is told so, and after four
-times it stops. Renaming goes through `move_files`, which never overwrites a file.
+times it stops. Shell commands that rename or move files are
+turned away and sent to `move_files`, which never overwrites a file.
 
 To add an action, write a method on `Toolbox` and describe it in `SPECS`.
 

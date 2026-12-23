@@ -84,6 +84,15 @@ class ToolTests(Base):
             start = int(more.split("start_line=")[1].rstrip("]")) if more else None
         self.assertEqual(seen, lines)
 
+    def test_shell_renames_are_sent_to_move_files(self):
+        (self.box.folder / "a.txt").write_text("a")
+        for command in ("mv a.txt b.txt", "cd . && mv a.txt b.txt", 'for f in *; do mv "$f" x; done',
+                        "Get-ChildItem | Rename-Item -NewName b.txt", "ls; Move-Item a.txt b.txt"):
+            self.assertIn("move_files", self.bad("run_command", command=command))
+        self.assertTrue((self.box.folder / "a.txt").exists())
+        for command in ("echo remove mv", "echo git mv a b"):
+            self.ok("run_command", command=command)
+
     def test_run_python(self):
         (self.box.folder / "a.txt").write_text("caf\u00e9", encoding="utf-8")
         self.assertEqual(self.ok("run_python", code="print(open('a.txt').read() + ' \u2713')"), "caf\u00e9 \u2713")
