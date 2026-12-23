@@ -77,6 +77,10 @@ def main():
     parser.add_argument("--model", help="any Ollama model that supports tools (default: chosen to fit your graphics card)")
     parser.add_argument("--folder", default=None,
                         help="folder Spedicus starts in (default: Spedicus-Workspace in your home folder)")
+    parser.add_argument("--library", default=None,
+                        help="folder of notes and documents it can search "
+                             "(default: Spedicus-Library in your home folder)")
+    parser.add_argument("--offline", action="store_true", help="turn off web search and reading")
     parser.add_argument("--context", type=int, default=16384,
                         help="tokens the model can hold at once; lower it if replies are slow")
     parser.add_argument("--port", type=int, default=7860)
@@ -88,7 +92,9 @@ def main():
     home = Path.home()
     keep_old_data(home / ".arbor", home / ".spedicus")
     keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
-    agent = Agent(llm, Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus"))
+    agent = Agent(llm, Toolbox(args.folder or home / "Spedicus-Workspace", home / ".spedicus",
+                               library=args.library or home / "Spedicus-Library",
+                               online=not args.offline))
     try:
         ready(llm)
         # Left over from last time, it would push this one off the graphics card.
