@@ -11,14 +11,18 @@ import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote as in_address, urlencode
 
 from . import addons, art, sound, web
 from .library import relevant, words
 
 WIDE, HIGH, RATE = 1080, 1920, 30
+FOOTNOTE = re.compile(r"\[(?:\d+|[a-z]|note \d+|citation needed)\]")
+NOTICE = re.compile(r"^(Find sources:|This (article|section) (needs|may|does|has|possibly))|redirects here|\(disambiguation\)")
 GAP = 0.18  # Seconds of quiet after each line.
 MOST = 90  # Seconds a video may last.
+PACE = 2.5  # Words that are spoken in a second.
+ROUNDS = 3  # How often it looks for more to tell when too little held up.
 FILMS = (".mp4", ".mov", ".webm", ".mkv")
 STILLS = (".jpg", ".jpeg", ".png", ".webp")
 COMMONS = "https://commons.wikimedia.org/w/api.php?"
@@ -37,6 +41,13 @@ SHOTS = {"type": "object", "required": ["title", "show", "caption", "hashtags"],
     "title": {"type": "string"}, "caption": {"type": "string"},
     "hashtags": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
     "show": {"type": "array", "items": {"type": "string"}}}}
+PICKS = {"type": "object", "required": ["first", "last", "others", "reasons"], "properties": {
+    "first": {"type": "integer"}, "last": {"type": "integer"}, "others": {"type": "array", "items": {"type": "integer"}, "maxItems": 10},
+    "reasons": {"type": "array", "items": {"type": "integer"}, "maxItems": 6}}}
+TOLD = {"type": "object", "required": ["say", "show"], "properties": {"say": {"type": "string"}, "show": {"type": "string"}}}
+WRAP = {"type": "object", "required": ["hashtags", "post", "title"], "properties": {
+    "title": {"type": "string"}, "post": {"type": "string"}, "hashtags": {"type": "array", "items": {"type": "string"}, "maxItems": 5}}}
+LEANS = re.compile(r"^(this|these|those|that|it|its|they|their|he|she|his|her|such|other|others|however|both|in this|as a result|therefore)\b", re.I)
 CLAIM = {"type": "object", "required": ["copied", "extra", "right"], "properties": {
     "copied": {"type": "string"}, "extra": {"type": "string"}, "right": {"type": "boolean"}}}
 LINE = {"type": "object", "required": ["say"], "properties": {"say": {"type": "string"}}}
@@ -237,7 +248,7 @@ class Line:
 
     # Stations, in order.
 
-    def research(self, topic):
+    def research(self, topic, seconds=30):
         """The words of the sources themselves, not a summary, so that lines can be checked against them."""
         why = "Spedicus was started offline."
         for name, text in self.box.library.search(topic, 2):
@@ -258,6 +269,9 @@ class Line:
                 except web.WebError as exc:
                     why = str(exc).split(" Do not search")[0]
             pages = self.fitting(topic, list(pages.values())) if pages else []
+            if not pages and find["thing"].strip():  # Searching is often refused where opening a page is not.
+                pages = [(find["thing"], web.ARTICLE + in_address(find["thing"].strip().replace(" ", "_")), "")]
+            room = max(3000, 9000 // max(1, len(pages))) if seconds > 30 else 3000  # A longer video needs more to tell.
             # The page that has just the name of the thing comes first.
             named = find["thing"].lower().rstrip("s")
             for _, address, _ in sorted(pages, key=lambda page: page[0].lower().rstrip("s") != named):
@@ -269,8 +283,9 @@ class Line:
                     continue
                 # A page that hardly names the thing is about something else, whatever the model thinks.
                 if not names or any(n in title.lower() or text.lower().count(n) >= 5 for n in names):
-                    told = "\n".join(line for line in text.splitlines() if len(line) > 60)  # Sentences, not tables and menus.
-                    self.sources.append((f"{title}, {address}", relevant(told or text, topic, 3000)))
+                    text = FOOTNOTE.sub("", text)
+                    told = "\n".join(line for line in text.splitlines() if len(line) > 60 and not NOTICE.search(line))  # Sentences, not menus.
+                    self.sources.append((f"{title}, {address}", relevant(told or text, topic, room)))
                 if len(self.sources) >= 3:
                     break
         if not self.sources:
@@ -288,7 +303,7 @@ class Line:
 
     def write(self, topic, seconds, facts, avoid=()):
         self.box.tell("2. Writing the script.")
-        words = int(seconds * 2.5)
+        words = int(seconds * PACE)
         request = (f"{WRITER}{GROUNDED}\n\nTopic: {topic}\nLength: about {seconds} seconds, so about {words} spoken words "
                    f"in {max(4, round(words / 11))} lines.\n"
                    + ("Use only facts from the notes." if facts else "There are no notes. Use only facts you are sure of."))
@@ -309,6 +324,93 @@ class Line:
         if len(script["lines"]) < 3:
             raise ShortError("The model did not write a usable script. Try again, or give the exact words to say.")
         return script
+
+    def tell(self, topic, seconds, facts):
+        """Choose true sentences of the sources first, then tell them one by one. So nothing is told twice, each line
+        is checked against the very sentence it comes from, and one that fails makes room for another.
+        None if the sources do not have enough to tell."""
+        self.box.tell("2. Choosing what to tell.")
+        known, before = [], ""
+        for sentence in split_script(re.sub(r"^From .*:$", "", facts, flags=re.M)):
+            if 40 <= len(sentence) <= 420 and sentence[-1] in ".!" and sentence not in [k for k, _ in known]:
+                known.append((sentence, before if LEANS.match(sentence) else ""))
+            before = sentence
+        used, lines, end, tried = set(), [], None, 0
+        for _ in range(ROUNDS):
+            left = [n for n in range(len(known)) if n not in used]
+            if len(left) < 3:
+                break
+            listed = "\n".join(f"{n + 1}. {known[n][0]}" for n in left)
+            told = "".join(f"- {l['say']}\n" for l in lines)
+            picked = self.ask(ROLE, f"A short video will be about: {topic}\n\n" + (f"It says this already:\n{told}\n" if told else "") +
+                              "Choose sentences for it by their number:\n- \"first\": the most surprising one about the topic, which makes "
+                              "people stay.\n- \"reasons\": those that explain the topic, in an order that is easy to follow.\n- \"others\": "
+                              "more that are amazing and about the topic, best first.\n- \"last\": a strong one to end on.\nLeave out "
+                              "anything about other subjects, definitions, laws and lists, and what is said already.\n\n" + listed, PICKS)
+            order = [n - 1 for n in dict.fromkeys([*([] if end else [picked["last"]]), *([] if lines else [picked["first"]]),
+                                                   *picked["reasons"], *picked["others"]]) if n - 1 in left]
+            if not order:
+                break
+            for n in order:
+                closing = end is None and n == picked["last"] - 1
+                length = sum(len(l["say"].split()) / PACE + GAP for l in [*lines, *([end] if end else [])])
+                if length > 0.94 * seconds:
+                    break
+                used.add(n)
+                tried += 1
+                self.box.tell(f"3. Telling and checking fact {tried}. The script has {length:.0f} of {seconds} seconds.")
+                line = self.line_from(topic, *known[n], [l["say"] for l in [*lines, *([end] if end else [])]], first=not lines and not closing)
+                if line and closing:
+                    end = line
+                elif line:
+                    lines.append(line)
+            else:
+                continue
+            break
+        lines += [end] if end else []
+        if len(lines) < 3:
+            self.checked = []
+            return None
+        length = sum(len(l["say"].split()) / PACE + GAP for l in lines)
+        if length < 0.8 * seconds:
+            self.notes.append(f"It is shorter than the {seconds} seconds you asked for, because the sources do not say more that could be confirmed.")
+        made = self.ask(ROLE, "This is the script of a short video about: " + topic + "\n\n" + "\n".join(l["say"] for l in lines) +
+                        "\n\nGive a title of at most 8 words, \"post\", which is one or two sentences to post with it that say only what the "
+                        "script says, and 3 to 5 hashtags without #.", WRAP)
+        done = [(l["say"], l.pop("proof")) for l in lines]
+        script = {"title": made["title"], "caption": made["post"], "hashtags": made["hashtags"], "lines": []}
+        self.check(script, "\n".join(proof["copied"] for _, proof in done))
+        script["lines"] = lines
+        if not self.checked or script["title"] not in [say for say, _ in self.checked]:
+            script["title"] = lines[0]["say"].rstrip(".")[:100]
+        if not script["caption"].strip() or script["caption"] == script["title"]:
+            script["caption"] = " ".join(l["say"] for l in lines[:2])
+        self.checked = done + [(say, result) for say, result in self.checked if result["ok"]]
+        self.doubts, self.sure = [], True
+        return script
+
+    def line_from(self, topic, fact, before, said, first=False):
+        """One spoken line that tells this sentence of the sources and nothing else, or None."""
+        notes = f"{before} {fact}".strip()
+        turned_down = ""
+        for _ in range(2):
+            self._go_on()
+            line = self.ask(ROLE, f"A short video is about: {topic}\n" + ("It said so far:\n" + "\n".join(f"- {s}" for s in said) + "\n" if said else "")
+                            + f"\nThe next line tells this fact: {fact}\n" + (f"It follows on from: {before}\n" if before else "")
+                            + "\n- \"say\": tell the most interesting part of the fact in one short spoken sentence of 7 to 15 words, as you would "
+                            "to a friend. Everyday words. Keep who does what, and every number, exactly as they are. Add nothing."
+                            + (" It opens the video, so begin with the surprise. No question." if first else "")
+                            + "\n- \"show\": what a photo would show, 1 to 3 plain words." + turned_down, TOLD, steady=not turned_down)
+            line["say"] = say = " ".join(line["say"].split())
+            if not re.search(r"\w", say) or len(say.split()) > 22 or any(repeats(say, other) for other in said):
+                turned_down = "\nSay something that the video did not say yet, in fewer words."
+                continue
+            result = self.confirm(say, notes)
+            if result["ok"] and result["copied"]:
+                where = next((name for name, text in self.sources if fact in " ".join(text.split()) or fact in text), result["where"])
+                return {**line, "ok": True, "fact": fact, "proof": {**result, "copied": notes, "where": where}}
+            turned_down = f"\nThis was wrong, so say it differently: {say}"
+        return None
 
     def retell(self, fact):
         return " ".join(self.ask(ROLE, "Tell a friend the most interesting part of this in one short sentence of at most 14 words. "
@@ -542,7 +644,7 @@ class Line:
             number, (scene, frames) = item
             job, out = self.temp / f"scene{number}.json", self.temp / f"drawn{number}"
             out.mkdir()
-            job.write_text(json.dumps({"wide": WIDE, "high": HIGH, "rate": RATE, "scenes": [
+            job.write_text(json.dumps({"wide": WIDE, "high": HIGH, "rate": RATE, "seed": number, "scenes": [
                 {**scene, "frames": frames, "file": str(self.temp / f"scene{number}.mp4")}]}), encoding="utf-8")
             addons.work(folder, "scene", job, program, out, stopping=self.box.stopping)
         with ThreadPoolExecutor(max(1, min(3, (os.cpu_count() or 2) // 2))) as pool:
@@ -687,9 +789,10 @@ class Line:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)
         else:
-            facts = self.research(topic)
+            facts = self.research(topic, seconds)
             before = list(self.notes)
-            script = self.check(self.write(topic, seconds, facts), facts)
+            script = self.tell(topic, seconds, facts) if facts else None
+            script = script or self.check(self.write(topic, seconds, facts), facts)
             if facts and not self.sure:  # Too little of it held up. Once more, without those claims.
                 self.notes = before
                 script = self.check(self.write(topic, seconds, facts, self.doubts), facts)

@@ -1,6 +1,6 @@
 """Draw animated scenes: python scene_worker.py ADDON_FOLDER JOB_FILE FFMPEG OUT_FOLDER
 
-The job is JSON: {"wide", "high", "rate", "scenes": [{"file", "frames", "place", "art":
+The job is JSON: {"wide", "high", "rate", "seed", "scenes": [{"file", "frames", "place", "art":
 [{"file", "motion", "from", "stop"}]}]}, with times in seconds. Each scene becomes a video.
 """
 import json
@@ -92,6 +92,8 @@ class Scene:
         self.wide, self.high, self.rate, self.dice = job["wide"], job["high"], job["rate"], dice
         self.frames, self.place = scene["frames"], scene["place"]
         top, bottom, kind, self.drift, count = PLACES[self.place]
+        light = dice.uniform(0.82, 1.12)  # Another time of day, so that two scenes in one place differ.
+        top, bottom = (tuple(min(255, round(c * light * dice.uniform(0.9, 1.1))) for c in color) for color in (top, bottom))
         self.back = self.backdrop(top, bottom)
         self.bits = [self.bit(kind) for _ in range(count)]
         if scene.get("blue"):
@@ -135,8 +137,8 @@ class Scene:
             shades = {"nature": ((60, 140, 74), (36, 102, 52)), "desert": ((216, 128, 66), (178, 88, 44)),
                       "ice": ((206, 230, 244), (178, 212, 234))}[self.place]
             for n, shade in enumerate(shades):  # Hills.
-                y = high * (0.72 + 0.12 * n)
-                points = [(x, y + 70 * math.sin(x / (240 + 90 * n) + 2 * n)) for x in range(-20, w + 60, 20)]
+                y, broad, shift = high * (dice.uniform(0.70, 0.75) + 0.12 * n), dice.uniform(190, 330) + 60 * n, dice.uniform(0, 6)
+                points = [(x, y + 70 * math.sin(x / broad + shift)) for x in range(-20, w + 60, 20)]
                 draw.polygon(points + [(w + 40, high), (-20, high)], fill=(*shade, 255))
         elif self.place == "city":
             for n, shade in enumerate(((44, 38, 78), (20, 20, 46))):
@@ -254,7 +256,7 @@ def main(addon, job, ffmpeg, out):
     sys.path.insert(0, addon)
     job = json.loads(Path(job).read_text(encoding="utf-8"))
     for number, scene in enumerate(job["scenes"]):
-        drawn = Scene(job, scene, random.Random(number))
+        drawn = Scene(job, scene, random.Random(job.get("seed", 0) + number))
         with open(Path(out) / "scene.log", "w+", encoding="utf-8", errors="replace") as log:
             film = subprocess.Popen(
                 [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
