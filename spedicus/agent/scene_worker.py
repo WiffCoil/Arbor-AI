@@ -24,6 +24,14 @@ PLACES = {
     "city": ((26, 30, 62), (226, 116, 92), "dust", (1, -1), 18),
     "plain": ((58, 34, 112), (18, 12, 44), "dust", (0.6, -1.2), 30),
 }
+# What flies up when something lands: the bit, how many, how hard, how fast it comes down again.
+BURSTS = {"ocean": ("bubble", 14, 620, -500), "body": ("cell", 8, 560, 0), "space": ("star", 26, 760, 0),
+          "sky": ("puff", 12, 560, 260), "nature": ("leaf", 18, 760, 900), "night": ("star", 22, 700, 500),
+          "fire": ("ember", 26, 760, -500), "ice": ("snow", 26, 720, 1100), "desert": ("puff", 14, 620, 420),
+          "city": ("spark", 22, 780, 900), "plain": ("spark", 24, 780, 500)}
+# Who lives there and passes by.
+PASSERS = {"ocean": ("fish", 7), "sky": ("bird", 6), "nature": ("bird", 4), "desert": ("weed", 2), "city": ("car", 4),
+           "night": ("meteor", 2), "space": ("meteor", 3), "ice": ("bird", 3)}
 
 
 def ease_in(t):
@@ -94,10 +102,18 @@ class Scene:
         top, bottom, kind, self.drift, count = PLACES[self.place]
         light = dice.uniform(0.82, 1.12)  # Another time of day, so that two scenes in one place differ.
         top, bottom = (tuple(min(255, round(c * light * dice.uniform(0.9, 1.1))) for c in color) for color in (top, bottom))
+        self.layers = []  # [picture, depth, y]: hills and houses that glide past, near ones faster, and jump at a thump.
         self.back = self.backdrop(top, bottom)
         self.bits = [self.bit(kind) for _ in range(count)]
+        self.flakes = [self.bit(BURSTS[self.place][0])[0] for _ in range(6)]
+        self.side = dice.choice((-1, 1))
         if scene.get("blue"):
             self.back, self.bits = bluer(self.back), [[bluer(pic), *more] for pic, *more in self.bits]
+            self.layers = [[bluer(pic), *more] for pic, *more in self.layers]
+            self.flakes = [bluer(pic) for pic in self.flakes]
+        self.passers = [self.passer(n) for n in range(PASSERS.get(self.place, ("", 0))[1])]
+        self.blades = [(x, dice.uniform(70, 190), dice.uniform(0, 6), dice.uniform(-8, 8))
+                       for x in range(-20, self.wide + 40, 26 if self.place == "nature" else 90)]
         self.art, looks = scene["art"][:4], {}
         sizes = {0: [], 1: [800], 2: [520] * 2, 3: [450] * 3, 4: [560, 380, 380, 380]}[len(self.art)]
         self.sizes = [round(size * (1.1 if thing["motion"] == "zoom" else 1)) for thing, size in zip(self.art, sizes)]
@@ -105,6 +121,16 @@ class Scene:
             if thing["file"] not in looks:
                 looks[thing["file"]] = Look(thing["file"], round(size * 1.25))
         self.looks = [looks[thing["file"]] for thing in self.art]
+        self.hits = []  # (when, where, how hard, which way things fly): the background answers each of them.
+        for n, thing in enumerate(self.art):
+            when = thing["from"] + (0.55 if thing["motion"] == "fall" else 0.2)
+            x, y, _, _ = self.pose(n, 0.7, 0.2)
+            self.hits.append((when, x, y + (0.38 * self.sizes[n] if thing["motion"] != "swim" else 0),
+                              1.5 if thing["motion"] == "fall" else 1, dice.random()))
+            if thing["motion"] in ("shake", "beat"):  # These keep going, and so does what is around them.
+                step, again = (1.1 if thing["motion"] == "shake" else 1 / 1.15), when
+                while n == 0 and (again := again + step) < self.frames / self.rate - 0.2:
+                    self.hits.append((again, x, y + 0.38 * self.sizes[n], 0.6, dice.random()))
 
     def backdrop(self, top, bottom):
         """A little taller than the video, so that it can glide."""
@@ -138,19 +164,41 @@ class Scene:
                       "ice": ((206, 230, 244), (178, 212, 234))}[self.place]
             for n, shade in enumerate(shades):  # Hills.
                 y, broad, shift = high * (dice.uniform(0.70, 0.75) + 0.12 * n), dice.uniform(190, 330) + 60 * n, dice.uniform(0, 6)
-                points = [(x, y + 70 * math.sin(x / broad + shift)) for x in range(-20, w + 60, 20)]
-                draw.polygon(points + [(w + 40, high), (-20, high)], fill=(*shade, 255))
+                layer = Image.new("RGBA", (w + 480, high - round(y) + 400))
+                points = [(x, 300 + 70 * math.sin(x / broad + shift)) for x in range(-20, w + 520, 20)]
+                pen = ImageDraw.Draw(layer)
+                pen.polygon(points + [(w + 500, high), (-20, high)], fill=(*shade, 255))
+                for _ in range(9 if n == 0 else 5):  # Something stands on the hills.
+                    x, tall = dice.randint(0, w + 480), dice.randint(80, 140) * (1 + 0.4 * n)
+                    foot, dark = 305 + 70 * math.sin(x / broad + shift), tuple(round(c * 0.8) for c in shade)
+                    if self.place == "desert":
+                        pen.rounded_rectangle((x - tall * 0.1, foot - tall, x + tall * 0.1, foot + 9), tall * 0.1, fill=(*dark, 255))
+                        for way in (-1, 1):
+                            a, b = sorted((x, x + way * tall * 0.36))
+                            pen.rounded_rectangle((a, foot - tall * 0.5, b, foot - tall * 0.36), 6, fill=(*dark, 255))
+                            pen.rounded_rectangle((x + way * tall * 0.36 - tall * 0.07, foot - tall * 0.8, x + way * tall * 0.36 + tall * 0.07,
+                                                   foot - tall * 0.36), tall * 0.07, fill=(*dark, 255))
+                    else:
+                        pen.rectangle((x - 5, foot - tall * 0.4, x + 5, foot + 9), fill=(92, 70, 50, 255))
+                        for up in (0.25, 0.5, 0.75):
+                            pen.polygon([(x - tall * 0.42 * (1.15 - up), foot - tall * up), (x, foot - tall * (up + 0.45)),
+                                         (x + tall * 0.42 * (1.15 - up), foot - tall * up)], fill=(*dark, 255))
+                self.layers.append([layer, 0.45 + 0.55 * n, round(y) - 300])
         elif self.place == "city":
             for n, shade in enumerate(((44, 38, 78), (20, 20, 46))):
-                x = -30
-                while x < w:
+                x, layer = -30, Image.new("RGBA", (w + 480, 900))
+                other = Image.new("RGBA", layer.size)  # The same houses with other windows lit.
+                pens = ImageDraw.Draw(layer), ImageDraw.Draw(other)
+                while x < w + 480:
                     broad, tall = dice.randint(90, 190), dice.randint(300, 760) - 160 * n
-                    draw.rectangle((x, high - tall, x + broad, high), fill=(*shade, 255))
-                    for wx in range(x + 16, x + broad - 18, 34):
-                        for wy in range(high - tall + 24, high, 52):
-                            if n and dice.random() < 0.4:
-                                draw.rectangle((wx, wy, wx + 14, wy + 22), fill=(255, 214, 130, 220))
+                    for pen in pens:
+                        pen.rectangle((x, 800 - tall, x + broad, 900), fill=(*shade, 255))
+                        for wx in range(x + 16, x + broad - 18, 34):
+                            for wy in range(824 - tall, 900, 52):
+                                if n and dice.random() < 0.4:
+                                    pen.rectangle((wx, wy, wx + 14, wy + 22), fill=(255, 214, 130, 255))
                     x += broad + 8
+                self.layers.append([layer, 0.45 + 0.55 * n, high - 800, other])
         elif self.place == "night":
             draw.ellipse((w - 330, 170, w - 130, 370), fill=(244, 240, 214, 255))
         glow = Image.new("RGBA", (w // 8, high // 8))  # Soft light behind the main thing.
@@ -163,7 +211,7 @@ class Scene:
         """One drifting thing: [picture, x, y, speed, sway]."""
         from PIL import Image, ImageDraw, ImageFilter
         dice, near = self.dice, self.dice.random()
-        r = round({"bubble": 8 + 30 * near, "cell": 34 + 60 * near, "star": 2 + 4 * near ** 3, "cloud": 150 + 130 * near,
+        r = round({"puff": 26 + 40 * near, "spark": 5 + 9 * near, "bubble": 8 + 30 * near, "cell": 34 + 60 * near, "star": 2 + 4 * near ** 3, "cloud": 150 + 130 * near,
                    "leaf": 12 + 14 * near, "ember": 3 + 8 * near, "snow": 4 + 10 * near, "dust": 5 + 22 * near}[kind])
         big, pic = 4 * r, Image.new("RGBA", (8 * r + 8, 8 * r + 8))  # Drawn large and made smaller, for smooth edges.
         draw, c = ImageDraw.Draw(pic), 4 * r + 4
@@ -182,7 +230,8 @@ class Scene:
         elif kind == "leaf":
             draw.ellipse((box[0], c - big * 0.45, box[2], c + big * 0.45), fill=(dice.randint(90, 230), 170, 60, 220))
         else:
-            color = {"star": (255, 255, 240, 230), "ember": (255, dice.randint(120, 220), 60, 220),
+            color = {"puff": (255, 255, 255, 120) if self.place == "sky" else (250, 214, 160, 120),
+                     "spark": dice.choice(((255, 214, 90, 235), (255, 120, 150, 235), (120, 220, 255, 235))), "star": (255, 255, 240, 230), "ember": (255, dice.randint(120, 220), 60, 220),
                      "snow": (255, 255, 255, 220), "dust": (255, 240, 220, 50)}[kind]
             draw.ellipse(box, fill=color)
         pic = pic.resize((2 * r + 2, 2 * r + 2), Image.LANCZOS)
@@ -191,6 +240,77 @@ class Scene:
         if kind in ("cell", "bubble") and near > 0.75:
             pic = pic.filter(ImageFilter.GaussianBlur(3))
         return [pic, dice.uniform(-60, self.wide), dice.uniform(-60, self.high), 0.4 + near, dice.uniform(0, 6)]
+
+    def passer(self, number):
+        """One that lives there: [pictures, x, y, speed]. It flaps, rolls or drives by, and flees from a thump."""
+        from PIL import Image, ImageDraw
+        kind, dice, looks, tint = PASSERS[self.place][0], self.dice, [], self.dice.randint(-20, 20)
+        size = {"fish": 70, "bird": 62, "weed": 110, "car": 150, "meteor": 150}[kind] * dice.uniform(0.8, 1.25)
+        body = dice.choice(((235, 70, 80), (250, 190, 60), (80, 170, 240), (240, 240, 245)))
+        for step in range(8):
+            wave, pic = math.sin(step * math.pi / 4), Image.new("RGBA", (400, 400))
+            draw = ImageDraw.Draw(pic)
+            if kind == "fish":
+                ink = (20 + tint + 20, 90 + tint, 130 + tint, 255)
+                draw.ellipse((90, 130, 330, 270), fill=ink)
+                draw.polygon([(120, 200), (20, 120 + 40 * wave), (20, 280 + 40 * wave)], fill=ink)
+                draw.ellipse((272, 172, 296, 196), fill=(220, 240, 250, 255))
+            elif kind == "bird":
+                for way in (-1, 1):
+                    draw.line([(200, 220), (200 + way * 90, 170 - 70 * wave), (200 + way * 180, 210 + 60 * wave)],
+                              fill=(44, 52, 74, 255), width=24, joint="curve")
+            elif kind == "weed":
+                for n in range(9):
+                    turn = n * 0.7 + step * math.pi / 4
+                    r = 60 + 13 * n
+                    draw.arc((200 - r, 200 - r * 0.9, 200 + r, 200 + r * 0.9), math.degrees(turn), math.degrees(turn) + 250,
+                             fill=(122, 78, 40, 255), width=11)
+            elif kind == "car":
+                draw.rounded_rectangle((20, 180, 380, 280), 36, fill=(*body, 255))
+                draw.polygon([(90, 190), (135, 112), (265, 112), (320, 190)], fill=(*body, 255))
+                draw.polygon([(118, 184), (148, 130), (252, 130), (288, 184)], fill=(190, 226, 246, 255))
+                draw.ellipse((352, 200, 380, 232), fill=(255, 246, 180, 255))
+                for x in (105, 295):
+                    draw.ellipse((x - 38, 242, x + 38, 318), fill=(24, 24, 32, 255))
+                    spin = step * math.pi / 8
+                    draw.line([(x - 22 * math.cos(spin), 280 - 22 * math.sin(spin)), (x + 22 * math.cos(spin), 280 + 22 * math.sin(spin))],
+                              fill=(200, 200, 210, 255), width=9)
+            else:
+                for n in range(24):
+                    draw.line([(390 - 15 * n, 200), (374 - 15 * n, 200)], fill=(255, 255, 235, 250 - 10 * n), width=max(2, 15 - n // 2))
+            looks.append(pic.resize((round(size), round(size)), Image.LANCZOS))
+        low, tall = {"fish": (0.10, 0.62), "bird": (0.05, 0.16), "weed": (0.86, 0.90), "car": (0.905, 0.93), "meteor": (0.04, 0.3)}[kind]
+        way = (1 if number % 2 else -1) if kind in ("car", "fish") else self.side
+        if way < 0:
+            looks = [pic.transpose(Image.FLIP_LEFT_RIGHT) for pic in looks]
+        if kind == "meteor":
+            looks = [pic.rotate(-28 * way, Image.BICUBIC) for pic in looks]
+        speed = {"fish": 150, "bird": 190, "weed": 330, "car": 420, "meteor": 1150}[kind] * dice.uniform(0.8, 1.3)
+        return [looks, dice.uniform(0, 1), dice.uniform(low, tall) * self.high, speed * way, kind]
+
+    def jolt(self, t):
+        """How far the ground is up from its place, from -1 to about 1.5: a quick bounce after each thump."""
+        return sum(hard * math.exp(-6 * (t - when)) * math.cos(20 * (t - when)) for when, _, _, hard, _ in self.hits if 0 <= t - when < 1)
+
+    def pushed(self, x, y, t, much=1):
+        """How far something at x, y is moved: it goes round the things, and a thump throws it outward."""
+        dx = dy = 0
+        for tx, ty, room in self.now:
+            ax, ay = x - tx, y - ty
+            far = math.hypot(ax, ay) + 1
+            if far < room * 2:
+                push = room * 0.75 * (1 - far / (room * 2)) ** 2
+                dx, dy = dx + ax / far * push, dy + ay / far * push
+        for when, hx, hy, hard, _ in self.hits:
+            since = t - when
+            if 0 <= since < 1.6:
+                ax, ay = x - hx, y - hy
+                far = math.hypot(ax, ay) + 1
+                late = since - far / 2600  # The wave needs time to get there.
+                if late > 0:
+                    push = 170 * hard * much * math.exp(-far / 800) * math.sin(min(1, late / 1.2) * math.pi) * math.exp(-1.2 * late)
+                    dx, dy = dx + ax / far * push, dy + ay / far * push
+        return dx, dy
 
     def pose(self, n, t, part):
         """(x, y, scale, turn) of thing number n, t seconds after it came. Part goes from 0 to 1 over its time."""
@@ -223,14 +343,22 @@ class Scene:
     def draw(self, number):
         from PIL import Image
         t, part = number / self.rate, number / max(1, self.frames - 1)
-        glide = round(160 * part)
+        glide, jolt = round(160 * part), self.jolt(t)
         picture = self.back.crop((0, glide, self.wide, glide + self.high))
+        self.now = []
+        for n, made in enumerate(self.art):
+            if t >= made["from"]:
+                x, y, scale, _ = self.pose(n, t - made["from"], (t - made["from"]) / max(0.1, self.frames / self.rate - made["from"]))
+                self.now.append((x, y, self.sizes[n] * scale * 0.5))
+        self.behind(picture, t, part, glide, jolt)
         for bit in self.bits:
             pic, x, y, speed, sway = bit
             room = pic.width
             x = (x + self.drift[0] * speed * number + room) % (self.wide + 2 * room) - room
             y = (y + self.drift[1] * speed * number + room) % (self.high + 2 * room) - room
-            picture.paste(pic, (round(x + 10 * math.sin(t * 1.3 + sway)), round(y)), pic)
+            dx, dy = self.pushed(x + room / 2, y + room / 2, t)
+            picture.paste(pic, (round(x + dx + 10 * math.sin(t * 1.3 + sway)), round(y + dy)), pic)
+        self.burst(picture, t)
         for n, (made, look) in enumerate(zip(self.art, self.looks)):
             since, end, stop = t - made["from"], self.frames / self.rate, made.get("stop")
             if since < 0:
@@ -250,6 +378,90 @@ class Scene:
                 thing = thing.rotate(turn, Image.BICUBIC)
             picture.paste(thing, (round(x - thing.width / 2), round(y - thing.height / 2)), thing)
         return picture.tobytes()
+
+    def behind(self, picture, t, part, glide, jolt):
+        """Everything of the place that moves: hills or houses, who lives there, grass, flames, light."""
+        from PIL import Image, ImageDraw
+        kinds = [passer for passer in self.passers if passer[4] not in ("car", "weed")]
+        for looks, start, y, speed, kind in kinds:
+            self.pass_by(picture, looks, start, y, speed, kind, t)
+        for layer, depth, y, *other in self.layers:
+            across = round(-240 + self.side * 200 * depth * (part - 0.5) * min(1.6, self.frames / self.rate / 3))
+            lit = other[0] if other and sum(1 for hit in self.hits if t >= hit[0]) % 2 else layer  # Windows go on and off.
+            picture.paste(lit, (across, round(y - glide * depth - 34 * jolt * depth)), lit)
+        draw = ImageDraw.Draw(picture, "RGBA")
+        wide, high = self.wide, self.high
+        gust = sum(hard * math.exp(-2.2 * (t - when)) * math.sin(9 * (t - when)) for when, _, _, hard, _ in self.hits if t >= when)
+        if self.place == "nature":
+            for x, tall, sway, lean in self.blades:
+                tip = x + lean + tall * (0.16 * math.sin(t * 1.8 + sway * 0.3 + x / 260) + 0.45 * gust)
+                draw.polygon([(x - 15, high), (x + 15, high), (tip, high - tall - 30)], fill=(30, 104 + round(tall / 5), 50, 255))
+        elif self.place == "ocean":
+            for x, tall, sway, lean in self.blades:
+                stem = [(x + (k / 7) ** 1.4 * 60 * (math.sin(t * 1.5 + sway + k * 0.55) + 0.9 * gust), high - 20 - tall * 2.1 * k / 7) for k in range(8)]
+                draw.line(stem, fill=(10, 92, 84, 255), width=22, joint="curve")
+        elif self.place == "fire":
+            for x, tall, sway, _ in self.blades:
+                for wider, color in ((1, (255, 96, 20, 235)), (0.6, (255, 190, 50, 245))):
+                    top = tall * wider * (1.5 + 0.5 * math.sin(t * 9 + sway) + 1.3 * abs(jolt))
+                    lean = 26 * math.sin(t * 6 + sway * 2)
+                    draw.polygon([(x - 78 * wider, high), (x + 78 * wider, high), (x + 34 * wider + lean / 2, high - top * 0.6),
+                                  (x + lean, high - top - 40), (x - 40 * wider + lean / 2, high - top * 0.5)], fill=color)
+        elif self.place == "city":
+            draw.rectangle((0, high * 0.945 - 14 * jolt, wide, high), fill=(30, 30, 44, 255))
+            for n in range(8):
+                x = (n * 180 - self.side * t * 60) % (wide + 180) - 120
+                draw.rectangle((x, high * 0.972 - 14 * jolt, x + 90, high * 0.977 - 14 * jolt), fill=(220, 214, 170, 255))
+        elif self.place == "plain":  # Rays that turn slowly, and rings that a thump sends out.
+            for n in range(12):
+                turn = n * math.pi / 6 + t * 0.22 * self.side
+                spread = 0.13 + 0.05 * max(0, jolt)
+                draw.polygon([(wide / 2, high * 0.4)] + [(wide / 2 + 1700 * math.cos(turn + k), high * 0.4 + 1700 * math.sin(turn + k))
+                                                         for k in (-spread, spread)], fill=(150, 120, 255, 20 + round(16 * max(0, min(1, jolt)))))
+        if self.place in ("plain", "ocean", "space", "night", "body"):
+            for when, x, y, hard, _ in self.hits:
+                since = t - when
+                if 0 <= since < 0.9:
+                    r, faint = 200 + 1500 * since, round(110 * hard ** 0.5 * (1 - since / 0.9) ** 2)
+                    y = y if self.place != "plain" else high * 0.4
+                    draw.ellipse((x - r, y - r, x + r, y + r), outline=(255, 255, 255, faint), width=max(2, round(26 * (1 - since))))
+        for looks, start, y, speed, kind in self.passers:
+            if kind in ("car", "weed"):
+                self.pass_by(picture, looks, start, y, speed, kind, t)
+
+    def pass_by(self, picture, looks, start, y, speed, kind, t):
+        road = self.wide + 700
+        x = (start * road + speed * t) % road - 350
+        dx, dy = (0, 0) if kind == "meteor" else self.pushed(x, y, t, 2.2)
+        if kind == "weed":
+            dx, dy = 0, -abs(130 * math.sin(t * 4.2 + start * 9)) - 60 * abs(self.jolt(t))
+        elif kind == "car":  # It jumps with the road.
+            dx, dy = 0, -46 * max(0, self.jolt(t))
+        elif kind == "bird":
+            dy = min(0, dy) - 60 * math.sin(t * 1.1 + start * 7) - 90 * max(0, self.jolt(t))
+        elif kind == "meteor":
+            y, dx = y + abs(x + 350) * 0.5 if speed > 0 else y + abs(self.wide + 350 - x) * 0.5, 0
+        pic = looks[int(t * (22 if kind == "weed" else 13) + start * 8) % 8]
+        picture.paste(pic, (round(x + dx - pic.width / 2), round(y + dy - pic.height / 2)), pic)
+
+    def burst(self, picture, t):
+        """What a thump throws up."""
+        kind, many, fast, down = BURSTS[self.place]
+        for when, hx, hy, hard, luck in self.hits:
+            since = t - when
+            if not 0 <= since < 1.15:
+                continue
+            dice = random.Random(luck)
+            for n in range(round(many * min(1.4, hard))):
+                turn = dice.uniform(0, 2 * math.pi) if down <= 0 else dice.uniform(-math.pi * 1.05, math.pi * 0.05)
+                speed, pic = fast * dice.uniform(0.45, 1.2) * hard ** 0.5, self.flakes[n % len(self.flakes)]
+                far = speed * (1 - math.exp(-2.6 * since)) / 1.7 + 60
+                size = round(pic.width * (1.25 - since / 1.15) * (1 + since if kind == "puff" else 1))
+                if size < 3:
+                    continue
+                shown = pic.resize((size, max(2, round(pic.height * size / pic.width))))
+                x, y = hx + far * math.cos(turn), hy + 0.8 * far * math.sin(turn) + down * since * since / 2
+                picture.paste(shown, (round(x - size / 2), round(y - size / 2)), shown)
 
 
 def main(addon, job, ffmpeg, out):
