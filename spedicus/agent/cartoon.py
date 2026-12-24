@@ -691,6 +691,8 @@ class Cartoon(shorts.Line):
         if shot["who"] == "nobody" and shot["camera"] == "close on face":
             shot["camera"] = "close on thing"
         shot["thing_does"] = moving(line["say"], shot["thing"]) or shot["thing_does"]
+        if shot["thing_does"] == "swallows" and not re.search(MOVING["swallows"], line["say"], re.I):
+            shot["thing_does"] = "jumps"  # Nothing is eaten that the line does not mention.
         if shot["camera"] == "close on face" and shot["thing"] and moving(line["say"], shot["thing"]):
             shot["camera"] = "zoom out"  # Something happens here, so all of it must be seen.
         if shot["thing_does"] == "hits" and shot["who"] != "nobody":

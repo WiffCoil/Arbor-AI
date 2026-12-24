@@ -166,7 +166,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   if(does=='looks closely'){lean=.1;A=[[-150,-250,.2],[120,-400,-.4]]}
   if(does=='grabs its head'||does=='panics')A=[[-150,-650+18*wob(T,5),.35],[150,-650+18*wob(T,5,1),-.35]];
   if(does=='hides'){py+=on?0:0;down=1}
-  if(does=='is stuck'){ps*=.92;py=1760+10*wob(T,1.4);A=[[-150,-430+16*wob(T,1.1),.5],[150,-430+16*wob(T,1.1,1),-.5]];stuck=1}
+  if(does=='is stuck'){ps*=.92;py=1580+10*wob(T,1.4);A=[[-150,-430+16*wob(T,1.1),.5],[150,-430+16*wob(T,1.1,1),-.5]];stuck=1}
   let hold=null;
   if(held&&does=='holds')A=[[-90,-380,.3,()=>0],[90,-380,-.3]],hold=[0,-330];
   if(held&&does=='hugs'){const q_=.5+.5*wob(T,1.2);A=[[-60,-330+14*q_,.55],[60,-300+14*q_,-.55]];hold=[10,-265];lean=.05*wob(T,.6)}
@@ -187,7 +187,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
     const more=s.also&&book[s.also];if(more&&td=='swallows'){const f=cl((t-e+.1)/.45),g_=f*f*(3-2*f);if(f<1)thing(more,mix(who?430:200,x,g_),mix(1500,y-190*S,g_)-260*Math.sin(Math.PI*g_),.62*(1-.8*g_),{T,r:5*g_})}else if(more&&!close&&!giant&&!floats&&!FRONT[s.place])thing(more,hold?830:545,COUNTER[s.place]&&!who?by:1660,.62,{T,squash:.4*k,r:.03*wob(T,.7)});
     if(!close&&FRONT[s.place])FRONT[s.place](T,s.night,k);
     if(table||td=='hides'&&!close){const tw=Math.max(300,420*S);if(!COUNTER[s.place]||td=='hides'){rr(x-tw/2+40,by+30,34,520,8,'#7a4a34');rr(x+tw/2-74,by+30,34,520,8,'#7a4a34');if(td=='hides')rr(x-tw/2,by+20,tw,460,16,'#a8653a');rr(x-tw/2-20,by-6,tw+40,48,16,'#c98a4a')}}
-    if(stuck){const L=px-250,R=px+250;P('#d9a066',14,()=>{c.moveTo(L,1330);c.lineTo(R,1330);c.lineTo(R-46,1830);c.lineTo(L+46,1830);c.closePath()});c.save();c.beginPath();c.moveTo(L,1330);c.lineTo(R,1330);c.lineTo(R-46,1830);c.lineTo(L+46,1830);c.clip();for(let j=0;j<6;j++)for(let i=0;i<8;i++)rr(L+10+i*66+(j%2)*33,1392+j*76,48,42,14,j%2?'#a8653a':'#b87a48',7);c.restore();rr(L-26,1296,R-L+52,64,30,'#e8b67a',14);for(const g of[-1,1])el(px+g*150,1322,46,36,SKIN,9)}
+    if(stuck){const L=px-250,R=px+250;P('#d9a066',14,()=>{c.moveTo(L,1150);c.lineTo(R,1150);c.lineTo(R-46,1650);c.lineTo(L+46,1650);c.closePath()});c.save();c.beginPath();c.moveTo(L,1150);c.lineTo(R,1150);c.lineTo(R-46,1650);c.lineTo(L+46,1650);c.clip();for(let j=0;j<6;j++)for(let i=0;i<8;i++)rr(L+10+i*66+(j%2)*33,1212+j*76,48,42,14,j%2?'#a8653a':'#b87a48',7);c.restore();rr(L-26,1116,R-L+52,64,30,'#e8b67a',14);for(const g of[-1,1])el(px+g*150,1142,46,36,SKIN,9)}
     if(down){rr(px-280,1180,560,700,40,'#8a5a3c');for(let i=0;i<4;i++)rr(px-250+i*130,1210,110,620,20,'#a8703f',7)}}
   function person_(){const f={...face,look,t:T};if(s.speaker==s.who&&s.who!='narrator')f.mouth=Math.abs(wob(T,3.1))>.45?'o':'smile';
     if(does=='sleeps'){Object.assign(f,{eyes:on&&s.feels=='scared'?'wide':'shut',mouth:'o'})}

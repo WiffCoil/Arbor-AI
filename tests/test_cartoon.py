@@ -206,6 +206,10 @@ class CartoonTests(Base):
         near = [n for n, shot in enumerate(shots) if shot["camera"] in cartoon.CLOSE]
         self.assertTrue(near and all(b - a > 2 for a, b in zip(near, near[1:])), near)  # Mostly the whole place is seen.
         self.assertEqual(shots[3]["thing_does"], "grows")
+        film = self.cartoon(lambda request, shape: {**SHOT, "h_thing_does": "swallows"})
+        film.trouble = "worm"
+        self.assertEqual([shot["thing_does"] for shot in film.direct([{"say": say, "who": "narrator"} for say in ("The worm looks at you.", "The worm swallows your hat.")],
+                                                                     {"worm": {"alive": True}})], ["jumps", "swallows"])
         self.assertEqual([shot["night"] for shot in shots], [True, False, False, False, False])  # It is found in the morning.
 
     def test_what_it_puts_on_stays_on(self):
