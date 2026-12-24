@@ -18,6 +18,8 @@ around there and talk to it.
    [Ollama](https://ollama.com/download), the two free programs it needs.
 
 The first start downloads the model, about 3 to 7 GB. After that your browser opens by itself.
+You only download Spedicus once: later versions come with the **Update** button on its page, and
+your chats, memories and world stay.
 An NVIDIA graphics card with 8 GB or more is best. It works without one, but slowly.
 
 **Know this first:** Spedicus does what you ask without checking with you first, and it can change
