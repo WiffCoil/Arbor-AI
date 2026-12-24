@@ -36,8 +36,10 @@ class CartoonTests(Base):
         self.told, self.asked, self.roles = [], [], []
         self.box.tell = self.told.append
 
-    def cartoon(self, answer, seen="worm"):
+    def cartoon(self, answer, seen="worm", proofread=False):
         def ask(role, request, shape, **more):
+            if "line_01" in shape["required"] and not proofread:
+                return dict.fromkeys(shape["required"], "")  # Nothing to correct.
             self.asked.append(request)
             self.roles.append(role)
             made = json.loads(json.dumps(answer(request, shape)))
@@ -169,6 +171,26 @@ class CartoonTests(Base):
         self.assertEqual((second["place"], second["night"], second["thing"]), ("kitchen", False, "milk"))
         third = film.shot(SHOT, line("You hide in bed. At three in the morning."), cast, second)
         self.assertEqual((third["place"], third["night"]), ("bedroom", True))
+
+    def test_only_slips_are_corrected(self):
+        made = {"line_01": "You lost one sock.", "line_02": "2. The sock unties them and runs back inside.", "line_03": "The sock goes on a long holiday to Spain."}
+        film = self.cartoon(lambda request, shape: made, proofread=True)
+        lines = [{"say": say, "who": "narrator"} for say in ("You lost one sock.", "The sock untying them and runs back inside.", "The sock eats your pillow.")]
+        self.assertEqual([line["say"] for line in film.proofread(lines)], ["You lost one sock.", "The sock unties them and runs back inside.", "The sock eats your pillow."])
+
+    def test_we_see_what_the_line_says(self):
+        self.assertEqual(cartoon.moving("The milk grows into a mountain.", "milk"), "grows")
+        self.assertEqual(cartoon.moving("It rolls out of the window.", "milk"), "runs")
+        self.assertEqual(cartoon.moving("You run from the milk.", "milk"), "")
+        self.assertLessEqual(set(cartoon.MOVING), set(cartoon.MOVES))
+        film = self.cartoon(lambda request, shape: {**SHOT, "k_camera": "close on face", "h_thing_does": "melts"})
+        film.trouble = "worm"
+        says = ["You left the worm out all night.", "The worm looks at you.", "You look back.", "The worm grows.", "You wait."]
+        shots = film.direct([{"say": say, "who": "narrator"} for say in says], {"worm": {"alive": True}})
+        near = [n for n, shot in enumerate(shots) if shot["camera"] in cartoon.CLOSE]
+        self.assertTrue(near and all(b - a > 2 for a, b in zip(near, near[1:])), near)  # Mostly the whole place is seen.
+        self.assertEqual(shots[3]["thing_does"], "grows")
+        self.assertEqual([shot["night"] for shot in shots], [True, False, False, False, False])  # It is found in the morning.
 
     def test_what_it_puts_on_stays_on(self):
         film = self.cartoon(lambda request, shape: SHOT)

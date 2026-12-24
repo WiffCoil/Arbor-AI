@@ -6,6 +6,7 @@ the rules, and stage/play.js draws what it chose. Things it has to draw itself a
 saying what they should be; only one that is recognized goes into the sketchbook, where it stays.
 """
 import base64
+import difflib
 import json
 import os
 import random
@@ -83,8 +84,8 @@ BEATS = ["The first thing the {trouble} does to get {wants}. You notice it.",
          f"Your last, desperate try to get rid of it. The biggest one. You do not give in yet. {TRY}",
          "The craziest thing of all: what comes out of exactly that last try. It is far too big, too many or too much.",
          'You give the {trouble} what it wants: {wants}. Begin with "Fine." or "So you".',
-         "What the {trouble} does now that it has {wants}. Not what you expected.",
-         'The very last line. A small, dry joke about how it all began: "{first}"']
+         "The {trouble} has {wants} now. It behaves as if that was always so, and there is no room left for you.",
+         'The very last line turns the beginning around. It began with: "{first}" Now the same thing happens to you. Begin with "Now you".']
 SPEAKS = 5
 # What a thing may want. Each is easy to understand, funny for a thing, and something that you can give it at the end.
 WANTS = ["an apology", "a hug", "to sleep in your bed", "your dinner", "to go home", "to be your best friend", "a birthday party", "to wear your clothes",
@@ -209,6 +210,19 @@ def worn_out(lines, allowed=""):
         for word in {one(w) for w in shorts.bare(line).split() if len(w) > 2 and w not in COMMON}:
             count[word] = count.get(word, 0) + 1
     return sorted(word for word, times in count.items() if times > 1 and word not in allowed)
+
+
+# When a line says how something moves, that is what must be seen.
+MOVING = {"grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
+          "explodes": r"explod|bursts?\b", "breaks": r"\bbreaks?\b|shatter|cracks?\b", "jumps": r"\b(jump|hop|leap|climb)s?\b", "chases": r"chas|follows?\b",
+          "runs": r"\b(run|drive|roll|race)s?\b|escap", "spins": r"\b(spin|dance)", "shakes": r"shiver|trembl|shak", "hides": r"\bhid(es?|ing)\b|sneak"}
+CLOSE = ("close on face", "close on thing")
+
+
+def moving(line, name):
+    """How the thing moves, if the line is about the thing and says so."""
+    about = re.match(rf"(the |your |then |now |and |so |suddenly,? )*({re.escape(name)}|it)\b(.*)", line, re.I) if name else None
+    return next((move for move, look in MOVING.items() if about and move in MOVES and re.search(look, about[3], re.I)), "")
 
 
 def put_on(line):
@@ -435,7 +449,20 @@ class Cartoon(shorts.Line):
                 lines.append({"say": say, "who": trouble if number == SPEAKS else "narrator", "why": why})
         if len(lines) < 6:
             raise shorts.ShortError("The story did not work out. Try again, or describe the idea in more words.")
-        return lines
+        return self.proofread(lines)
+
+    def proofread(self, lines):
+        """Slips of grammar are heard at once when a voice reads them. Only small corrections count, so that the story stays the same."""
+        told = "\n".join(f"{n}. {line['say']}" for n, line in enumerate(lines, 1))
+        made = self.ask("You correct the grammar and spelling of short lines. You change as few words as you can, and you copy a line that is correct already.",
+                        f"{told}\n\nFill in every line, corrected, without its number. \"line_01\" is line 1, and so on.",
+                        form(**{f"line_{n:02}": str for n in range(1, len(lines) + 1)}))
+        corrected = []
+        for n, line in enumerate(lines, 1):
+            say = re.sub(r"^\d+\. *", "", " ".join(made[f"line_{n:02}"].split()).strip('"'))
+            near = difflib.SequenceMatcher(None, shorts.bare(line["say"]).split(), shorts.bare(say).split()).ratio()
+            corrected.append({**line, "say": say} if near >= 0.7 and not line_fault(say, n == 1) else line)
+        return corrected
 
     def next_line(self, role, idea, trouble, wants, before, beat, used, speaks=False):
         """The next line, with the reason for it first: a small model that has to say why does not jump to something else."""
@@ -599,7 +626,10 @@ class Cartoon(shorts.Line):
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
             made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
-            shot = self.shot(made, line, cast, shots[-1][0] if shots else None)
+            seen = shots[-1][0] if shots else None
+            if seen and re.search(r"\bleft\b.*\ball night", lines[number - 2]["say"], re.I):
+                seen = {**seen, "night": False}  # What was out all night is found in the morning.
+            shot = self.shot(made, line, cast, seen)
             wearing = list(dict.fromkeys([*wearing, *put_on(line["say"])]))
             shots.append(({**shot, "wears": wearing if shot["thing"] == self.trouble else []}, made))
         return [shot for shot, _ in shots]
@@ -632,11 +662,17 @@ class Cartoon(shorts.Line):
             shot["does"], shot["camera"] = "looks closely" if shot["does"] in ("holds", "eats", "throws") else shot["does"], "zoom in"
         if shot["who"] == "nobody" and shot["camera"] == "close on face":
             shot["camera"] = "close on thing"
+        shot["thing_does"] = moving(line["say"], shot["thing"]) or shot["thing_does"]
+        if shot["camera"] == "close on face" and shot["thing"] and moving(line["say"], shot["thing"]):
+            shot["camera"] = "zoom out"  # Something happens here, so all of it must be seen.
+        if before and shot["camera"] in CLOSE and (before["camera"] in CLOSE or before.get("near")):
+            shot["camera"] = "push in" if before["camera"] != "push in" else "zoom out"
+        shot["near"] = bool(before) and before["camera"] in CLOSE  # After a close picture come two that show the whole place.
         if before and shot["camera"] == before["camera"]:
             shot["camera"] = next(c for c in ("push in", "zoom in", "zoom out", "shake") if c != before["camera"] and c != "shake")
         if before and all(shot[k] == before[k] for k in ("does", "thing_does", "thing", "who")):
             if shot["thing"] and shot["who"] != "nobody":
-                shot["camera"] = "close on face" if before["camera"] != "close on face" else "zoom out"
+                shot["camera"] = "zoom out" if before["camera"] != "zoom out" else "zoom in"
         return shot
 
     # The tools it works with
@@ -734,11 +770,11 @@ class Cartoon(shorts.Line):
         cast = self.cast(lines)
         for name in list(cast):
             shapes, known = self.draw_thing(name, cast[name]["looks"], cast[name]["alive"])
-            if shapes:
+            if shapes and (known or name == self.trouble or cast[name]["alive"]):
                 self.drawn[name] = shapes
-            else:
+            else:  # A drawing that nobody can name only confuses. The one who makes the trouble is shown instead.
                 cast.pop(name)
-            if not known:
+            if shapes and not known and name in cast:
                 self.notes.append(f"I am not sure that my drawing of the {name} can be recognized.")
         shots = self.direct(lines, cast)
         lines = [*lines, {"say": self.ending, "who": "narrator"}]
