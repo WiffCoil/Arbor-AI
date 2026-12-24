@@ -337,14 +337,14 @@ Honey production has beginnings in prehistoric times. Short one."""
         scene = {"art": [{"name": "octopus", "stops": False}, heart(False), heart(True)]}
         spoken = [("Octopuses'", 0, 1), ("three", 1, 1.5), ("hearts", 1.5, 2), ("beat,", 2, 3), ("one", 3, 4), ("stops.", 4, 5)]
         art.in_step(scene, spoken)
-        self.assertEqual([round(a["from"], 2) for a in scene["art"]], [0, 1.65, 1.8])
+        self.assertEqual([round(a["from"], 2) for a in scene["art"]], [-0.4, 1.65, 1.8])
         self.assertEqual([a.get("stop") for a in scene["art"]], [None, None, 4])
         alone = {"art": [heart(True)]}  # It beats once before it stops.
         art.in_step(alone, [("The", 0, 0.1), ("heart", 0.1, 0.3), ("stops", 0.3, 0.6), ("when", 0.6, 1), ("swimming.", 1, 2)])
         self.assertEqual(alone["art"][0]["stop"], 0.9)
         late = {"art": [heart(True), {"name": "volcano", "stops": False}, {"name": "rocket", "stops": False}]}
         art.in_step(late, [("It", 0, 0.5), ("rests:", 0.5, 1), ("volcano", 1, 1.2)])
-        self.assertEqual([round(a["from"], 2) for a in late["art"]], [0, 0.3, 0.3])
+        self.assertEqual([round(a["from"], 2) for a in late["art"]], [-0.4, 0.3, 0.3])
         self.assertEqual(late["art"][0]["stop"], 0.6)
 
     def test_pages_have_to_be_about_the_topic(self):
