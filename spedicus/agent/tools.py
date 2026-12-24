@@ -75,7 +75,7 @@ SPECS = [
     _spec("make_short", "Make a finished vertical video for TikTok, Reels or Shorts, with a voiceover, captions "
           "and pictures. It does everything from research to editing, and takes several minutes.", ["topic"],
           topic=("string", "What it is about, as specific as possible."),
-          seconds=("integer", "Length, 15 to 60. Default 30."),
+          seconds=("integer", "Length, 15 to 90. Default 30."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
           look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
@@ -331,7 +331,7 @@ class Toolbox:
     def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
-            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
+            folder, made, length = line.make(topic, min(shorts.MOST, max(15, int(seconds))), script.strip(),
                                             pictures.strip(), voice, look, music.strip() or "auto")
         self.made.append(folder / "video.mp4")
         return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt, "

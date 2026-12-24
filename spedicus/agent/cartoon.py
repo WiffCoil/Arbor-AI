@@ -132,7 +132,8 @@ top right" are for what lies on the part, such as a window or a spot.
 How a good drawing is made:
 1. What makes everybody see at once what it is? Ears and a tail for a cat, a handle for a cup, wheels for a car. Make that big.
 2. Animals that walk, swim or crawl are drawn from the side, with the head on the left.
-3. 5 to 9 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
+3. Flat things that are seen from the side, such as a propeller, a table top or the brim of a hat, are long.
+4. 5 to 9 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
 SIZES_OF = {"tiny": 36, "small": 75, "medium": 125, "big": 200, "huge": 290}
 FORMS = {"round": (1, 1), "wide": (1, 0.62), "tall": (0.62, 1), "long": (1, 0.24), "thin": (0.2, 1)}
 WHERE = {"middle": (0, 0), "top": (0, -1), "bottom": (0, 1), "left": (-1, 0), "right": (1, 0), "top left": (-1, -1), "top right": (1, -1),
@@ -217,6 +218,9 @@ def box_of(shape):
     return shape["x"] - shape["w"] / 2, shape["y"] - shape["h"] / 2, shape["x"] + shape["w"] / 2, shape["y"] + shape["h"] / 2
 
 
+FACE = re.compile(r"\b(eyes?|eyelids?|pupils?|mouth|smile|nose|eyebrows?|shadow|background|ground)\b")
+
+
 def told(parts):
     return json.dumps({"parts": parts})
 
@@ -228,7 +232,7 @@ def build(parts):
         if not (read := re.fullmatch(PART, " ".join(line.lower().split()).rstrip("."))):
             continue  # Only an old Ollama lets such a line through.
         name, kind, color, big, shaped, _, surface, _, onto, place, behind, _, turn = read.groups()
-        if re.search(r"\b(eyes?|pupils?|mouth|smile|nose|eyebrows?|shadow|background|ground)\b", name):
+        if FACE.search(name):
             continue
         found = [s for s in shapes if s["part"] == onto] or shapes[:1]
         wide, high = FORMS[shaped]
@@ -276,6 +280,17 @@ def drawing_faults(shapes):
     return list(dict.fromkeys(faults))[:4]
 
 
+def tinted(shapes, looks):
+    """A drawing in the color this story gives it: a green puddle, although the one in the sketchbook is blue."""
+    first = shorts.bare(looks.split(",")[0])
+    color = next((c for c in sorted(COLORS, key=len, reverse=True) if re.search(rf"\b{c}\b", first)), None)
+    if not color:
+        return shapes
+    most = max(shapes, key=lambda s: s["w"] * s["h"])["color"]
+    new = [{**s, "color": COLORS[color]} if s["color"] == most else s for s in shapes]
+    return new if drawing_faults(new) == drawing_faults(shapes) else shapes
+
+
 class Sketchbook:
     """What can be drawn already: the teacher's drawings, and Spedicus's own that somebody recognized."""
 
@@ -298,7 +313,7 @@ class Sketchbook:
         for tried in (plain, plain.rstrip("s"), plain.split()[-1] if plain else "", plain.split()[-1].rstrip("s") if plain else ""):
             if tried in known:
                 return known[tried]
-        return None
+        return next((drawn for full, drawn in known.items() if plain in full.split()), None)  # "milk" is the milk carton.
 
     def keep(self, name, parts):
         name = " ".join(name.lower().split())
@@ -351,31 +366,34 @@ class Cartoon(shorts.Line):
         cast = {}
         for thing in found:
             name = " ".join(re.findall(r"[a-z'-]+", thing["name"].lower())[:3])
-            if name and name not in cast and name not in PEOPLE and name not in PLACES:
+            if name and name not in cast and name not in (*PEOPLE, *PLACES, *SIZES):
                 cast[name] = {"alive": thing["alive"], "looks": thing["looks"]}
         heard = f" {shorts.bare(' '.join(l['say'] for l in lines))} "
         for name in (*self.book.given, *self.book.own):  # What can be drawn already costs nothing.
             if f" {name} " in heard and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
                 cast[name] = {"alive": False, "looks": ""}
+        last = None
         for line in lines:  # Whoever speaks and is no person is a thing with a face.
             who = line["who"]
             if who not in PEOPLE and who != "narrator":
-                near = next((n for n in cast if n in who or who in n), None)
+                near = next((n for n in cast if n in who or who in n), last)  # "The giant" is the worm that was there just now.
                 line["who"] = near or "narrator"
                 if near:
                     cast[near]["alive"] = True
+            last = next((n for n in cast if n in line["say"].lower()), last)
         return cast
 
     # 3. Drawing, and looking at it without knowing what it should be
 
     def draw_thing(self, name, looks, alive):
         """The shapes of a thing, and whether they were recognized."""
+        looks = ", ".join(look.strip() for look in looks.split(",") if not FACE.search(look.lower())) or name  # The stage adds the face.
         if known := self.book.find(name):
             parts = self.book.recipes.get(name, [])
             if name in self.book.own and len(parts) < MOST_PARTS:  # Its own drawings get better every time they are used.
                 self.book.keep(name, self.detail(name, looks, parts, name, alive))
                 known = self.book.find(name)
-            return known, True
+            return known if name in self.book.own else tinted(known, looks), True
         examples = "\n\n".join(f"Example, {n}:\n{told(parts)}" for n, parts in APART.items())
         wish, best, seen = f"\n\nNow draw: {name}\nIt looks like this: {looks}" + ("\nIt is alive, so it needs a head or one big part for its face." if alive else ""), None, ""
         like = self.ask(ROLE, f"You are going to draw: {name}\nIt looks like this: {looks}\n\nThese are things you can draw already: {', '.join(self.book.recipes)}.\n\nFill in: \"a_like\", the one "
@@ -391,13 +409,16 @@ class Cartoon(shorts.Line):
             shapes = build(parts)
             if faults := drawing_faults(shapes):
                 best = best or shapes
+                if len(faced := [n for line in parts if FACE.search(n := line.split(":")[0].lower())]) > 1:
+                    faults = [f"Leave out {', '.join(dict.fromkeys(faced))}: the face is added by itself later. Draw what else a {name} has."] + \
+                        [f for f in faults if "too few" not in f]
                 advice = f"\n\nThis was a try: {told(parts)}\nWhat is wrong with it:\n" + "\n".join(f"- {f}" for f in faults) + "\nDraw it again, better."
                 continue
             picture = self.draw_sheets([shapes])[0]
             seen = self.name_it(picture)
             if not seen:  # A model without eyes.
                 return shapes, False
-            if self.same(seen, name) or self.pick_it(picture, name, like["a_like"]):
+            if self.same(seen, name) or self.pick_it(picture, name, seen):
                 parts = self.detail(name, looks, parts, seen, alive)
                 self.book.keep(name, parts)
                 return build(parts), True
@@ -428,17 +449,17 @@ class Cartoon(shorts.Line):
         shapes = build(better)
         picture = self.draw_sheets([shapes])[0]
         now = self.name_it(picture)
-        return better if now and (now == seen or self.same(now, name) or self.pick_it(picture, name, "")) else parts
+        return better if now and (now == seen or self.same(now, name) or self.pick_it(picture, name, now)) else parts
 
     def name_it(self, picture):
         """What somebody sees in the picture who was not told what it should be."""
-        return self.judge(picture, LOOK, form(a_parts={"type": "string", "maxLength": 120}, b_name={"type": "string", "maxLength": 40})).get("b_name", "").strip().lower()
+        return self.judge(picture, LOOK, form(a_parts={"type": "string", "maxLength": 120}, b_name={"type": "string", "pattern": "^[A-Za-z]+( [A-Za-z]+){0,2}$"})).get("b_name", "").strip().lower()
 
-    def pick_it(self, picture, name, like):
-        """Whether it is the first choice among a few things, for a wolf that was taken for a cat."""
-        others = [n for n in self.book.recipes if n != like and not {*n.split()} & {*name.split()}]
-        step = len(others) // 5
-        names = sorted([name, *others[len(name) % step::step][:5]], key=lambda n: n[::-1])
+    def pick_it(self, picture, name, seen):
+        """Whether it is the first choice among a few things, one of which is what it was taken for."""
+        others = [n for n in self.book.recipes if not {*n.split()} & {*name.split()}]
+        step = len(others) // 4
+        names = sorted({name, seen, *others[len(name) % step::step][:4]}, key=lambda n: n[::-1])
         question = f"This is a simple cartoon drawing of one of these: {', '.join(names)}. Which one fits best?"
         return self.judge(picture, question, form(b_choice=[*names, "none of them"])).get("b_choice") == name
 
@@ -459,7 +480,11 @@ class Cartoon(shorts.Line):
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
-            before = f"\nThe picture before this one: {json.dumps(shots[-1][1])}\nDo something else now." if shots else "\nIt is the first picture, so it must be a shock."
+            before = f"\nThe picture before this one: {json.dumps(shots[-1][1])}\n" if shots else "\nIt is the first picture, so it must be a shock."
+            if shots:  # A small model likes to repeat itself, so it is told what was there just now.
+                used = [list(dict.fromkeys(made[k] for _, made in shots[-3:])) for k in ("e_does", "h_thing_does", "k_camera")]
+                before += (f"Now something else. The person was already seen like this: {', '.join(used[0])}. The thing: {', '.join(used[1])}. "
+                           f"The camera: {', '.join(used[2])}. Choose others.")
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             made = self.ask(ROLE, f"{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that "
                                   f"can be seen:\n{things}{before}\n\nLine {number}: {line['say']}{speaks}", shape)

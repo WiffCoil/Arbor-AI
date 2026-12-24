@@ -96,6 +96,24 @@ class CartoonTests(Base):
             self.assertEqual(len(film.book.recipes["goblin"]), len(WORM) + more)
         self.assertEqual(film.draw_thing("cat", "", True), (film.book.given["cat"], True))
 
+    def test_a_thing_is_found_by_part_of_its_name(self):
+        book = cartoon.Sketchbook(self.box.home)
+        self.assertEqual(book.find("milk"), book.given["milk carton"])
+        self.assertIsNone(book.find("bagpipe"))
+        lines = [{"say": "A worm looks at you.", "who": "narrator"}, {"say": "Milk!", "who": "giant"}]
+        cast = self.cartoon(lambda request, shape: {"things": [{"name": "giant", "alive": True, "looks": ""}, {"name": "worm", "alive": False, "looks": ""}]}).cast(lines)
+        self.assertEqual((list(cast), lines[1]["who"], cast["worm"]["alive"]), (["worm"], "worm", True))
+
+    def test_a_drawing_gets_the_color_of_the_story(self):
+        book = cartoon.Sketchbook("/nowhere")
+        green = cartoon.tinted(book.find("milk puddle"), "green puddle, angry yellow eyes")
+        self.assertEqual(green[0]["color"], cartoon.COLORS["green"])
+        self.assertEqual(cartoon.tinted(book.find("cat"), "soft fur"), book.find("cat"))
+
+    def test_faces_are_left_to_the_stage(self):
+        parts = ["puddle: oval, green, huge wide", "left eye: oval, yellow, big round, on puddle at top left"]
+        self.assertEqual([s["part"] for s in cartoon.build(parts)], ["puddle"])
+
     def test_details_that_spoil_a_drawing_are_left_out(self):
         film = self.cartoon(lambda request, shape: {"yes": False} if "yes" in shape["properties"] else
                             {"a_part": "body", "a_surface": "furry", "b_parts": []}, seen="a bush")
