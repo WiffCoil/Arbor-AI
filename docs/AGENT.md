@@ -182,6 +182,26 @@ Spedicus never sees your password and may only upload. **Disconnect** in Setting
 permission is in `.spedicus/youtube.json` in your home folder, so do not share that file. TikTok and
 Instagram are on the [task board](ROADMAP.md): for now, post the file there yourself.
 
+
+## Cartoons
+
+Ask *"Make a cartoon: you left the milk out all night"*. Spedicus invents a story in which something goes wrong
+and gets worse, draws the things in it, and directs every line like a small film: who is in the picture, what they
+do, how they feel, what the camera does. You get the same kind of folder as for a short video.
+
+- It works in small steps. Each one has a worked example, and code checks the result and tells the model in words what
+  to do better.
+- Spedicus comes with drawings of about a hundred everyday things. Whatever else a story needs, it draws itself, from simple parts, and then
+  looks at the drawing without being told what it is. Only a drawing it can name goes into its sketchbook
+  (`sketchbook.json` in the data folder), so it can draw a little more with every film.
+- Tell it what you like in your videos, for example *"Remember that my cartoons should have a cat in them"*. It keeps
+  to that in the next ones.
+- For the end of the film, tell it the name of your channel, and put a picture called `channel.png` in the current folder.
+- Each character has a voice of its own. The person who tells the story is the `voice` you choose.
+- The first cartoon installs a drawing program (Chrome without a window, 110 MB) next to the voices and the editor. It gets one page
+  from Spedicus itself and nothing from the internet.
+- The stories are made up. For facts, ask for a short video, which looks them up and checks them.
+- It takes 10 to 40 minutes, depending on your graphics card. A bigger model tells better stories.
 ## Its own world
 
 Press **World** at the top, next to **Chat**, then **Let Spedicus in**. You see an empty 3D place with three buildings: a home, a

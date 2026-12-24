@@ -188,15 +188,28 @@ class Studio:
             return [(0, sound * np.linspace(0.05, 0.22, len(sound)) * self.shape(len(sound), 0.05, 9)),
                     (0.58, thud * self.shape(len(thud), 0.002, 0.09)),
                     (0.58, self.hiss(0.15, 200, 1800) * self.shape(len(self.time(0.15)), 0.002, 0.03) * 0.4)]
+        if kind == "thud":
+            low, knock = self.slide(0.35, 190, 45, 0.4), self.hiss(0.12, 150, 2200)
+            return [(0, low * self.shape(len(low), 0.002, 0.09)), (0, knock * self.shape(len(knock), 0.002, 0.03) * 0.5)]
+        if kind == "boom":
+            low, blast = self.slide(1.1, 120, 32, 0.5), self.hiss(1.2, 60, 1600)
+            return [(0, low * self.shape(len(low), 0.004, 0.3)), (0, blast * self.shape(len(blast), 0.004, 0.24) * 0.9)]
+        if kind == "snap":
+            return [(late, (s := self.hiss(0.07, 1200, 7000)) * self.shape(len(s), 0.001, 0.012) * loud)
+                    for late, loud in ((0, 0.8), (0.05, 0.45), (0.12, 0.3), (0.2, 0.18))]
+        if kind == "ding":
+            t = self.time(1.0)
+            return [(0, sum(np.sin(2 * np.pi * f * t) * a for f, a in ((1318, 0.5), (2637, 0.22), (3951, 0.1))) * self.shape(len(t), 0.003, 0.24) * 0.7)]
         low, high, seconds, peak, loud = {
+            "whoosh": (300, 3400, 0.45, 0.2, 0.6), "creak": (260, 900, 0.6, 0.3, 0.6),
             "cut": (500, 5000, 0.5, 0.25, 0.4), "swim": (180, 1100, 0.9, 0.35, 0.6), "zoom": (250, 2600, 1.2, 0.95, 0.3),
             "shake": (40, 320, 0.8, 0.15, 0.8), "spin": (500, 2400, 0.8, 0.2, 0.4)}[kind]
         t = self.time(seconds)
         # Swells to its peak and away again, from dull to bright.
         swell = np.where(t < peak, (t / peak) ** 2, np.exp(-(t - peak) / (0.22 * seconds))) * np.minimum(1, (seconds - t) / 0.05)
         sound = self.hiss(seconds, low, high) * (1 - swell * 0.5) + self.hiss(seconds, high * 0.5, high * 1.6) * swell * 0.5
-        if kind in ("shake", "spin"):
-            sound = sound * (0.6 + 0.4 * np.sin(2 * np.pi * (31 if kind == "shake" else 7) * t))
+        if kind in ("shake", "spin", "creak"):
+            sound = sound * (0.6 + 0.4 * np.sin(2 * np.pi * {"shake": 31, "spin": 7, "creak": 19}[kind] * t))
         return [(-peak if kind == "cut" else 0, sound * swell * loud)]
 
     def around(self, place, seconds):

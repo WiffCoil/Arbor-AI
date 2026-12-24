@@ -1,7 +1,8 @@
 """Speak lines of text: python voice_worker.py ADDON_FOLDER JOB_FILE OUT_FOLDER
 
-The job is JSON: {"voice": ..., "speed": ..., "lines": [...]}. Writes 0.wav, 1.wav
-and so on, without silence at the ends, and prints for each how many seconds it
+The job is JSON: {"voice": ..., "speed": ..., "lines": [...]}, and "cast" if not every line has
+the same voice: a [voice, pitch] for each line, where 1.2 sounds smaller and 0.9 bigger. Writes
+0.wav, 1.wav and so on, without silence at the ends, and prints for each how many seconds it
 lasts and where the pauses in it are.
 """
 import json
@@ -34,12 +35,18 @@ def main(addon, job, out):
     job = json.loads(Path(job).read_text(encoding="utf-8"))
     kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
     voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
-    voice = next((v for v in voices if job["voice"].lower() in (v, v[3:])), None)
-    if not voice:
-        sys.exit(f"There is no voice called {job['voice']}. Choose from: {', '.join(v[3:] for v in voices)}")
+    cast = []
+    for name, pitch in job.get("cast") or [(job["voice"], 1)] * len(job["lines"]):
+        voice = next((v for v in voices if name.lower() in (v, v[3:])), None)
+        if not voice:
+            sys.exit(f"There is no voice called {name}. Choose from: {', '.join(v[3:] for v in voices)}")
+        cast.append((voice, pitch))
     done = []
     for number, line in enumerate(job["lines"]):
-        sound, rate = kokoro.create(line, voice=voice, speed=job["speed"], lang=LANGUAGES[voice[0]])
+        voice, pitch = cast[number]
+        sound, rate = kokoro.create(line, voice=voice, speed=job["speed"] / pitch, lang=LANGUAGES[voice[0]])
+        if pitch != 1:  # Played faster it is higher; it was spoken slower to make up for that.
+            sound = np.interp(np.arange(0, len(sound) - 1, pitch), np.arange(len(sound)), sound)
         loud = np.flatnonzero(np.abs(sound) > 0.01)
         if not len(loud):
             sys.exit(f"Nothing could be spoken for: {line}")

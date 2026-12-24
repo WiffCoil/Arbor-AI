@@ -1,0 +1,145 @@
+import json
+import re
+import unittest
+import wave
+from pathlib import Path
+from unittest import mock
+
+from spedicus.agent import addons, cartoon, shorts
+from tests.test_agent import Base
+
+STAGE = Path(cartoon.__file__).with_name("stage")
+STORY = {"lines": [{"say": "You left the milk out.", "who": "narrator"}, {"say": "It grows a tiny lid.", "who": "narrator"},
+                   {"say": "Now a worm looks at you.", "who": "narrator"}, {"say": "The worm screams, 'Where is my milk?'", "who": "worm"},
+                   {"say": "You hide in the fridge.", "who": "narrator"}, {"say": "The fridge burps.", "who": "narrator"}]}
+CAST = {"things": [{"alive": False, "looks": "white carton", "name": "milk carton"}, {"alive": False, "looks": "long and pink", "name": "Worm"},
+                   {"alive": True, "looks": "a person", "name": "you"}]}
+WORM = cartoon.APART["duck"]
+SHOT = {"a_picture": "It happens.", "b_place": "kitchen", "c_night": True, "d_who": "you", "e_does": "stands", "f_feels": "scared", "g_thing": "worm",
+        "h_thing_does": "grows", "i_thing_feels": "angry", "j_size": "big", "k_camera": "push in", "l_word": "worm", "m_shout": "NO WAY!"}
+
+
+class CartoonTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.told, self.asked = [], []
+        self.box.tell = self.told.append
+
+    def cartoon(self, answer, seen="worm"):
+        def ask(role, request, shape, **more):
+            self.asked.append(request)
+            made = json.loads(json.dumps(answer(request, shape)))
+            self.assertLessEqual(set(shape["required"]), set(made))
+            return made
+        temp = self.root / "temp"
+        temp.mkdir(exist_ok=True)
+        film = cartoon.Cartoon(self.box, ask, lambda data, question, shape: {"a_parts": "", "b_name": seen}, temp)
+        film.book, film.drawn = cartoon.Sketchbook(self.box.home), {}
+        film.draw_sheets = lambda drawings: [b"picture"] * len(drawings)
+        return film
+
+    def test_what_is_wrong_with_a_line_is_said(self):
+        for say, first, part in (("Milk is out.", True, "happen to"), ("Do you like milk?", True, "question"), ("This is pure chaos.", False, "filmed"),
+                                 ("word " * 17, False, "17 words"), ("It pops!", False, "already")):
+            self.assertIn(part, cartoon.line_fault(say, first, ["It pops"]))
+        self.assertEqual(cartoon.line_fault("You left the milk out.", True), "")
+
+    def test_a_line_that_is_not_good_is_written_again(self):
+        bad = {"lines": [{"say": "Milk can spoil.", "who": "narrator"}, *STORY["lines"][1:]]}
+        film = self.cartoon(lambda request, shape: bad if "lines" in shape["properties"] else {"say": "You left the milk out."})
+        lines = film.story("milk", 40)
+        self.assertEqual(lines[0]["say"], "You left the milk out.")
+        self.assertIn("happen to", self.asked[1])
+        self.assertEqual(lines[3], {"say": "Where is my milk?", "who": "worm"})
+
+    def test_whoever_speaks_gets_a_face(self):
+        film = self.cartoon(lambda request, shape: CAST)
+        lines = [dict(l) for l in STORY["lines"]]
+        cast = film.cast(lines)
+        self.assertEqual(list(cast), ["milk carton", "worm", "fridge"])  # The fridge is in the story and in the sketchbook.
+        self.assertTrue(cast["worm"]["alive"])
+
+    def test_parts_are_put_where_they_belong(self):
+        shapes = {s["part"]: s for s in cartoon.build(cartoon.APART["duck"])}
+        self.assertLess(shapes["head"]["x"], shapes["body"]["x"])
+        self.assertLess(shapes["head"]["y"], shapes["body"]["y"])
+        self.assertLess(shapes["beak"]["x"], shapes["head"]["x"])
+        wheels = [s for s in cartoon.build(cartoon.APART["car"]) if s["part"] == "wheels"]
+        self.assertEqual(wheels[0]["y"], wheels[1]["y"])
+        self.assertEqual(wheels[0]["x"] + wheels[1]["x"], 400)
+        for name, parts in cartoon.APART.items():
+            self.assertEqual(cartoon.drawing_faults(cartoon.build(parts)), [], name)
+
+    def test_only_a_drawing_that_is_recognized_is_kept(self):
+        def draw(request, shape):
+            fields = shape["properties"]
+            return {"yes": False} if "yes" in fields else {"a_like": "snake", "b_change": "arms"} if "a_like" in fields else {"parts": WORM}
+        film = self.cartoon(draw, seen="a duck")
+        shapes, known = film.draw_thing("goblin", "small and green", True)
+        self.assertFalse(known)
+        self.assertEqual(len([a for a in self.asked if "thought it was: a duck" in a]), cartoon.TRIES - 1)
+        self.assertIsNone(cartoon.Sketchbook(self.box.home).find("goblin"))
+        self.assertEqual(self.cartoon(draw, seen="goblins").draw_thing("goblin", "", True), (shapes, True))
+        self.assertEqual(cartoon.Sketchbook(self.box.home).find("angry goblins"), shapes)
+
+    def test_choices_that_cannot_be_drawn_are_put_right(self):
+        film, cast = self.cartoon(None), {"worm": {"alive": True, "looks": ""}}
+        shot = film.shot({**SHOT, "g_thing": "nothing", "d_who": "nobody", "e_does": "eats", "k_camera": "close on thing", "l_word": "the"},
+                         {"say": "Now a worm looks.", "who": "narrator"}, cast, None)
+        self.assertEqual((shot["who"], shot["does"], shot["camera"], shot["when"]), ("you", "looks closely", "zoom in", ""))
+        shot = film.shot({**SHOT, "g_thing": "nothing"}, {"say": "Where is my milk?", "who": "worm"}, cast, shot)
+        self.assertEqual((shot["thing"], shot["speaker"], shot["alive"]), ("worm", "thing", True))
+        self.assertNotEqual(film.shot(SHOT, {"say": "Now a worm.", "who": "narrator"}, cast, shot)["camera"], shot["camera"])
+
+    def test_a_whole_film(self):
+        """Everything but the model, the voices and the drawing browser, which need large downloads."""
+        def answer(request, shape):
+            fields = set(shape["properties"])
+            return (STORY if "lines" in fields else CAST if "things" in fields else {"parts": WORM} if "parts" in fields else SHOT if "a_picture" in fields
+                    else {"title": "You left the milk out", "caption": "What did you forget?", "hashtags": ["milk", "funny", "cartoon"]})
+        film = self.cartoon(answer)
+        jobs = []
+
+        def work(folder, worker, *args, **more):
+            job = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+            jobs.append((worker, job))
+            if worker == "voice":
+                return json.dumps([{"lasts": 2.0, "pauses": []} for _ in job["lines"]])
+        with mock.patch.object(addons, "work", work), mock.patch.object(film, "_addon", lambda name: self.root), \
+                mock.patch.object(film, "_program", lambda: "ffmpeg"), mock.patch.object(film, "inspect", lambda video, length: length), \
+                mock.patch.object(film, "_ffmpeg", lambda *args: (film.temp / "video.mp4").write_bytes(b"film")), \
+                mock.patch.object(self.box, "facts", lambda: ["They like videos with cats.", "Their dog is called Bo."]):
+            folder, script, length = film.make("you left the milk out", 40, "puck", "auto", "My channel")
+        self.assertTrue((folder / "video.mp4").is_file())
+        self.assertIn(cartoon.MADE_BY, (folder / "post.txt").read_text(encoding="utf-8"))
+        self.assertIn("They like videos with cats.", self.asked[0])
+        self.assertNotIn("Bo", self.asked[0])
+        voice, noise, stage = (next(job for name, job in jobs if name == kind) for kind in ("voice", "sound", "stage"))
+        self.assertEqual(voice["lines"][-1], cartoon.ENDING)
+        self.assertEqual(voice["cast"][3], list(cartoon.VOICES["thing"]))
+        self.assertEqual(stage["shots"][-1]["end"], "My channel")
+        self.assertEqual(len(stage["shots"]), len(stage["timeline"]))
+        self.assertAlmostEqual(stage["timeline"][-1]["end"], length)
+        self.assertEqual(set(stage["book"]), {"milk carton", "worm", "fridge"})
+        self.assertIn("pop", [cue[0] for cue in noise["cues"]])
+
+    def test_every_choice_is_explained(self):
+        """The model does not see the form, so what it may choose has to be in the words."""
+        for text, choices in ((cartoon.DIRECT, (cartoon.PLACES, cartoon.PEOPLE, cartoon.ACTS, cartoon.FEELINGS, cartoon.MOVES, cartoon.CAMERAS, cartoon.SIZES)),
+                              (cartoon.DRAW, (cartoon.KINDS, cartoon.COLORS, cartoon.SIZES_OF, cartoon.FORMS, cartoon.PAIRS, cartoon.TURNS))):
+            for choice in (c for part in choices for c in part):
+                self.assertRegex(text, rf"\b{choice}\b")
+
+    def test_the_stage_knows_everything_that_can_be_chosen(self):
+        play = (STAGE / "play.js").read_text(encoding="utf-8")
+        for name in (*cartoon.PLACES, *cartoon.FEELINGS):
+            self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
+        quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
+        for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS, *cartoon.KINDS} - quiet:
+            self.assertIn(f"'{name}'" if " " in name or f"'{name}'" in play else f"{name}:", play, name)
+        for shapes in cartoon.Sketchbook(self.box.home).given.values():
+            self.assertTrue(all(re.fullmatch("#[0-9a-f]{6}", s["color"]) and s["kind"] in cartoon.KINDS for s in shapes))
+
+
+if __name__ == "__main__":
+    unittest.main()

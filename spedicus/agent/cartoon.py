@@ -1,0 +1,573 @@
+"""Film school: how Spedicus makes an acted-out cartoon, step by step.
+
+It is taught the way a person would teach it: one small task at a time, with a worked example, and a
+check that says what is wrong in words it can use. The model invents and chooses. Code holds it to
+the rules, and stage/play.js draws what it chose. Things it has to draw itself are looked at without
+saying what they should be; only one that is recognized goes into the sketchbook, where it stays.
+"""
+import base64
+import json
+import os
+import re
+from pathlib import Path
+
+from . import addons, shorts, sound
+from .library import words
+
+ENDING = "Subscribe for more."
+MADE_BY = "This video was made by AI."
+MOST_LINES, TRIES = 14, 3
+PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "park", "school", "office", "shop", "space", "sea",
+          "inside the body", "nowhere"]
+PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
+ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
+        "thinks", "looks closely", "panics"]
+FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
+MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "melts", "hides", "multiplies",
+         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
+CAMERAS = ["push in", "zoom in", "zoom out", "shake", "close on face", "close on thing"]
+SIZES = ["small", "big", "giant"]
+COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark grey": "#7d8aa5", "black": "#2b2840", "red": "#e8432e", "dark red": "#b52a18",
+          "orange": "#ff9d3c", "yellow": "#ffd83b", "cream": "#ffe0b8", "tan": "#d9a066", "brown": "#a8653a", "dark brown": "#7a4a34", "pink": "#ff9fc0",
+          "hot pink": "#e8558a", "light purple": "#c9a8ee", "purple": "#9a6fd0", "dark purple": "#5b3b8c", "light blue": "#bfeaff", "blue": "#4aa3ff",
+          "dark blue": "#2f5fb8", "teal": "#18b3a6", "light green": "#b4ec7a", "green": "#62c455", "dark green": "#2f8f4e"}
+KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
+# Who speaks how: a voice, and how much higher or lower than usual.
+VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), "grandma": ("emma", 0.95), "kid": ("sarah", 1.22),
+          "friend": ("eric", 1.0), "boss": ("onyx", 1.0), "thing": ("lily", 1.25)}
+# What is heard when something happens.
+SOUNDS = {"falls": "thud", "flies in": "whoosh", "grows": "pop", "shrinks": "stop", "shakes": "shake", "spins": "spin", "floats away": "swim",
+          "chases": "whoosh", "hits": "thud", "melts": "stop", "hides": "pop", "multiplies": "pop", "explodes": "boom", "burns": "whoosh",
+          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding"}
+ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak"}
+
+ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
+
+STORY = """Write the lines of a short cartoon. A voice says them, and every line gets its own moving picture.
+1. Line 1 is the moment it goes wrong, and it happens to "you". No hello, no question.
+2. Every line shows something NEW happening that a camera could film: somebody does something, or something moves, breaks, grows, falls or \
+speaks. Never explain, never sum up, never say what a feeling is like.
+3. It gets worse, then much worse, then crazy. A cartoon may do what cannot happen: things talk, grow, multiply and chase you.
+4. Then a last line that makes people smile.
+5. Short spoken words, 4 to 12 in a line. Two tiny sentences are better than one long one.
+6. One or two lines may be spoken by somebody in the story. Then "who" is that person or thing. Otherwise "who" is "narrator".
+
+A good one. Idea: you forgot to feed the cat
+narrator: You forgot to feed the cat.
+narrator: At first, it just looks at you.
+narrator: Then it sits on your face. At three in the morning.
+narrator: You hide under the blanket. The cat is already in there.
+narrator: It pushes your cup off the table. And it looks right at you.
+narrator: So you run for the cat food. The bag is empty.
+narrator: And now there are nine cats. You only have one cat.
+cat: You had one job.
+narrator: You give it your own dinner. And it walks away.
+narrator: Good luck sleeping tonight.
+
+Another good one. Idea: your alarm clock
+narrator: Your alarm goes off. And you hit it.
+narrator: Five minutes later, it's back. And it's louder.
+narrator: You throw it out of the window.
+narrator: It climbs back in. It has legs now.
+alarm clock: Good morning, sunshine.
+narrator: It chases you through the kitchen.
+narrator: You run all the way to work. In your pajamas.
+narrator: And your boss is just looking at you.
+boss: It's Saturday.
+
+A bad one: "Waking up late can be very stressful. We have all been there. Your day turns into chaos." Nothing happens in it that could be filmed."""
+
+CAST = """These are the lines of a cartoon. Which things must be drawn for it? Things are objects, animals and monsters. People, body parts, \
+rooms, furniture and weather are there already, so leave those out.
+- "name": one or two plain words for one single thing, such as "cat" or "alarm clock". What it is, not how big or how angry it is.
+- Whatever does something in a line has to be there: if the milk turns into a worm, there is a "milk carton" and a "worm".
+- "alive": true if it acts like a character: it speaks, chases or looks at somebody. Then it gets a face.
+- "looks": what it is made of, from the biggest part to the smallest, each with its color.
+At most four, the most important first."""
+
+DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
+- "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
+- "b_place": bedroom, kitchen, bathroom, living room, street, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+- "c_night": true if it is dark.
+- "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
+- "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
+cries, thinks, looks closely or panics. "holds", "eats" and "throws" are done with the thing.
+- "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
+- "g_thing": the thing in the picture, or "nothing".
+- "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
+person), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
+- "i_thing_feels": its face, if it is alive.
+- "j_size": how big the thing is: small, big or giant. "giant" when it is scary or too much.
+- "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \
+"zoom in" for a surprise, otherwise "push in".
+- "l_word": the one word of the line at which it happens, copied from the line.
+- "m_shout": a sound or a shout in big letters over the picture, such as "CRASH!" or "NO!", at most 8 letters. Usually empty.
+Each picture must differ from the one before in what is done, and in the camera."""
+# The same story as in STORY, directed.
+SHOWN = [("You forgot to feed the cat.", "The cat stares at you, and you see the empty bowl.", "kitchen", False, "you", "stands", "surprised", "cat", "sits", "angry",
+          "big", "zoom in", "cat", ""),
+         ("Then it sits on your face. At three in the morning.", "The cat drops onto you from above in the dark.", "bedroom", True, "you", "sleeps",
+          "tired", "cat", "falls", "calm", "giant", "shake", "face", "THUD"),
+         ("It pushes your cup off the table. And it looks right at you.", "Close up, the cup breaks.", "kitchen", False, "nobody", "stands",
+          "calm", "cup", "breaks", "calm", "big", "close on thing", "cup", "CRASH!"),
+         ("And now there are nine cats. You only have one cat.", "Cats pop up all around you.", "kitchen", False, "you", "panics",
+          "scared", "cat", "multiplies", "angry", "big", "zoom out", "nine", ""),
+         ("You had one job.", "The giant cat speaks to you.", "kitchen", False, "you", "stands", "embarrassed", "cat", "talks", "angry", "giant",
+          "push in", "job", "")]
+
+DRAW = """You draw things for a cartoon by sticking simple shapes together, the way a child builds something. Each line is one part:
+name: shape, color, size and form, on OTHER PART at PLACE, behind, turn
+- The first line is the biggest part, and it is not on anything. Every other part is stuck on a part that was named before.
+- shape: oval, box, triangle (points up), dome (half a ball, flat below), bowl (half a ball, flat on top), drop, star, heart.
+- color: white, light grey, grey, dark grey, black, red, dark red, orange, yellow, cream, tan, brown, dark brown, pink, hot pink, light purple, purple, \
+dark purple, light blue, blue, dark blue, teal, light green, green, dark green. Parts that touch need different colors.
+- size: tiny, small, medium, big, huge, or "same": as wide as the part it is stuck on.
+- form: round, wide, tall, long (like a snake lying down), thin (like a stick standing up).
+- place: middle, top, bottom, left, right, top left, top right, bottom left, bottom right. "both sides", "both top corners" and "both bottom corners" draw \
+it twice, and what is stuck on such a pair is drawn twice too. "inside top", "inside bottom", "inside left", "inside right", "inside top left" and "inside \
+top right" are for what lies on the part, such as a window or a spot.
+- "behind" only if it is behind that part. The turn only if it is not straight: leans left, leans right, upside down.
+How a good drawing is made:
+1. What makes everybody see at once what it is? Ears and a tail for a cat, a handle for a cup, wheels for a car. Make that big.
+2. Animals that walk, swim or crawl are drawn from the side, with the head on the left.
+3. 5 to 9 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
+SIZES_OF = {"tiny": 36, "small": 75, "medium": 125, "big": 200, "huge": 290}
+FORMS = {"round": (1, 1), "wide": (1, 0.62), "tall": (0.62, 1), "long": (1, 0.24), "thin": (0.2, 1)}
+WHERE = {"middle": (0, 0), "top": (0, -1), "bottom": (0, 1), "left": (-1, 0), "right": (1, 0), "top left": (-1, -1), "top right": (1, -1),
+         "bottom left": (-1, 1), "bottom right": (1, 1)}
+INSIDE = {"inside top": (0, -1), "inside bottom": (0, 1), "inside left": (-1, 0), "inside right": (1, 0), "inside top left": (-1, -1), "inside top right": (1, -1)}
+PAIRS = {"both sides": ("left", "right"), "both top corners": ("top left", "top right"), "both bottom corners": ("bottom left", "bottom right")}
+TURNS = {"straight": 0, "leans left": -28, "leans right": 28, "upside down": 180}
+# Things that are taken apart in this way, to show how it is done.
+APART = {
+    "cat": ["body: oval, orange, big tall", "belly: oval, cream, medium tall, on body at middle", "tail: oval, orange, big thin, on body at right, behind, leans right",
+            "head: oval, orange, big wide, on body at top", "ears: triangle, dark brown, small tall, on head at both top corners, behind",
+            "feet: oval, cream, small wide, on body at both bottom corners"],
+    "coffee cup": ["cup: box, white, big tall", "coffee: oval, dark brown, same long, on cup at top", "handle: oval, light grey, medium round, on cup at right, behind",
+                   "stripe: box, red, same long, on cup at middle"],
+    "duck": ["body: oval, yellow, huge wide", "wing: oval, orange, medium wide, on body at middle", "tail: triangle, yellow, small round, on body at top right, behind, leans right",
+             "head: oval, yellow, medium round, on body at top left", "beak: oval, orange, small wide, on head at left"],
+    "car": ["car: box, red, huge wide", "window: dome, light blue, big wide, on car at top, behind", "wheels: oval, black, medium round, on car at both bottom corners",
+            "lamp: oval, yellow, small tall, on car at left"]}
+
+LOOK = """This is a simple cartoon drawing of one thing. What is it?
+- "a_parts": the parts you see, in a few words.
+- "b_name": what it is, in one or two words. Give your best guess."""
+
+
+def form(**fields):
+    """A form with these fields: str, bool, int or a list of what may be chosen."""
+    kinds = {str: "string", bool: "boolean", int: "integer"}
+    return {"type": "object", "required": sorted(fields), "properties": {
+        name: {"type": "string", "enum": kind} if isinstance(kind, list) else kind if isinstance(kind, dict) else {"type": kinds[kind]}
+        for name, kind in sorted(fields.items())}}
+
+
+def rows(shape, least, most):
+    return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
+
+
+def shot_form(things):
+    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=ACTS, f_feels=FEELINGS, g_thing=[*things, "nothing"],
+                h_thing_does=MOVES, i_thing_feels=FEELINGS, j_size=SIZES, k_camera=CAMERAS, l_word=str, m_shout=str)
+
+
+def one_of(choices):
+    return "(" + "|".join(sorted(choices, key=len, reverse=True)) + ")"
+
+
+NAME = "([a-z][a-z ]{1,20})"
+PART = (f"{NAME}: {one_of(KINDS)}, {one_of(COLORS)}, {one_of([*SIZES_OF, 'same'])} {one_of(FORMS)}"
+        f"(, on {NAME} at {one_of([*WHERE, *PAIRS, *INSIDE])}(, behind)?)?(, {one_of([t for t in TURNS if t != 'straight'])})?")
+DRAWING = form(parts=rows({"type": "string", "pattern": f"^{PART}$"}, 4, 10))
+
+
+# ---- What the code can see is wrong. Each fault is told in words that help to do it better. ----
+
+EMPTY = re.compile(r"\b(chaos|lesson|reminder|journey|adventure|nightmare|disaster|regrets?|moral|realize[sd]?|remember that|learn(ed|s)?|imagine|welcome|"
+                   r"in this video|did you know|scene|let's|story|stress(ful)?|feels? like|important)\b", re.I)
+
+
+def line_fault(say, first=False, others=()):
+    """What is wrong with one line of a story, or ""."""
+    count = len(say.split())
+    if count > 15:
+        return f"It has {count} words. Say it in at most 12."
+    if count < 2 and first:
+        return "It is too short to understand."
+    if first and not re.search(r"\b(you|your|you're|you've)\b", say, re.I):
+        return 'Line 1 has to happen to "you": begin with You or Your. Tell only the first thing that goes wrong, in at most 9 words.'
+    if first and "?" in say:
+        return "Line 1 is a question. Say what goes wrong instead."
+    if found := EMPTY.search(say):
+        return f'"{found[0]}" cannot be filmed. Say what happens instead: who does what, or what moves.'
+    if any(shorts.bare(say) == shorts.bare(other) for other in others):
+        return "Another line says this already. Let something new happen."
+    return ""
+
+
+def box_of(shape):
+    return shape["x"] - shape["w"] / 2, shape["y"] - shape["h"] / 2, shape["x"] + shape["w"] / 2, shape["y"] + shape["h"] / 2
+
+
+def told(parts):
+    return json.dumps({"parts": parts})
+
+
+def build(parts):
+    """The shapes on the sheet for parts that are stuck to each other."""
+    shapes = []
+    for line in parts:
+        if not (read := re.fullmatch(PART, " ".join(line.lower().split()).rstrip("."))):
+            continue  # Only an old Ollama lets such a line through.
+        name, kind, color, big, shaped, _, onto, place, behind, _, turn = read.groups()
+        if re.search(r"\b(eyes?|pupils?|mouth|smile|nose|eyebrows?|shadow|background|ground)\b", name):
+            continue
+        found = [s for s in shapes if s["part"] == onto] or shapes[:1]
+        wide, high = FORMS[shaped]
+        spots = [(on, spot) for on in found for spot in PAIRS.get(place, (place or "middle",))] if len(found) < 2 else \
+            [(on, PAIRS.get(place, (place or "middle",))[0]) for on in found]
+        for number, (on, spot) in enumerate(spots or [(None, "middle")]):
+            size = SIZES_OF.get(big) or (on["w"] / wide if on else SIZES_OF["big"])
+            w, h, x, y = size * wide, size * high, 200.0, 200.0
+            to_x, to_y = {**WHERE, **INSIDE}[spot]
+            if len(found) > 1 and on["x"] > found[0]["x"]:  # The right one of a pair mirrors the left one.
+                to_x = -to_x
+            if on:
+                rounded = on["kind"] in ("oval", "drop", "dome", "heart")
+                corner = 1 if not (to_x and to_y) else 0.72 if rounded else 0.68  # The edge of a round part is nearer at its corners.
+                if spot in INSIDE:
+                    x, y = on["x"] + to_x * on["w"] * 0.25 * corner, on["y"] + to_y * on["h"] * 0.27 * corner
+                else:  # Its middle lies a little outside the edge, so that the two overlap and still can be told apart.
+                    x = on["x"] + to_x * (on["w"] / 2 * corner + w * 0.22)
+                    y = on["y"] + to_y * (on["h"] / 2 * corner + h * (0.22 if big != "same" else 0))
+            leans = TURNS.get(turn, 0)
+            shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": COLORS[color],
+                     "tilt": -leans if number == 0 and len(spots) == 2 else leans}
+            if on and behind:
+                shapes.insert(next(n for n, s in enumerate(shapes) if s is on), shape)
+            else:
+                shapes.append(shape)
+    return shapes
+
+
+def drawing_faults(shapes):
+    """What is wrong with a drawing, as far as numbers can tell."""
+    if len({s["part"] for s in shapes}) < 3:
+        return ["It has too few parts. Add the parts that make it easy to recognize."]
+    faults = []
+    for number, shape in enumerate(shapes):
+        a = box_of(shape)
+        for cover in shapes[number + 1:]:
+            b = box_of(cover)
+            if b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3] and cover["kind"] in ("box", "oval"):
+                faults.append(f'"{shape["part"]}" cannot be seen: "{cover["part"]}" is bigger and covers it. Choose another place for it, or another size.')
+                break
+            if a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3] and shape["color"] == cover["color"]:
+                faults.append(f'"{cover["part"]}" cannot be seen: it has the same color as "{shape["part"]}" behind it.')
+                break
+    return list(dict.fromkeys(faults))[:4]
+
+
+class Sketchbook:
+    """What can be drawn already: the teacher's drawings, and Spedicus's own that somebody recognized."""
+
+    def __init__(self, home):
+        self.file = Path(home) / "sketchbook.json"
+        self.recipes = json.loads((Path(__file__).with_name("stage") / "sketchbook.json").read_text(encoding="utf-8"))
+        # Some were drawn with exact numbers; most are lists of parts, which can be built on.
+        self.given = {name: drawn if isinstance(drawn[0], dict) else build(drawn) for name, drawn in self.recipes.items()}
+        try:
+            made = json.loads(self.file.read_text(encoding="utf-8"))
+            self.own = {name: build(drawn) for name, drawn in made.items()}
+            self.recipes.update(made)
+        except (OSError, ValueError, KeyError, TypeError):
+            self.own = {}
+        self.recipes = {name: drawn for name, drawn in self.recipes.items() if isinstance(drawn[0], str)}
+
+    def find(self, name):
+        """The shapes of a thing by this name, or of the plain thing: a cat for "hungry cat"."""
+        known, plain = {**self.given, **self.own}, " ".join(name.lower().split())
+        for tried in (plain, plain.rstrip("s"), plain.split()[-1] if plain else "", plain.split()[-1].rstrip("s") if plain else ""):
+            if tried in known:
+                return known[tried]
+        return None
+
+    def keep(self, name, parts):
+        name = " ".join(name.lower().split())
+        self.own[name], self.recipes[name] = build(parts), list(parts)
+        draft = self.file.with_suffix(".tmp")
+        draft.write_text(json.dumps({n: self.recipes[n] for n in self.own}, ensure_ascii=False), encoding="utf-8")
+        draft.replace(self.file)
+
+
+class Cartoon(shorts.Line):
+    """Makes one cartoon. The voice, the music, the captions and the checks come from the assembly line."""
+
+    book, drawn, ending, kept_wishes = None, None, ENDING, ""
+
+    # 1. The story
+
+    def story(self, idea, seconds):
+        self.box.tell("1. Making up the story.")
+        many = max(6, min(MOST_LINES, round(seconds / 3.6)))
+        shape = form(lines=rows(form(say=str, who=str), many - 1, many + 1))
+        asked = f"{STORY}{self.kept_wishes}\n\nNow a new one, with {many} lines. It must be about something else than the examples.\nIdea: {idea}"
+        lines = []
+        for one in self.ask(ROLE, asked, shape, steady=False)["lines"]:
+            say, who = re.sub(r"^[\w ]{2,20}:\s+", "", " ".join(one["say"].split())).strip('"'), one["who"].strip().lower() or "narrator"
+            if who != "narrator" and (spoken := re.search(r"(?<=\s)['\"\u2018\u201c](.+?)['\"\u2019\u201d]?$", say)):
+                say = spoken[1]  # "It screams, 'Milk!'" is told by the narrator; the milk itself just says "Milk!"
+            if re.search(r"\w", say):
+                lines.append({"say": say, "who": who})
+        for number, line in enumerate(lines):
+            for _ in range(TRIES):
+                fault = line_fault(line["say"], number == 0, [l["say"] for l in lines if l is not line])
+                if not fault:
+                    break
+                self._go_on()
+                self.box.tell(f"1. Making line {number + 1} of {len(lines)} better.")
+                before = "\n".join(l["say"] for l in lines)
+                line["say"] = " ".join(self.ask(ROLE, f"The lines of a cartoon about: {idea}\n\n{before}\n\nThis line is not good yet: {line['say']}\n"
+                                                      f"{fault}\nWrite only this line again. Short spoken words.", form(say=str), steady=False)["say"].split())
+        lines = [l for n, l in enumerate(lines) if n == 0 or not line_fault(l["say"], False, [k["say"] for k in lines[:n]])]
+        if len(lines) < 4:
+            raise shorts.ShortError("The story did not work out. Try again, or describe the idea in more words.")
+        return lines
+
+    # 2. What has to be drawn
+
+    def cast(self, lines):
+        self.box.tell("2. Choosing what has to be drawn.")
+        said = "\n".join(f"{l['who']}: {l['say']}" for l in lines)
+        found = self.ask(ROLE, f"{CAST}\n\n{said}", form(things=rows(form(alive=bool, looks=str, name=str), 1, 4)))["things"]
+        cast = {}
+        for thing in found:
+            name = " ".join(re.findall(r"[a-z'-]+", thing["name"].lower())[:3])
+            if name and name not in cast and name not in PEOPLE and name not in PLACES:
+                cast[name] = {"alive": thing["alive"], "looks": thing["looks"]}
+        told = f" {shorts.bare(' '.join(l['say'] for l in lines))} "
+        for name in (*self.book.given, *self.book.own):  # What can be drawn already costs nothing.
+            if f" {name} " in told and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
+                cast[name] = {"alive": False, "looks": ""}
+        for line in lines:  # Whoever speaks and is no person is a thing with a face.
+            who = line["who"]
+            if who not in PEOPLE and who != "narrator":
+                near = next((n for n in cast if n in who or who in n), None)
+                line["who"] = near or "narrator"
+                if near:
+                    cast[near]["alive"] = True
+        return cast
+
+    # 3. Drawing, and looking at it without knowing what it should be
+
+    def draw_thing(self, name, looks, alive):
+        """The shapes of a thing, and whether they were recognized."""
+        if known := self.book.find(name):
+            return known, True
+        examples = "\n\n".join(f"Example, {n}:\n{told(parts)}" for n, parts in APART.items())
+        wish, best, seen = f"\n\nNow draw: {name}\nIt looks like this: {looks}" + ("\nIt is alive, so it needs a head or one big part for its face." if alive else ""), None, ""
+        like = self.ask(ROLE, f"You are going to draw: {name}\nIt looks like this: {looks}\n\nThese are things you can draw already: {', '.join(self.book.recipes)}.\n\nFill in: \"a_like\", the one "
+                              f"of them that is the same kind of thing and has the same shape as a {name}; \"b_change\", in a few words, which parts must be different so that everybody sees that it is a "
+                              f"{name}.", form(a_like=list(self.book.recipes), b_change=str))
+        wish += (f"\n\nA {name} is a bit like the {like['a_like']}, which you draw like this:\n{told(self.book.recipes[like['a_like']])}\n"
+                 f"Start from that, and change this: {like['b_change']}")
+        advice = ""
+        for number in range(1, TRIES + 1):
+            self._go_on()
+            self.box.tell(f"3. Drawing: {name}" + (f", try {number}" if number > 1 else "") + ".")
+            parts = self.ask(ROLE, f"{DRAW}\n\n{examples}{wish}{advice}", DRAWING, steady=number == 1)["parts"]
+            shapes = build(parts)
+            if faults := drawing_faults(shapes):
+                best = best or shapes
+                advice = f"\n\nThis was a try: {told(parts)}\nWhat is wrong with it:\n" + "\n".join(f"- {f}" for f in faults) + "\nDraw it again, better."
+                continue
+            picture = self.draw_sheets([shapes])[0]
+            seen = self.name_it(picture)
+            if not seen:  # A model without eyes.
+                return shapes, False
+            if self.same(seen, name):
+                self.book.keep(name, parts)
+                return shapes, True
+            best = shapes
+            advice = (f"\n\nThis was a try: {told(parts)}\nSomebody looked at it and thought it was: {seen}. "
+                      f"Which parts make everybody see that it is a {name}? Draw those bigger and in the right place.")
+        return best, False
+
+    def name_it(self, picture):
+        """What somebody sees in the picture who was not told what it should be."""
+        return self.judge(picture, LOOK, form(a_parts=str, b_name=str)).get("b_name", "").strip().lower()
+
+    def same(self, seen, name):
+        if {shorts.stem(w) for w in words(seen)} & {shorts.stem(w) for w in words(name)}:
+            return True
+        return self.ask(ROLE, f"Somebody guessed what a drawing shows, and said: {seen}\nIt was meant to be: {name}\nIs that the same kind of thing, "
+                              "or another word for it?", form(yes=bool))["yes"]
+
+    # 4. Directing
+
+    def direct(self, lines, cast):
+        """What is seen during each line."""
+        shape, shots = shot_form(cast), []
+        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
+        story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
+        things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
+        for number, line in enumerate(lines, 1):
+            self._go_on()
+            self.box.tell(f"4. Directing line {number} of {len(lines)}.")
+            before = f"\nThe picture before this one: {json.dumps(shots[-1][1])}\nDo something else now." if shots else "\nIt is the first picture, so it must be a shock."
+            speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
+            made = self.ask(ROLE, f"{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that "
+                                  f"can be seen:\n{things}{before}\n\nLine {number}: {line['say']}{speaks}", shape)
+            shots.append((self.shot(made, line, cast, shots[-1][0] if shots else None), made))
+        return [shot for shot, _ in shots]
+
+    def shot(self, made, line, cast, before):
+        """A choice that was made, put right where it cannot be drawn or where it repeats the last one."""
+        thing = made["g_thing"] if made["g_thing"] in cast else ""
+        spoken = shorts.bare(line["say"]).split()
+        when = next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), "")
+        shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
+        shot = {"place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"], "thing": thing,
+                "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"], "when": when,
+                "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
+                "speaker": "thing" if line["who"] in cast else line["who"]}
+        if line["who"] in cast:
+            shot.update(thing=line["who"], alive=True)
+        elif line["who"] in PEOPLE[:-1]:
+            shot["who"] = line["who"]
+            if shot["does"] == "sleeps":
+                shot["does"] = "points"
+        if not shot["thing"] and shot["who"] == "nobody":
+            shot["who"] = "you"
+        if not shot["thing"] and (shot["does"] in ("holds", "eats", "throws") or shot["camera"] == "close on thing"):
+            shot["does"], shot["camera"] = "looks closely" if shot["does"] in ("holds", "eats", "throws") else shot["does"], "zoom in"
+        if shot["who"] == "nobody" and shot["camera"] == "close on face":
+            shot["camera"] = "close on thing"
+        if before and shot["camera"] == before["camera"]:
+            shot["camera"] = next(c for c in ("push in", "zoom in", "zoom out", "shake") if c != before["camera"] and c != "shake")
+        if before and all(shot[k] == before[k] for k in ("does", "thing_does", "thing", "who")):
+            if shot["thing"] and shot["who"] != "nobody":
+                shot["camera"] = "close on face" if before["camera"] != "close on face" else "zoom out"
+        return shot
+
+    # The tools it works with
+
+    def draw_sheets(self, drawings):
+        """Pictures of single things, to look at."""
+        out = self.temp / "sheets"
+        out.mkdir(exist_ok=True)
+        self.stage({"sheets": drawings}, out)
+        small = []
+        for number in range(len(drawings)):  # Small pictures are looked at much faster.
+            self._ffmpeg("-i", f"sheets/sheet-{number}.jpg", "-vf", "crop=1000:1000:40:390,scale=448:448", "-frames:v", 1, "-update", 1, f"sheets/small-{number}.jpg")
+            small.append((out / f"small-{number}.jpg").read_bytes())
+        return small
+
+    def stage(self, job, out):
+        file = self.temp / "stage.json"
+        file.write_text(json.dumps(job), encoding="utf-8")
+        addons.work(self._addon("stage"), "stage", file, self._program(), out, stopping=self.box.stopping)
+
+    # 5. Voices, filming and sound
+
+    def speak(self, lines, voice):
+        self.box.tell("5. Recording the voices.")
+        cast = [VOICES[l["who"] if l["who"] in VOICES else "thing"] if l["who"] != "narrator" else (voice, 1) for l in lines]
+        job = self.temp / "voice.json"
+        job.write_text(json.dumps({"voice": voice, "speed": 1.08, "cast": cast, "lines": [l["say"] for l in lines]}), encoding="utf-8")
+        spoken = json.loads(addons.work(self._addon("voice"), "voice", job, self.temp, stopping=self.box.stopping))
+        if (length := sum(v["lasts"] + shorts.GAP for v in spoken)) > shorts.MOST:
+            raise shorts.ShortError(f"The story takes {length:.0f} seconds to say, and the most is {shorts.MOST}.")
+        return spoken
+
+    def timeline(self, lines, spoken):
+        """When each line is on screen, in whole pictures, and when each of its words is said."""
+        out, start = [], 0.0
+        for line, voice in zip(lines, spoken):
+            end = round((start + voice["lasts"] + shorts.GAP) * shorts.RATE) / shorts.RATE
+            out.append({"start": start, "end": end, "words": [[w, a, b] for w, a, b in shorts.word_times(line["say"], start, voice["lasts"], voice["pauses"])]})
+            start = end
+        return out
+
+    def moments(self, shots, timeline):
+        """[(sound, seconds)]: what is heard, at the word where play.js lets it happen."""
+        cues = []
+        for number, (shot, part) in enumerate(zip(shots, timeline)):
+            long = part["end"] - part["start"]
+            said = next((a - part["start"] for w, a, _ in part["words"] if shot["when"] and shorts.bare(w).startswith(shot["when"])), long * 0.35)
+            at = part["start"] + (0.12 if number == 0 else max(0.12, min(said, long * 0.75)))
+            kind = SOUNDS.get(shot["thing_does"]) if shot["thing"] else None
+            if number:
+                cues.append(("cut", part["start"]))
+            if kind := kind or ACT_SOUNDS.get(shot["does"]):
+                cues.append((kind, at))
+            elif shot["shout"] or shot["camera"] == "shake":
+                cues.append(("thud", at))
+        return cues
+
+    def mix(self, spoken, cues, starts, length, mood):
+        self.box.tell("7. Making the music and the sounds.")
+        job = self.temp / "sound.json"
+        job.write_text(json.dumps({"length": length, "seed": self.topic, "mood": mood, "own": "", "places": [],
+                                   "voice": [[str(self.temp / f"{n}.wav"), start] for n, start in enumerate(starts)],
+                                   "cues": [[kind, at, 1, n % 5] for n, (kind, at) in enumerate(cues)]}), encoding="utf-8")
+        addons.work(self._addon("voice"), "sound", job, self.temp, stopping=self.box.stopping)
+
+    def film(self, lines, shots, spoken, mood):
+        """The finished video from what was chosen."""
+        timeline = self.timeline(lines, spoken)
+        length = timeline[-1]["end"]
+        self.mix(spoken, self.moments(shots, timeline), [t["start"] for t in timeline], length, mood)
+        self.box.tell(f"8. Filming {round(length * shorts.RATE)} pictures.")
+        parts = max(1, min(4, (os.cpu_count() or 2) - 1))
+        self.stage({"book": self.drawn, "shots": shots, "timeline": timeline, "rate": shorts.RATE, "parts": parts}, self.temp)
+        (self.temp / "words.ass").write_text(shorts.captions([l["say"] for l in lines], [{**v, "lasts": t["end"] - t["start"] - shorts.GAP} for v, t in zip(spoken, timeline)]),
+                                             encoding="utf-8")
+        (self.temp / "parts.txt").write_text("".join(f"file part{n}.mp4\n" for n in range(parts)), encoding="utf-8")
+        self._ffmpeg("-f", "concat", "-i", "parts.txt", "-i", "mix.wav", "-vf", "ass=words.ass", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,volume=0.7", "-ar", 48000,
+                     "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, "-pix_fmt", "yuv420p", "-r", shorts.RATE, "-c:a", "aac", "-b:a", "160k",
+                     "-movflags", "+faststart", "-shortest", "video.mp4")
+        return self.temp / "video.mp4", length
+
+    def wrap(self, idea, lines):
+        said = "\n".join(l["say"] for l in lines)
+        made = self.ask(ROLE, f"This is a finished cartoon:\n{said}\n\nFill in: \"title\", under 60 characters, that says what goes wrong for \"you\" and makes "
+                              "people want to see it; \"caption\", one short question to the viewers about their own life; \"hashtags\", 3 to 5 words that say what "
+                              "it is about.", form(caption=str, hashtags=rows({"type": "string"}, 3, 5), title=str))
+        return {"title": " ".join(made["title"].split()).strip('"')[:90], "caption": f"{made['caption'].strip()}\n\n{MADE_BY}", "hashtags": made["hashtags"], "lines": lines}
+
+    def make(self, idea, seconds, voice, music, channel=""):
+        """The whole way, from an idea to a folder with a video that is ready to post."""
+        self.topic, self.book, self.drawn = idea, Sketchbook(self.box.home), {}
+        wishes = [f for f in self.box.facts() if re.search(r"\b(videos?|cartoons?|films?|shorts|draw\w*|stor(y|ies)|funny|jokes?)\b", f, re.I)][:8]
+        self.kept_wishes = "\nWhat the user told you to keep to:\n" + "\n".join(f"- {f}" for f in wishes) if wishes else ""
+        lines = self.story(idea, seconds)
+        cast = self.cast(lines)
+        for name in list(cast):
+            shapes, known = self.draw_thing(name, cast[name]["looks"], cast[name]["alive"])
+            if shapes:
+                self.drawn[name] = shapes
+            else:
+                cast.pop(name)
+            if not known:
+                self.notes.append(f"I am not sure that my drawing of the {name} can be recognized.")
+        shots = self.direct(lines, cast)
+        lines = [*lines, {"say": self.ending, "who": "narrator"}]
+        shots.append(self.goodbye(channel))
+        script = self.wrap(idea, lines)
+        spoken = self.speak(lines, voice)
+        mood = "" if music in ("none", "effects") else music if music in sound.MUSIC else "upbeat"
+        video, length = self.film(lines, shots, spoken, mood)
+        self.inspect(video, length)
+        return self.pack(script, video, []), script, length
+
+    def goodbye(self, channel):
+        """The last picture: subscribe, with the name of the channel and its picture if there is one."""
+        picture = next((f for f in (self.box.folder / "channel.png", self.box.folder / "channel.jpg") if f.is_file()), None)
+        return {"place": "nowhere", "night": False, "who": "you", "does": "cheers", "feels": "happy", "thing": "", "thing_does": "sits", "size": "big",
+                "alive": False, "camera": "push in", "when": "", "shout": "", "speaker": "narrator", "end": channel or "SUBSCRIBE",
+                "picture": f"data:image/{'png' if picture.suffix == '.png' else 'jpeg'};base64,{base64.b64encode(picture.read_bytes()).decode()}" if picture else ""}
+
+    def report(self):
+        return "This is a made-up story. Nothing in it was looked up.\n"
