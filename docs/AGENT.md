@@ -189,6 +189,8 @@ Ask *"Make a cartoon: you left the milk out all night"*. Spedicus invents a stor
 and gets worse, draws the things in it, and directs every line like a small film: who is in the picture, what they
 do, how they feel, what the camera does. You get the same kind of folder as for a short video.
 
+- A story is about one thing that makes trouble because it wants something from you. It is written one line at a time, and for every line
+  Spedicus first says why it follows from the line before. The place stays the same until a line goes somewhere else.
 - It works in small steps. Each one has a worked example, and code checks the result and tells the model in words what
   to do better.
 - Spedicus comes with drawings of about a hundred everyday things. Whatever else a story needs, it draws itself, from simple parts, and then

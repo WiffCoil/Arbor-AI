@@ -8,6 +8,7 @@ saying what they should be; only one that is recognized goes into the sketchbook
 import base64
 import json
 import os
+import random
 import re
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from .library import words
 
 ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
-MOST_LINES, TRIES, MOST_PARTS = 14, 3, 16
+TRIES, MOST_PARTS = 3, 16
 PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "park", "school", "office", "shop", "space", "sea",
           "inside the body", "nowhere"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
@@ -33,6 +34,12 @@ COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark 
           "dark blue": "#2f5fb8", "teal": "#18b3a6", "light green": "#b4ec7a", "green": "#62c455", "dark green": "#2f8f4e"}
 SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "checked", "shiny"]
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
+# Words in a line that say where it happens, or when. Without one the story stays where it is.
+HINTS = {"bedroom": "bed blanket pillow bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
+         "living room": "sofa couch tv television carpet", "street": "street outside road car bus sidewalk", "park": "park tree grass bench", "school": "school classroom teacher",
+         "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
+         "inside the body": "stomach belly brain lungs"}
+NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
 # Who speaks how: a voice, and how much higher or lower than usual.
 VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), "grandma": ("emma", 0.95), "kid": ("sarah", 1.22),
           "friend": ("eric", 1.0), "boss": ("onyx", 1.0), "thing": ("lily", 1.25)}
@@ -44,39 +51,44 @@ ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoo
 
 ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
 
-STORY = """Write the lines of a short cartoon. A voice says them, and every line gets its own moving picture.
-1. Line 1 is the moment it goes wrong, and it happens to "you". No hello, no question.
-2. Every line shows something NEW happening that a camera could film: somebody does something, or something moves, breaks, grows, falls or \
-speaks. Never explain, never sum up, never say what a feeling is like.
-3. It gets worse, then much worse, then crazy. A cartoon may do what cannot happen: things talk, grow, multiply and chase you.
-4. Then a last line that makes people smile.
-5. Short spoken words, 4 to 12 in a line. Two tiny sentences are better than one long one.
-6. One or two lines may be spoken by somebody in the story. Then "who" is that person or thing. Otherwise "who" is "narrator".
-
-A good one. Idea: you forgot to feed the cat
-narrator: You forgot to feed the cat.
-narrator: At first, it just looks at you.
-narrator: Then it sits on your face. At three in the morning.
-narrator: You hide under the blanket. The cat is already in there.
-narrator: It pushes your cup off the table. And it looks right at you.
-narrator: So you run for the cat food. The bag is empty.
-narrator: And now there are nine cats. You only have one cat.
-cat: You had one job.
-narrator: You give it your own dinner. And it walks away.
-narrator: Good luck sleeping tonight.
-
-Another good one. Idea: your alarm clock
-narrator: Your alarm goes off. And you hit it.
-narrator: Five minutes later, it's back. And it's louder.
-narrator: You throw it out of the window.
-narrator: It climbs back in. It has legs now.
-alarm clock: Good morning, sunshine.
-narrator: It chases you through the kitchen.
-narrator: You run all the way to work. In your pajamas.
-narrator: And your boss is just looking at you.
-boss: It's Saturday.
-
-A bad one: "Waking up late can be very stressful. We have all been there. Your day turns into chaos." Nothing happens in it that could be filmed."""
+STORY = """You write a short cartoon, one line at a time. A voice says the lines, and every line gets its own moving picture.
+One thing makes trouble for "you", because it WANTS something. You try to stop it, and it gets around every try.
+- Everything happens BECAUSE of the line before. No new creature, person or thing joins in without a reason.
+- Every line is something that a camera can film: somebody does something, or something moves, breaks or grows.
+- 4 to 12 short spoken words. Tell it to "you", as if it happens right now. Never explain a feeling.
+- Cartoon things may do what people do: ring a doorbell, wear a hat, call your mom."""
+# One worked example: the idea, the trouble, what it wants, line 1, and every other line with the reason why it follows.
+TOLD = ("you forgot to feed the cat", "cat", "its dinner", "You forgot to feed the cat.", [
+    ("It is hungry, so it wakes you up.", "It sits on your face. At three in the morning."),
+    ("It sits on your face, so you cover your face.", "You hide under the blanket."),
+    ("You are under the blanket, so it gets under there first.", "The cat is already in there."),
+    ("The blanket did not help, so you put a door between you.", "So you lock it out of the bedroom."),
+    ("It is outside now, so it uses the doorbell.", "It rings the doorbell. All night."),
+    ("It wants its dinner and you forgot.", "You had one job."),
+    ("It wants dinner, so you look for cat food.", "You run for the cat food. The bag is empty."),
+    ("There is no food, so it waits at the table.", "So it sits down at the table. With a knife and a fork."),
+    ("The only food left is yours.", "You give it your own dinner."),
+    ("It has the dinner now, but cats are picky.", "It sniffs once. And it walks away."),
+    ("It began with a hungry cat. Now you are the hungry one.", "Now you are hungry. And you sit on its face.")])
+TRY = 'Begin with "You" or "So you".'
+# What each line after the first is for. The third and fourth are left out of a short cartoon.
+BEATS = ["The first thing the {trouble} does to get {wants}. You notice it.",
+         f"You do something simple and sensible against that. {TRY}",
+         "How the {trouble} gets around exactly what you just did. Use the same place or object again.",
+         f"You try something bigger. {TRY}",
+         "How the {trouble} gets around exactly that too. Sillier than before: it does what a person would do.",
+         "What the {trouble} says to you now, out loud, in at most 8 words. It is about {wants}.",
+         f"Your last, desperate try to get rid of it. The biggest one. You do not give in yet. {TRY}",
+         "The craziest thing of all: what comes out of exactly that last try. It is far too big, too many or too much.",
+         'You give the {trouble} what it wants: {wants}. Begin with "Fine." or "So you".',
+         "What the {trouble} does now that it has {wants}. Not what you expected.",
+         'The very last line. A small, dry joke about how it all began: "{first}"']
+SPEAKS = 5
+# What a thing may want. Each is easy to understand, funny for a thing, and something that you can give it at the end.
+WANTS = ["an apology", "a hug", "to sleep in your bed", "your dinner", "to go home", "to be your best friend", "a birthday party", "to wear your clothes",
+         "to watch TV with you", "your job", "a holiday", "your phone", "to meet your mom", "a bath", "to drive your car", "to go to school"]
+COMMON = set("""with from your you're into that this they them then there have has had over under back down what when will would could just like more very
+you does doesn't don't didn't it's its the and but now out all off for are was were not one two gets get goes comes your you're""".split())
 
 CAST = """These are the lines of a cartoon. Which things must be drawn for it? Things are objects, animals and monsters. People, body parts, \
 rooms, furniture and weather are there already, so leave those out.
@@ -177,17 +189,37 @@ def shot_form(things, done={}):
                 h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
 
 
+def place_of(line):
+    """The place that a line names, or ""."""
+    said = set(shorts.bare(line).split())
+    return next((place for place, hints in HINTS.items() if said & set(hints.split())), "")
+
+
+def one(word):
+    """Without the s at the end: cats is cat, but glass stays glass."""
+    return re.sub(r"(?<=[^s])s$", "", word)
+
+
+def worn_out(lines, allowed=""):
+    """The words that two lines have used already. A small model that has said "glass" twice says it for ever."""
+    allowed, count = {one(w) for w in shorts.bare(allowed).split()}, {}
+    for line in lines:
+        for word in {one(w) for w in shorts.bare(line).split() if len(w) > 2 and w not in COMMON}:
+            count[word] = count.get(word, 0) + 1
+    return sorted(word for word, times in count.items() if times > 1 and word not in allowed)
+
+
 def used_up(choices, line):
     """What was just seen, except what the line itself says: "You run" needs somebody who runs, also twice in a row."""
     return {c for c in choices if not re.search(r"\b" + re.escape(re.sub(r"(es|s)$", "", c.split()[0])), line.lower())}
 
 
-def meant(say, chosen, cast, last):
+def meant(say, chosen, cast, last, trouble=""):
     """The thing that a line is about. A small model keeps showing the first one, also when the milk has become a puddle."""
     if not chosen:
         return chosen
     if re.match(r"((then|and|now|so|but|suddenly|at first),? )*it\b", say.lower()):  # "It chases you" is whatever was there just now.
-        return last if last in cast else chosen
+        return trouble if trouble in cast else last if last in cast else chosen
     said = {word.rstrip("s") for word in shorts.bare(say).split()}
     heard = {name: sum(word.rstrip("s") in said for word in name.split()) for name in cast}
     best = max(heard.values())
@@ -231,6 +263,15 @@ def line_fault(say, first=False, others=()):
     if any(shorts.bare(say) == shorts.bare(other) for other in others):
         return "Another line says this already. Let something new happen."
     return ""
+
+
+def copied(say, others):
+    """Whether a line, or a sentence in it, is mostly one of the others."""
+    for part in [say, *re.split(r"[.!?]+", say)]:
+        said = set(shorts.bare(part).split())
+        if len(said) > 2 and any(len(said & set(shorts.bare(other).split())) >= 0.75 * len(said) for other in others):
+            return True
+    return False
 
 
 def box_of(shape):
@@ -345,44 +386,80 @@ class Sketchbook:
 class Cartoon(shorts.Line):
     """Makes one cartoon. The voice, the music, the captions and the checks come from the assembly line."""
 
-    book, drawn, ending, kept_wishes = None, None, ENDING, ""
+    book, drawn, ending, kept_wishes, trouble, wants = None, None, ENDING, "", "", ""
 
     # 1. The story
 
     def story(self, idea, seconds):
+        """Line by line: the one thing that makes trouble, what it wants, and what follows from what."""
         self.box.tell("1. Making up the story.")
-        many = max(6, min(MOST_LINES, round(seconds / 2.9)))
-        shape = form(lines=rows(form(say=str, who=str), many - 1, many + 1))
-        asked = f"{STORY}{self.kept_wishes}\n\nNow a new one, with {many} lines. It must be about something else than the examples.\nIdea: {idea}"
-        lines = []
-        for one in self.ask(ROLE, asked, shape, steady=False)["lines"]:
-            say, who = re.sub(r"^[\w ]{2,20}:\s+", "", " ".join(one["say"].split())).strip('"'), one["who"].strip().lower() or "narrator"
-            if who != "narrator" and (spoken := re.search(r"(?<=\s)['\"\u2018\u201c](.+?)['\"\u2019\u201d]?$", say)):
-                say = spoken[1]  # "It screams, 'Milk!'" is told by the narrator; the milk itself just says "Milk!"
-            if re.search(r"\w", say):
-                lines.append({"say": say, "who": who})
-        for number, line in enumerate(lines):
-            for _ in range(TRIES):
-                fault = line_fault(line["say"], number == 0, [l["say"] for l in lines if l is not line])
-                if not fault:
-                    break
-                self._go_on()
-                self.box.tell(f"1. Making line {number + 1} of {len(lines)} better.")
-                before = "\n".join(l["say"] for l in lines)
-                line["say"] = " ".join(self.ask(ROLE, f"The lines of a cartoon about: {idea}\n\n{before}\n\nThis line is not good yet: {line['say']}\n"
-                                                      f"{fault}\nWrite only this line again. Short spoken words.", form(say=str), steady=False)["say"].split())
-        lines = [l for n, l in enumerate(lines) if n == 0 or not line_fault(l["say"], False, [k["say"] for k in lines[:n]])]
-        if len(lines) < 4:
+        old, trouble, wants, first, rest = TOLD
+        shown = "\n".join(f"{n}. (because: {why}) {say}" for n, (why, say) in enumerate(rest, 2))
+        # What stays the same goes into the role, so that the model has to read it only once.
+        role = (f"{ROLE}\n\n{STORY}{self.kept_wishes}\n\nAn example. Idea: {old}\nThe trouble: {trouble}. It wants: {wants}.\n1. {first}\n{shown}\n\n"
+                "That example is used up: never take its lines or its jokes. Now a new cartoon.")
+        used = [first, *(say for _, say in rest)]
+        plan, fault = {}, ""
+        offered = random.Random(idea).sample(WANTS, 6)  # Another idea gets other wishes to choose from, so that the films differ.
+        for go in range(TRIES):
+            self._go_on()
+            plan = self.ask(role, f"Idea: {idea}\nFill in:\n- \"a_first\": line 1, the idea itself happening to \"you\". Begin with You or Your, at most 9 words.\n"
+                                  "- \"b_trouble\": the one thing that makes the trouble. One or two plain words from the idea.\n- \"c_wants\": what it wants from you. Choose "
+                                  f"the funniest that fits: {'; '.join(offered)}.{fault}", form(a_first=str, b_trouble=str, c_wants=offered), steady=False)
+            known = {one(w) for w in shorts.bare(f"{idea} {plan['a_first']}").split()}
+            if fault := line_fault(plan["a_first"], True):
+                fault = f"\nYour last line 1 was \"{plan['a_first']}\". {fault}"
+            elif not known & {one(w) for w in shorts.bare(plan["b_trouble"]).split() if w not in COMMON}:
+                fault = f"\nThere is no {plan['b_trouble']} in the idea. The trouble is a thing that the idea names, even if it is not alive: it comes to life."
+            else:
+                break
+        trouble, wants = re.sub(r"^(the|a|an|your|my) ", "", plan["b_trouble"].strip(" .").lower()) or "it", plan["c_wants"].strip(" .")
+        self.trouble, self.wants = trouble, wants
+        lines = [{"say": " ".join(plan["a_first"].split()).strip('"'), "who": "narrator"}]
+        beats = [(n, beat) for n, beat in enumerate(BEATS) if seconds >= 30 or n not in (3, 4)]
+        for number, beat in beats:
+            self.box.tell(f"1. Writing line {len(lines) + 1} of {len(beats) + 1}.")
+            say, why = self.next_line(role, idea, trouble, wants, [l["say"] for l in lines], beat, used, number == SPEAKS)
+            if say:
+                lines.append({"say": say, "who": trouble if number == SPEAKS else "narrator", "why": why})
+        if len(lines) < 6:
             raise shorts.ShortError("The story did not work out. Try again, or describe the idea in more words.")
         return lines
+
+    def next_line(self, role, idea, trouble, wants, before, beat, used, speaks=False):
+        """The next line, with the reason for it first: a small model that has to say why does not jump to something else."""
+        told, fault, best = "\n".join(f"{n}. {say}" for n, say in enumerate(before, 1)), "", ""
+        task, worn = beat.format(trouble=trouble, wants=wants, first=before[0]), worn_out(before, f"{trouble} {wants}")
+        if worn:
+            task += f" Worn out, so do not use these words again: {', '.join(worn)}."
+        for go in range(TRIES):
+            self._go_on()
+            made = self.ask(role, f"Idea: {idea}\nThe trouble: {trouble}. It wants: {wants}.\n{told}\n\nNow line {len(before) + 1}. {task}\n- \"a_because\": in at most 12 "
+                                  f"words, why this comes from line {len(before)}: \"{before[-1]}\"\n- \"b_say\": the line itself.{fault}",
+                            form(a_because=str, b_say=str), steady=False)
+            say = re.sub(r"^[\w ]{2,20}:\s+", "", " ".join(made["b_say"].split())).strip('"')
+            wrong = (line_fault(say, False, before) or (copied(say, used) and "That is taken from the example. Make up your own.")
+                     or (not speaks and re.search(r"\b(I|I'm|I'll|my|me)\b", say) and f'This line is told to "you". Call the {trouble} "it", not "I".')
+                     or (len(again := [w for w in worn if re.search(rf"\b{re.escape(w)}s?\b", say, re.I)]) > 0 and f"Do not use {', '.join(again)} again. Let something else happen.")
+                     or (copied(say, before) and "That is almost the same as a line before. Something new has to happen."))
+            if not wrong:
+                return say, made["a_because"]
+            best = best or (say if re.search(r"\w", say) and len(say.split()) <= 15 and not copied(say, [*used, *before]) else "")
+            fault = f"\nYour last try was \"{say}\". {wrong}"
+        return best, ""
 
     # 2. What has to be drawn
 
     def cast(self, lines):
         self.box.tell("2. Choosing what has to be drawn.")
         said = "\n".join(f"{l['who']}: {l['say']}" for l in lines)
-        found = self.ask(ROLE, f"{CAST}\n\n{said}", form(things=rows(form(alive=bool, looks=str, name=str), 1, 4)))["things"]
+        main = f"\nThe {self.trouble} makes the trouble and is in the whole story, so it comes first. It keeps one name and one look." if self.trouble else ""
+        found = self.ask(ROLE, f"{CAST}{main}\n\n{said}", form(things=rows(form(alive=bool, looks=str, name=str), 1, 4)))["things"]
         cast = {}
+        if self.trouble:  # Whoever makes the trouble is in every scene, so it is one thing that looks the same all the time.
+            same = [t for t in found if set(shorts.bare(t["name"]).split()) & set(shorts.bare(self.trouble).split())]
+            cast[self.trouble] = {"alive": True, "looks": same[0]["looks"] if same else self.trouble}
+            found = [t for t in found if t not in same]
         for thing in found:
             name = " ".join(re.findall(r"[a-z'-]+", thing["name"].lower())[:3])
             if name and name not in cast and name not in (*PEOPLE, *PLACES, *SIZES):
@@ -496,6 +573,7 @@ class Cartoon(shorts.Line):
         examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
         things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
+        role = f"{ROLE}\n\n{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
@@ -508,14 +586,14 @@ class Cartoon(shorts.Line):
                 before = (f"\nThe picture just before: {last[-1]['a_picture']} It was in the {last[-1]['b_place']}{', in the dark' if last[-1]['c_night'] else ''}.\n"
                           f"Now something else happens. Used up for now: {', '.join(sorted(set().union(*done.values()))) or 'nothing'}.")
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
-            made = self.ask(ROLE, f"{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that "
-                                  f"can be seen:\n{things}{before}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
+            speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
+            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
             shots.append((self.shot(made, line, cast, shots[-1][0] if shots else None), made))
         return [shot for shot, _ in shots]
 
     def shot(self, made, line, cast, before):
         """A choice that was made, put right where it cannot be drawn or where it repeats the last one."""
-        thing = meant(line["say"], made["g_thing"] if made["g_thing"] in cast else "", cast, before["thing"] if before else "")
+        thing = meant(line["say"], made["g_thing"] if made["g_thing"] in cast else "", cast, before["thing"] if before else "", self.trouble)
         spoken = shorts.bare(line["say"]).split()
         when = next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), "")
         shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
@@ -523,6 +601,9 @@ class Cartoon(shorts.Line):
                 "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"], "when": when,
                 "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
                 "speaker": "thing" if line["who"] in cast else line["who"]}
+        if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
+            shot["place"] = place_of(line["say"]) or before["place"]
+            shot["night"] = True if re.search(NIGHT, line["say"], re.I) else False if re.search(DAY, line["say"], re.I) else before["night"]
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
             if re.search(heard, line["say"].lower()) and not re.search(r"\byou (laugh|smil|cry)", line["say"].lower()):
                 shot["thing_feels"] = feels
