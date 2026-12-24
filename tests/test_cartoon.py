@@ -157,6 +157,7 @@ class CartoonTests(Base):
         self.assertEqual(cartoon.meant("It chases you across the bedroom floor.", "milk", cast, "milk puddle"), "milk puddle")
         self.assertEqual(cartoon.meant("Then it licks your shoe.", "milk", cast, "milk"), "milk")
         self.assertEqual(cartoon.meant("The boxes explode. The milk laughs.", "milk", cast, "shoe"), "milk")
+        self.assertEqual(cartoon.meant("The milk hides in the tissue box.", "shoe", cast, "shoe", "milk"), "milk")
         self.assertEqual(cartoon.meant("You run.", "", cast, "milk"), "")
 
     def test_a_story_stays_where_it_is(self):
@@ -168,6 +169,15 @@ class CartoonTests(Base):
         self.assertEqual((second["place"], second["night"], second["thing"]), ("kitchen", False, "milk"))
         third = film.shot(SHOT, line("You hide in bed. At three in the morning."), cast, second)
         self.assertEqual((third["place"], third["night"]), ("bedroom", True))
+
+    def test_what_it_puts_on_stays_on(self):
+        film = self.cartoon(lambda request, shape: SHOT)
+        film.trouble = "worm"
+        lines = [{"say": say, "who": "narrator"} for say in ("The worm looks at you.", "The worm wears a fake mustache.", "It jumps.", "You put on a hat.")]
+        self.assertEqual([shot["wears"] for shot in film.direct(lines, {"worm": {"alive": True}})], [[], ["mustache"], ["mustache"], ["mustache"]])
+        play = (STAGE / "play.js").read_text(encoding="utf-8")
+        for name in cartoon.WEARS:
+            self.assertTrue(re.search(rf"[{{,\s]{name}\(", play), name)
 
     def test_faces_are_left_to_the_stage(self):
         parts = ["puddle: oval, green, huge wide", "left eye: oval, yellow, big round, on puddle at top left"]
@@ -230,7 +240,8 @@ class CartoonTests(Base):
 
     def test_the_stage_knows_everything_that_can_be_chosen(self):
         play = (STAGE / "play.js").read_text(encoding="utf-8")
-        for name in (*cartoon.PLACES, *cartoon.FEELINGS):
+        self.assertIn("PLACES.car=", play)
+        for name in {*cartoon.PLACES, *cartoon.FEELINGS} - {"car"}:
             self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
         quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
         for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS} - quiet:

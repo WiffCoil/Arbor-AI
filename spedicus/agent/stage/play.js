@@ -51,6 +51,7 @@ function bounds(d){let a=1e9,b=1e9,e=-1e9,f=-1e9;for(const q of d){const r=(q.ti
   a=Math.min(a,q.x-w);e=Math.max(e,q.x+w);b=Math.min(b,q.y-h);f=Math.max(f,q.y+h)}return{x:(a+e)/2,top:b,foot:f,w:e-a,h:f-b}}
 const facing=d=>d.find(q=>/^(head|face)$/i.test(q.part||''))||[...d].sort((p,q)=>q.w*q.h-p.w*p.h)[0];
 // (x,y) = the middle of its foot; at s = 1 its longest side is 400
+let NOW={};
 function thing(d,x,y,s,o={}){if(!d||!d.length)return;const b=bounds(d),k=400/Math.max(b.w,b.h),T=o.T||0,q=o.squash||0;
   G(x,y,s,o.r||0,()=>{c.scale(1+q*.22,(1-q*.22)*(o.flat??1));c.scale(k,k);c.translate(-b.x,-b.foot);d.forEach(shape);
     if(o.alive){const f=facing(d),m=FEEL[o.feels]||FEEL.calm,z=Math.min(f.w,f.h)/210;G(f.x,f.y-f.h*.04,z,0,()=>{const L=o.look||[.3*wob(T,.3),0],wide=m.eyes=='wide',blink=(T+.9)%2.7<.12;
@@ -59,7 +60,13 @@ function thing(d,x,y,s,o={}){if(!d||!d.length)return;const b=bounds(d),k=400/Mat
       const talk=o.talk?14+16*Math.abs(wob(T,3.3)):0;
       if(talk)el(0,62,26,talk,'#6b1226',8);else if(m.mouth=='scream'||m.mouth=='o')el(0,62,22,26+3*wob(T,6),'#6b1226',8);
       else if(m.mouth=='smile'||m.mouth=='smirk')P(null,9,()=>c.arc(0,40,30,.25,2.9));else if(m.mouth=='grit'){rr(-34,48,68,28,10,'#fff',8);P(null,4,()=>{for(const i of[-14,0,14]){c.moveTo(i,50);c.lineTo(i,74)}})}
-      else P(null,9,()=>{c.moveTo(-26,66);c.quadraticCurveTo(-8,50,8,62);c.quadraticCurveTo(18,70,28,60)})})}})}
+      else P(null,9,()=>{c.moveTo(-26,66);c.quadraticCurveTo(-8,50,8,62);c.quadraticCurveTo(18,70,28,60)});for(const w of NOW.wears||[])WEARS[w]?.(T);const top=(b.foot-b.h-f.y+f.h*.04)/z;for(const w of NOW.wears||[])ONTOP[w]&&G(0,top,Math.min(1.5,b.w/z/230),.05*wob(T,1),()=>ONTOP[w](T))})}})}
+// What a thing puts on it keeps on: round the face, or on top of its head.
+const WEARS={mustache(T){for(const e of[-1,1])G(0,34,1,e*.05*wob(T,1.6),()=>P('#4a2f28',8,()=>{c.moveTo(0,-8);c.quadraticCurveTo(e*30,-26,e*62,4);c.quadraticCurveTo(e*84,14,e*92,-14);c.quadraticCurveTo(e*92,42,e*48,34);c.quadraticCurveTo(e*16,30,0,12);c.closePath()}))},
+  glasses(){for(const e of[-1,1])rr(e*42-38,-32,76,62,20,'#2b2840',8);rr(-10,-12,20,10,4,INK);for(const e of[-1,1])P('rgba(255,255,255,.55)',0,()=>{c.moveTo(e*42-22,10);c.lineTo(e*42-2,-22);c.lineTo(e*42+10,-22);c.lineTo(e*42-10,10)})},
+  tie(){for(const e of[-1,1])poly([[0,112],[e*52,88],[e*52,136]],'#e8432e',8);el(0,112,14,16,'#b52a18',7)},
+  scarf(T){rr(-110,92,220,40,20,'#e8432e',9);rr(40,110,40,100,12,'#e8432e',9)}};
+const ONTOP={hat(){rr(-95,-22,190,28,14,'#2b2840',9);rr(-58,-130,116,116,12,'#2b2840',9);rr(-58,-52,116,26,4,'#e8432e',0)},crown(){poly([[-80,0],[-90,-100],[-42,-52],[0,-120],[42,-52],[90,-100],[80,0]],'#ffd83b',10);el(0,-30,12,12,'#e8432e',6)}};
 
 // ---- places: T = film seconds, d = night, k = the knock that everything in the place feels ----
 const wall=(a,b,y=1380)=>{c.fillStyle=a;c.fillRect(-1500,-1500,4200,3000);c.fillStyle=b;c.fillRect(-1500,y,4200,1600);P(null,9,()=>{c.moveTo(-1500,y);c.lineTo(2700,y)})};
@@ -96,8 +103,16 @@ const PLACES={
     for(let i=0;i<16;i++){const q=(T*.22+rnd(i))%1,x=rnd(i+30)*1300-110,y=2000-q*2300;G(x,y,.6+rnd(i+8)*.6,T*.8+i,()=>{el(0,0,64,44,'#ff5a6b',8);el(0,0,30,18,'#c7304a',0)})}},
   nowhere(T,d,k){const[a,b]=[['#8a1f3d','#ff7a5c'],['#2a2766','#7d5bd6'],['#0f6e74','#4fd6b8'],['#b8620e','#ffd257']][(NOW.number||0)%4];bg(a,b);c.save();c.globalAlpha=.16;for(let i=0;i<14;i++)G(540,820,1,i/14*TAU+T*.12,()=>poly([[0,0],[1800,-190],[1800,190]],'#fff',0));c.restore();for(let i=0;i<14;i++)star(rnd(i)*1300-110,(rnd(i+5)*2000+T*40)%2000-40,14+20*rnd(i+9)+10*k,'rgba(255,255,255,.5)',T+i)}};
 function clock(x,y,r,t){G(x,y,1,0,()=>{el(0,0,r,r,'#fff',12);P(null,10,()=>{c.moveTo(0,0);c.lineTo(Math.cos(t*.9-1.57)*r*.75,Math.sin(t*.9-1.57)*r*.75);c.moveTo(0,0);c.lineTo(Math.cos(t*.12-1)*r*.5,Math.sin(t*.12-1)*r*.5)});el(0,0,9,9,INK,0)})}
-const FLOATS={space:1,sea:1,'inside the body':1,nowhere:1},COUNTER={kitchen:1140,office:1200};
-let NOW={};
+const FLOATS={space:1,sea:1,'inside the body':1,nowhere:1},COUNTER={kitchen:1140,office:1200,car:1350};
+// Inside a car we look in through the front window: the road runs away behind the seats, and the dashboard is in front of everybody.
+PLACES.car=(T,d,k)=>{sky(T,d,k);c.fillStyle=d?'#26304f':'#7fc96a';c.fillRect(-1500,900,4200,900);poly([[430,900],[650,900],[1250,1500],[-170,1500]],d?'#3a3f5c':'#7d8aa5',0);
+  for(let i=0;i<5;i++){const f=((T*1.1+i/5)%1)**2,y=900+f*560,w=6+34*f;poly([[540-w/2,y],[540+w/2,y],[540+w*.65,y+20+90*f],[540-w*.65,y+20+90*f]],'#fff6d8',0)}
+  for(let i=0;i<6;i++){const f=((T*.9+i/6)%1)**2,g=i%2?1:-1;G(540+g*(150+760*f),905+320*f,.15+1.1*f,0,()=>{rr(-16,-120,32,130,6,'#7a4a34',9);el(0,-190,90,110,d?'#1f5a3c':'#2f9a4e')})}
+  c.save();c.beginPath();c.rect(-1500,-1500,4200,4000);c.roundRect(60,330,960,640,90);c.clip('evenodd');c.fillStyle=d?'#3b2a52':'#8f6fc0';c.fillRect(-1500,-1500,4200,4000);c.restore();
+  P(null,14,()=>c.roundRect(60,330,960,640,90));for(const x of[290,800]){rr(x-190,720,380,900,70,d?'#6a3444':'#d9576a',14);rr(x-110,590,220,170,50,d?'#7a3c4e':'#e8707f',13)}
+  rr(450,250,180,76,26,'#2b2840',12);rr(466,264,148,48,14,'#bfeaff',0)};
+const FRONT={car(T,d,k){rr(-900,1330,2900,900,60,d?'#3a3560':'#5b5f8a',15);rr(-900,1330,2900,60,30,d?'#4d4780':'#7a7fb0',12);for(const x of[120,960]){el(x,1480,60,60,'#2b2840',12);for(let i=-1;i<2;i++)rr(x-38,1476+i*24,76,8,4,'#aab4c8',0)}
+  G(800,1500,1,.12*wob(T,.9)+.5*k*wob(T,6),()=>{P(null,58,()=>c.arc(0,0,170,0,TAU));c.strokeStyle='#6d7fae';c.lineWidth=32;c.beginPath();c.arc(0,0,170,0,TAU);c.stroke();rr(-160,-20,320,40,18,'#6d7fae',11);rr(-20,0,40,160,18,'#6d7fae',11);el(0,0,54,54,'#ffd83b',11)})}};
 
 // ---- one shot ----
 const SIZE={small:.62,big:1.1,giant:2.1};
@@ -107,10 +122,10 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   const floats=FLOATS[s.place],giant=s.size=='giant',near=cam_=='close on face'&&who,close=cam_=='close on thing'&&d;
   const held=d&&who&&!giant&&!near&&!close&&['holds','eats','throws'].includes(does);
   // where they are
-  let px=d&&!giant&&!held?320:540,py=1640,ps=d&&!giant&&!held?1.12:1.25,S=(SIZE[s.size]||.8)*(who&&!giant?1:1.35),x=who?800:540,y=(COUNTER[s.place]||1150),r=0,a=1,q=0,flat_=1;
+  let px=d&&!giant&&!held?(s.place=='car'?290:320):540,py=s.place=='car'&&!held?1740:1640,ps=d&&!giant&&!held?1.12:1.25,S=(SIZE[s.size]||.8)*(who&&!giant?1:1.35),x=who?800:540,y=(COUNTER[s.place]||1150),r=0,a=1,q=0,flat_=1;
   if(giant){x=540;y=1180;S=who?1.9:2}
   if(giant&&who){py=1700;ps=.95;px=300}
-  if(!who&&d){y=1130}
+  if(!who&&d){if(s.place=='car')x=800;else y=1130}
   if(close){x=540;y=1120;S=1.95;}
   const by=y; let extra=null,many=0,burn=0,puddle=0,boom=-1,stink=0,splash=-1,talk=s.speaker=='thing';
   const u=t-e,g=back(at(t,e,.4));
@@ -164,6 +179,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
     const table=d&&!held&&!floats&&!COUNTER[s.place]&&!['chases','runs','flies in','floats away','jumps','hits'].includes(td)&&!giant&&!close;
     if(who&&!close)person_();
     if(d&&!(who&&giant)&&!hold)drawThing();
+    if(!close&&FRONT[s.place])FRONT[s.place](T,s.night,k);
     if(table||td=='hides'&&!close){const tw=Math.max(300,420*S);if(!COUNTER[s.place]||td=='hides'){rr(x-tw/2+40,by+30,34,520,8,'#7a4a34');rr(x+tw/2-74,by+30,34,520,8,'#7a4a34');if(td=='hides')rr(x-tw/2,by+20,tw,460,16,'#a8653a');rr(x-tw/2-20,by-6,tw+40,48,16,'#c98a4a')}}
     if(down){rr(px-280,1180,560,700,40,'#8a5a3c');for(let i=0;i<4;i++)rr(px-250+i*130,1210,110,620,20,'#a8703f',7)}}
   function person_(){const f={...face,look,t:T};if(s.speaker==s.who&&s.who!='narrator')f.mouth=Math.abs(wob(T,3.1))>.45?'o':'smile';

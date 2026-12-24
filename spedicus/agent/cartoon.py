@@ -18,7 +18,7 @@ from .library import words
 ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
 TRIES, MOST_PARTS = 3, 16
-PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "park", "school", "office", "shop", "space", "sea",
+PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "park", "school", "office", "shop", "space", "sea",
           "inside the body", "nowhere"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
@@ -36,9 +36,11 @@ SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "chec
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 # Words in a line that say where it happens, or when. Without one the story stays where it is.
 HINTS = {"bedroom": "bed blanket pillow bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
-         "living room": "sofa couch tv television carpet", "street": "street outside road car bus sidewalk", "park": "park tree grass bench", "school": "school classroom teacher",
+         "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
          "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
          "inside the body": "stomach belly brain lungs"}
+# What a thing can put on. From then on it wears it in every picture.
+WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
 NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
 # Who speaks how: a voice, and how much higher or lower than usual.
 VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), "grandma": ("emma", 0.95), "kid": ("sarah", 1.22),
@@ -100,7 +102,7 @@ At most four, the most important first."""
 
 DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
 - "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
-- "b_place": bedroom, kitchen, bathroom, living room, street, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
 - "c_night": true if it is dark.
 - "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
 - "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
@@ -209,6 +211,13 @@ def worn_out(lines, allowed=""):
     return sorted(word for word, times in count.items() if times > 1 and word not in allowed)
 
 
+def put_on(line):
+    """What the thing puts on in this line."""
+    if not re.search(r"\b(wear|puts? on|dress|with an?|in an?)", line, re.I) or re.search(r"\byou (wear|put)", line, re.I):
+        return []
+    return [name for name, look in WEARS.items() if re.search(look, line, re.I)]
+
+
 def used_up(choices, line):
     """What was just seen, except what the line itself says: "You run" needs somebody who runs, also twice in a row."""
     return {c for c in choices if not re.search(r"\b" + re.escape(re.sub(r"(es|s)$", "", c.split()[0])), line.lower())}
@@ -222,6 +231,8 @@ def meant(say, chosen, cast, last, trouble=""):
         return trouble if trouble in cast else last if last in cast else chosen
     said = {word.rstrip("s") for word in shorts.bare(say).split()}
     heard = {name: sum(word.rstrip("s") in said for word in name.split()) for name in cast}
+    if heard.get(trouble):
+        return trouble  # "The milk pulls the seatbelt through the steering wheel" is about the milk.
     best = max(heard.values())
     return chosen if not best or heard[chosen] == best else next(name for name in cast if heard[name] == best)
 
@@ -569,7 +580,7 @@ class Cartoon(shorts.Line):
 
     def direct(self, lines, cast):
         """What is seen during each line."""
-        shape, shots = shot_form(cast), []
+        shape, shots, wearing = shot_form(cast), [], []
         examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
         things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
@@ -588,7 +599,9 @@ class Cartoon(shorts.Line):
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
             made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
-            shots.append((self.shot(made, line, cast, shots[-1][0] if shots else None), made))
+            shot = self.shot(made, line, cast, shots[-1][0] if shots else None)
+            wearing = list(dict.fromkeys([*wearing, *put_on(line["say"])]))
+            shots.append(({**shot, "wears": wearing if shot["thing"] == self.trouble else []}, made))
         return [shot for shot, _ in shots]
 
     def shot(self, made, line, cast, before):
