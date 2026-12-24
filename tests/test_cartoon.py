@@ -110,6 +110,24 @@ class CartoonTests(Base):
         self.assertEqual(green[0]["color"], cartoon.COLORS["green"])
         self.assertEqual(cartoon.tinted(book.find("cat"), "soft fur"), book.find("cat"))
 
+    def test_what_was_just_seen_is_not_on_the_list(self):
+        form = cartoon.shot_form({"cat": {}}, {"e_does": {"stands"}, "k_camera": {"shake"}})["properties"]
+        self.assertNotIn("stands", form["e_does"]["enum"])
+        self.assertNotIn("shake", form["k_camera"]["enum"])
+        self.assertIn("sits", form["h_thing_does"]["enum"])
+
+    def test_what_the_line_says_is_never_used_up(self):
+        self.assertEqual(cartoon.used_up({"runs", "holds"}, "You run. The soldiers chase the milk."), {"holds"})
+        self.assertEqual(cartoon.used_up({"chases", "sits"}, "The soldiers chase the milk."), {"sits"})
+
+    def test_the_thing_of_the_line_is_shown(self):
+        cast = {"milk": {}, "shoe": {}, "milk puddle": {}, "tissue box": {}}
+        self.assertEqual(cartoon.meant("Suddenly, the milk is a giant green puddle.", "milk", cast, "shoe"), "milk puddle")
+        self.assertEqual(cartoon.meant("It chases you across the bedroom floor.", "milk", cast, "milk puddle"), "milk puddle")
+        self.assertEqual(cartoon.meant("Then it licks your shoe.", "milk", cast, "milk"), "milk")
+        self.assertEqual(cartoon.meant("The boxes explode. The milk laughs.", "milk", cast, "shoe"), "milk")
+        self.assertEqual(cartoon.meant("You run.", "", cast, "milk"), "")
+
     def test_faces_are_left_to_the_stage(self):
         parts = ["puddle: oval, green, huge wide", "left eye: oval, yellow, big round, on puddle at top left"]
         self.assertEqual([s["part"] for s in cartoon.build(parts)], ["puddle"])

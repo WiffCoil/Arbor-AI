@@ -170,9 +170,28 @@ def rows(shape, least, most):
     return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
 
 
-def shot_form(things):
-    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=ACTS, f_feels=FEELINGS, g_thing=[*things, "nothing"],
-                h_thing_does=MOVES, i_thing_feels=FEELINGS, j_size=SIZES, k_camera=CAMERAS, l_word=str, m_shout=str)
+def shot_form(things, done={}):
+    """What can be chosen for one picture, without what is used up."""
+    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", ACTS), ("h_thing_does", MOVES), ("k_camera", CAMERAS))}
+    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
+                h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
+
+
+def used_up(choices, line):
+    """What was just seen, except what the line itself says: "You run" needs somebody who runs, also twice in a row."""
+    return {c for c in choices if not re.search(r"\b" + re.escape(re.sub(r"(es|s)$", "", c.split()[0])), line.lower())}
+
+
+def meant(say, chosen, cast, last):
+    """The thing that a line is about. A small model keeps showing the first one, also when the milk has become a puddle."""
+    if not chosen:
+        return chosen
+    if re.match(r"((then|and|now|so|but|suddenly|at first),? )*it\b", say.lower()):  # "It chases you" is whatever was there just now.
+        return last if last in cast else chosen
+    said = {word.rstrip("s") for word in shorts.bare(say).split()}
+    heard = {name: sum(word.rstrip("s") in said for word in name.split()) for name in cast}
+    best = max(heard.values())
+    return chosen if not best or heard[chosen] == best else next(name for name in cast if heard[name] == best)
 
 
 def one_of(choices):
@@ -332,7 +351,7 @@ class Cartoon(shorts.Line):
 
     def story(self, idea, seconds):
         self.box.tell("1. Making up the story.")
-        many = max(6, min(MOST_LINES, round(seconds / 3.6)))
+        many = max(6, min(MOST_LINES, round(seconds / 2.9)))
         shape = form(lines=rows(form(say=str, who=str), many - 1, many + 1))
         asked = f"{STORY}{self.kept_wishes}\n\nNow a new one, with {many} lines. It must be about something else than the examples.\nIdea: {idea}"
         lines = []
@@ -370,7 +389,7 @@ class Cartoon(shorts.Line):
                 cast[name] = {"alive": thing["alive"], "looks": thing["looks"]}
         heard = f" {shorts.bare(' '.join(l['say'] for l in lines))} "
         for name in (*self.book.given, *self.book.own):  # What can be drawn already costs nothing.
-            if f" {name} " in heard and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
+            if re.search(rf"\b{re.escape(name)}s?\b", heard) and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
                 cast[name] = {"alive": False, "looks": ""}
         last = None
         for line in lines:  # Whoever speaks and is no person is a thing with a face.
@@ -480,20 +499,23 @@ class Cartoon(shorts.Line):
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
-            before = f"\nThe picture before this one: {json.dumps(shots[-1][1])}\n" if shots else "\nIt is the first picture, so it must be a shock."
-            if shots:  # A small model likes to repeat itself, so it is told what was there just now.
-                used = [list(dict.fromkeys(made[k] for _, made in shots[-3:])) for k in ("e_does", "h_thing_does", "k_camera")]
-                before += (f"Now something else. The person was already seen like this: {', '.join(used[0])}. The thing: {', '.join(used[1])}. "
-                           f"The camera: {', '.join(used[2])}. Choose others.")
+            before, done = "\nIt is the first picture, so it must be a shock.", {}
+            if shots:  # A small model likes to repeat itself, so what was just seen is not on its lists this time.
+                last = [made for _, made in shots[-2:]]
+                done = {"e_does": {m["e_does"] for m in last if m["d_who"] != "nobody"}, "h_thing_does": {m["h_thing_does"] for m in last if m["g_thing"] != "nothing"},
+                        "k_camera": {last[-1]["k_camera"]}}
+                done = {k: used_up(used, line["say"]) for k, used in done.items()}
+                before = (f"\nThe picture just before: {last[-1]['a_picture']} It was in the {last[-1]['b_place']}{', in the dark' if last[-1]['c_night'] else ''}.\n"
+                          f"Now something else happens. Used up for now: {', '.join(sorted(set().union(*done.values()))) or 'nothing'}.")
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             made = self.ask(ROLE, f"{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that "
-                                  f"can be seen:\n{things}{before}\n\nLine {number}: {line['say']}{speaks}", shape)
+                                  f"can be seen:\n{things}{before}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
             shots.append((self.shot(made, line, cast, shots[-1][0] if shots else None), made))
         return [shot for shot, _ in shots]
 
     def shot(self, made, line, cast, before):
         """A choice that was made, put right where it cannot be drawn or where it repeats the last one."""
-        thing = made["g_thing"] if made["g_thing"] in cast else ""
+        thing = meant(line["say"], made["g_thing"] if made["g_thing"] in cast else "", cast, before["thing"] if before else "")
         spoken = shorts.bare(line["say"]).split()
         when = next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), "")
         shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
@@ -501,6 +523,9 @@ class Cartoon(shorts.Line):
                 "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"], "when": when,
                 "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
                 "speaker": "thing" if line["who"] in cast else line["who"]}
+        for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
+            if re.search(heard, line["say"].lower()) and not re.search(r"\byou (laugh|smil|cry)", line["say"].lower()):
+                shot["thing_feels"] = feels
         if line["who"] in cast:
             shot.update(thing=line["who"], alive=True)
         elif line["who"] in PEOPLE[:-1]:
@@ -627,6 +652,7 @@ class Cartoon(shorts.Line):
         script = self.wrap(idea, lines)
         spoken = self.speak(lines, voice)
         mood = "" if music in ("none", "effects") else music if music in sound.MUSIC else "upbeat"
+        self.box.rest()  # Drawing thousands of pictures needs the memory that the chat model holds. It loads again by itself.
         video, length = self.film(lines, shots, spoken, mood)
         self.inspect(video, length)
         return self.pack(script, video, []), script, length

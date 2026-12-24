@@ -122,7 +122,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   if(td=='shakes'){x+=(on?16:4)*wob(T,14);r=.08*wob(T,11)}
   if(td=='spins')r=on?(t-e)*7:.05*wob(T,1);
   if(td=='floats away'){y-=on?u*u*160+u*120:0;x+=30*wob(T,.5);r=.12*wob(T,.5)}
-  if(td=='chases'){const f=p;if(who){px=mix(-60,1000,f);x=px-430}else x=mix(-100,1150,f);y+=-Math.abs(46*wob(T,1.8))}
+  if(td=='chases'){const f=p;if(who){px=mix(500,1000,f);x=px-430}else x=mix(150,1050,f);y+=-Math.abs(46*wob(T,1.8))}
   if(td=='hits'&&who){const f=cl((t-e+.3)/.3);x=mix(x+260,px+190,f*f)+(on?170*out(at(t,e,.5)):0);r=on?.5*out(at(t,e,.5)):-.2*f}
   if(td=='melts'){flat_=mix(1,.22,io(at(t,e,1)));puddle=io(at(t,e,1))}
   if(td=='hides')y=by+400*S*(1-.55*g);
@@ -130,14 +130,14 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   if(td=='explodes'){boom=u;if(on)a=0}
   if(td=='burns')burn=g; if(td=='stinks')stink=1; if(td=='splashes'){splash=u;q=.8*k}
   if(td=='talks')talk=1; if(td=='jumps')y-=Math.abs(150*wob(T,1.1));
-  if(td=='runs'){x=who?mix(560,1250,p):mix(-200,1280,p);y-=Math.abs(60*wob(T,2.4))}
+  if(td=='runs'){x=who?mix(560,1150,p):mix(140,1100,p);y-=Math.abs(60*wob(T,2.4))}
   if(td=='breaks'&&on)a=0;
   const focus=close||near||giant?540:who&&d&&!held?560:who?cl(px,440,640):540;
   // the person
   const shake=cam_=='shake'?34:0;let A=[[-150,-250,.2],[150,-250,-.2]],lean=0,walk=0,down=0,hx=0;
   const look=d&&!face.look?[near?.8:cl((x-px)/420,-1,1),cl((y-200*S-900)/600,-1,1)]:face.look||[.4*wob(T,.25),0];
   if(does=='walks'){walk=1;if(td!='chases')px=mix(px-260,px+40,out(p));A=[[-130+60*wob(T,1.1),-260,.2],[130+60*wob(T,1.1),-260,-.2]]}
-  if(does=='runs'){walk=1.6;lean=.13;if(td!='chases')px=mix(-120,d&&!giant?420:900,p);A=[[-140+110*wob(T,2),-330,.4],[140+110*wob(T,2),-330,-.4]];py-=Math.abs(40*wob(T,2.2))}
+  if(does=='runs'){walk=1.6;lean=.13;if(td!='chases')px=mix(200,d&&!giant?420:880,p);A=[[-140+110*wob(T,2),-330,.4],[140+110*wob(T,2),-330,-.4]];py-=Math.abs(40*wob(T,2.2))}
   if(does=='jumps'){const h=on?Math.abs(Math.sin(u*4.2))*Math.exp(-u*.7):0;py-=h*260;A=[[-190,-560-60*h,.2],[190,-560-60*h,-.2]]}
   if(does=='falls'){const f=cl((t-e)/.4);lean=-1.35*f*f;py=mix(py,py-60,f);px+=160*f;A=[[-200,-560,.2],[200,-560,-.2]]}
   if(does=='points')A=[[-150,-250,.2],[230+10*wob(T,2),-470,-.05]];
