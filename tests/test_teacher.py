@@ -193,11 +193,20 @@ class SchoolTests(Base):
     def test_without_a_source_it_teaches_nothing(self):
         self.go()
         self.box.online = True
-        self.school.heard("learn about unicorn farming")
-        with mock.patch.object(web, "_ask_wikipedia", side_effect=web.WebError("down")):
-            self.world.step()
-        self.assertEqual((self.school.data["facts"], self.school.data["topics"]), ([], []))
-        self.assertIn("no source", self.told()[-1])
+        for wiki, said in (({"return_value": []}, "no source"), ({"side_effect": web.WebError("busy")}, "does not answer right now")):
+            self.school.heard("learn about unicorn farming")
+            with mock.patch.object(web, "_ask_wikipedia", **wiki):
+                self.world.step()
+            self.assertEqual((self.school.data["facts"], self.school.data["topics"]), ([], []))
+            self.assertIn(said, self.told()[-1])
+        # The other subjects go on meanwhile, and facts come back later.
+        with mock.patch.object(self.school, "dice", random.Random(1)):
+            chosen = []
+            for _ in range(teacher.PAUSE + 20):
+                chosen.append(self.school._next(["unicorn"]))
+                self.school._mark(chosen[-1], teacher.KNEW)
+        self.assertNotIn("facts", chosen[:teacher.PAUSE])
+        self.assertIn("facts", chosen[teacher.PAUSE:])
 
     def test_wikipedia(self):
         self.go()

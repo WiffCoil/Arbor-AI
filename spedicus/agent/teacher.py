@@ -299,6 +299,7 @@ def gaps(text, topic):
 NAME = "Juniper"
 LOOKS = {"kind": "owl", "skin": "#8a6242", "shirt": "#f1e3c6", "trousers": "#e08a2e", "hat": "none", "hat_color": "#25262b"}
 LEVELS, ROW, EVERY = 5, 5, 2  # Levels per subject, lessons in a row for "Teach now", and moves of its own between two lessons.
+PAUSE = 10  # Lessons in other subjects, when there was nothing to teach about the things in its world.
 TRIALS, ENOUGH = 3, 8  # Tasks that a new rule is tested on, and how often it is compared before that is settled.
 KEPT, FACTS, EXAMS = 400, 200, 20  # Lessons, facts and tests that are remembered.
 MISSED, HELPED, KNEW = 0, 1, 2
@@ -336,6 +337,7 @@ class School:
     def __init__(self, world):
         self.world, self.path = world, world.folder / "school.json"
         self.examples, self.dice = world.agent.toolbox.home / "lessons.jsonl", random.Random()
+        self.pause = 0
         self.data = {"on": True, "row": 0, "topics": [], "subjects": {}, "rules": [], "facts": [], "past": [], "exam": None, "exams": []}
         try:
             known = json.loads(self.path.read_text(encoding="utf-8"))
@@ -430,6 +432,8 @@ class School:
 
     def _next(self, things):
         """The subject that waited longest. What went wrong last time comes back sooner."""
+        if self.pause:
+            self.pause, things = self.pause - 1, []
         last = {name: (n, mark) for n, (name, mark, _) in enumerate(self.data["past"])}
         waits = {}
         for subject in [*SUBJECTS, *(["facts"] if things else [])]:
@@ -583,12 +587,13 @@ class School:
         try:
             source, text = self._source(topic)
         except (web.WebError, ValueError, KeyError, TypeError):
-            source, text = None, ""
+            return self._no_lesson(state, topic, f"Wikipedia does not answer right now, so I cannot teach you about {topic}. Ask me again later.")
         known = {fact["text"] for fact in self.data["facts"]}
         new = [found for found in gaps(text, topic) if found[0] not in known][:most]
         if not new:
             self._mark("facts", KNEW) if source else None  # It knows all of it. Something else comes first next time.
-            return self._no_source(state, topic, source)
+            return self._no_lesson(state, topic, f"I have nothing new about {topic}." if source else
+                                   f"I found no source about {topic} that I can check, so I will not teach it.")
         for sentence, answer in new:
             task = {"question": f"Fill in the gap: \"{sentence.replace(answer, '___')}\"", "answer": answer}
             self._say(state, "teacher", task["question"])
@@ -609,8 +614,8 @@ class School:
         told = self.world._ask((f"Your notes: {note}\n\n" if note else "") + f"{task['question']}\n\n{MIND_THE_GAP}", GAP, role=PUPIL, steady=True)
         return " ".join(str(told["result"]).split())
 
-    def _no_source(self, state, topic, source):
-        text = f"I have nothing new about {topic}." if source else f"I found no source about {topic} that I can check, so I will not teach it."
+    def _no_lesson(self, state, topic, text):
+        self.pause = PAUSE
         self._say(state, "teacher", text)
         with self.world.lock:
             self.world._note("school", f"School, about {topic}. {NAME} said: {text}")
