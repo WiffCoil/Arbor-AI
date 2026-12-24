@@ -26,6 +26,7 @@ An NVIDIA graphics card with 8 GB or more is best. It works without one, but slo
 or delete anything you can. Small models also make mistakes. Keep backups of files you care about.
 
 - [Guide](docs/AGENT.md): what it can do, making it faster, voice, guests
+- [Cartoons](docs/AGENT.md#cartoons): it writes, draws and films a funny short cartoon from one sentence
 - [How it learns](docs/LEARNING.md)
 - [Task board](docs/ROADMAP.md)
 
