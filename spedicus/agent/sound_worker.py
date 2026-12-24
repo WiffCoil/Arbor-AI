@@ -70,6 +70,15 @@ class Studio:
         keep = 1 / (1 + (low / np.maximum(hertz, 1)) ** 4) / (1 + (hertz / high) ** 4)
         return np.fft.irfft(spectrum * (keep if sound.ndim == 1 else keep[:, None]), many, axis=0)[:len(sound)]
 
+    def smooth(self, line):
+        """The same line with its steps rounded off over a quarter of a second. Done with a Fourier
+        transform, since np.convolve takes many minutes for a video of a minute."""
+        np = self.np
+        soft = np.hanning(round(0.25 * RATE))
+        many = easy(len(line) + len(soft))
+        full = np.fft.irfft(np.fft.rfft(line, many) * np.fft.rfft(soft / soft.sum(), many), many)
+        return full[(len(soft) - 1) // 2:][:len(line)]
+
     def hiss(self, seconds, low, high):
         sound = self.only(self.dice.standard_normal(len(self.time(seconds))), low, high)
         return sound / (self.np.abs(sound).max() or 1)
@@ -240,13 +249,12 @@ class Studio:
         said = speaking > 0
         level, parts = self.loud(voice, said), {}
         # The music makes room for the voice, and holds its breath when something stops.
-        soft = np.hanning(round(0.25 * RATE))
-        room = 1 - 0.35 * np.convolve(speaking, soft / soft.sum(), "same")
+        room = 1 - 0.35 * self.smooth(speaking)
         for kind, start, lasts, _ in job["cues"]:
             if kind == "stop":
                 hold = np.zeros(self.size)
                 hold[round(start * RATE):round((start + 0.8) * RATE)] = 1
-                room *= 1 - 0.8 * np.convolve(hold, soft / soft.sum(), "same")
+                room *= 1 - 0.8 * self.smooth(hold)
         if job["own"]:
             own = self.read(job["own"])
             parts["music"] = np.tile(own, (self.size // len(own) + 1, 1))[:self.size]
@@ -261,7 +269,7 @@ class Studio:
         for place, start, end in job["places"]:
             self.put(parts["places"], start, self.around(place, end - start))
         # Less of everything where a voice is clearest, while there is one.
-        clear = np.convolve(speaking, soft / soft.sum(), "same")[:, None] * 0.65
+        clear = self.smooth(speaking)[:, None] * 0.65
         for name, part in parts.items():
             parts[name] = part - clear * self.only(part, 900, 3800)
         total, levels = voice, {"voice": round(level, 1)}
