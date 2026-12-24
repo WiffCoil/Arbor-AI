@@ -1,7 +1,9 @@
 """The chat page and its local server."""
+import datetime
 import html
 import json
 import mimetypes
+import os
 import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,6 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
+from .savefile import MAX_BYTES, SaveError
+from .update import UpdateError, Updates
 from .world import World
 from .youtube import PostError
 
@@ -20,11 +24,17 @@ MAX_UPLOAD = 2_000_000_000
 MAX_REQUEST = 1_000_000
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # On Windows that lets two programs answer at the same address.
+
+
 def make_server(agent, port=7860, desk=None, suggestions=None):
     """desk and suggestions come from guests.py, if guests are let in."""
     desk = desk or Desk()
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
     world = World(agent, desk, agent.toolbox.home / "world")
+    updates = Updates(agent, desk, world)
+    saves = agent.toolbox.home / "saves"
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -53,7 +63,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             self._send(403, {"error": "Only Spedicus's own page can use this."})
             return False
 
-        def _send_file(self, path):
+        def _send_file(self, path, **more):
             """Send a video, or the part of it that the player asks for."""
             try:
                 file = open(path, "rb")
@@ -72,6 +82,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 self.send_header("Content-Length", str(last - first + 1))
                 if part:
                     self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+                for name, value in more.items():
+                    self.send_header(name.replace("_", "-"), value)
                 self.end_headers()
                 file.seek(first)
                 left = last - first + 1
@@ -114,6 +126,11 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     self._send(200, file.read_bytes(), "model/gltf-binary")
                 except (AttributeError, OSError):
                     self._send(404, {"error": "Not found"})
+            elif url.path == "/api/update":
+                self._send(200, updates.state())
+            elif url.path == "/api/save":
+                self._send_file(saves / "outgoing.zip", Cache_Control="no-store",
+                                Content_Disposition=f'attachment; filename="Spedicus save {datetime.date.today()}.zip"')
             elif url.path == "/api/boss":
                 state = boss.state()
                 which = parse_qs(url.query).get("id", [""])[0]
@@ -146,6 +163,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 return
             if urlsplit(self.path).path == "/api/upload":
                 return self._upload()
+            if urlsplit(self.path).path == "/api/load":
+                return self._load()
             if self.headers.get_content_type() != "application/json":
                 return self._send(415, {"error": "Expected JSON"})
             try:
@@ -162,6 +181,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             if self.path == "/api/stop":
                 agent.stop()
                 return self._send(200, {})
+            if self.path in ("/api/update", "/api/save"):
+                return self._update(data)
             if self.path == "/api/youtube":
                 if not self.headers.get("Origin"):  # Not from the page, so perhaps a bot with an account of its own.
                     return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
@@ -238,6 +259,52 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             finally:
                 desk.leave()
 
+        def _update(self, data):
+            """New versions and the save file; see update.py and savefile.py."""
+            if not self.headers.get("Origin"):
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            try:
+                if self.path == "/api/save":
+                    page = data.get("page")
+                    return self._send(200, {"left": updates.save(saves / "outgoing.zip", page if isinstance(page, dict) else {})})
+                if data.get("do") == "check":
+                    updates.check()
+                elif data.get("do") == "update":
+                    updates.begin("Downloading the new version…", updates.update, data.get("sure") is True)
+                elif data.get("do") == "back":
+                    updates.begin("Going back…", updates.back)
+                self._send(200, updates.state())
+            except (ValueError, UpdateError, SaveError) as exc:
+                self._send(400, {"error": str(exc)})
+
+        def _load(self):
+            """A save file from the page. Its settings come back at once, and the rest is there after the restart."""
+            size, file = int(self.headers.get("Content-Length") or 0), saves / "incoming.zip"
+            if not self.headers.get("Origin") or self.headers.get_content_type() != "application/octet-stream":
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            if not 0 < size <= MAX_BYTES:
+                return self._send(413, {"error": "That file is empty or far too large. Nothing was changed."})
+            if updates.doing:
+                return self._send(409, {"error": "Spedicus is already busy with that."})
+            try:
+                page = json.loads(parse_qs(urlsplit(self.path).query).get("page", ["{}"])[0])
+                saves.mkdir(exist_ok=True)
+                with open(file, "wb") as out:
+                    self._receive(out, size)
+                updates.begin("Checking the file…", updates.load, file, page if isinstance(page, dict) else {})
+                self._send(200, updates.state())
+            except (ValueError, OSError) as exc:
+                file.unlink(missing_ok=True)
+                self._send(400, {"error": str(exc)})
+
+        def _receive(self, out, size):
+            while size:
+                piece = self.rfile.read(min(size, 1 << 18))
+                if not piece:
+                    raise OSError("The file did not arrive completely.")
+                out.write(piece)
+                size -= len(piece)
+
         def _world(self, data, text):
             """What the owner does in Spedicus's world."""
             try:
@@ -299,12 +366,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
             target = agent.toolbox.free_name(name)
             try:
                 with open(target, "xb") as out:
-                    while size:
-                        piece = self.rfile.read(min(size, 1 << 18))
-                        if not piece:
-                            raise OSError("The file did not arrive completely.")
-                        out.write(piece)
-                        size -= len(piece)
+                    self._receive(out, size)
             except OSError as exc:
                 target.unlink(missing_ok=True)
                 return self._send(500, {"error": f"Could not save the file: {exc}"})
@@ -328,6 +390,6 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     watching = False
                     agent.stop()
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.world = world
+    server = Server(("127.0.0.1", port), Handler)
+    server.world, server.updates, updates.end = world, updates, server.shutdown
     return server

@@ -15,7 +15,7 @@ class Chats:
                        "folder TEXT, updated REAL, messages TEXT, shown TEXT)")
 
     def _open(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path, timeout=60)  # A save file of many chats takes a while.
         db.execute("PRAGMA secure_delete = ON")  # Overwrite what is deleted.
         return db
 
@@ -50,7 +50,7 @@ class Chats:
                 return chat
             chat, title = secrets.token_hex(8), " ".join(asked.split())
             title = title if len(title) <= 60 else title[:59].rstrip() + "…"
-            db.execute("INSERT INTO chats VALUES (?, ?, ?, ?, ?, ?)",
+            db.execute("INSERT INTO chats (id, title, folder, updated, messages, shown) VALUES (?, ?, ?, ?, ?, ?)",
                        (chat, title, folder, time.time(), messages, shown))
         return chat
 
