@@ -669,7 +669,7 @@ class Cartoon(shorts.Line):
         if shot["who"] != "nobody" and shot["thing"] and (act := doing(line["say"])):
             shot["does"] = act
             if act in ("hugs", "holds", "eats", "throws"):  # It has to fit into two arms, and both have to be seen.
-                shot.update(size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
+                shot.update(thing_does="sits", size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
             if act == "hugs":
                 shot.update(feels="happy", thing_feels="happy")
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
@@ -690,6 +690,10 @@ class Cartoon(shorts.Line):
         shot["thing_does"] = moving(line["say"], shot["thing"]) or shot["thing_does"]
         if shot["camera"] == "close on face" and shot["thing"] and moving(line["say"], shot["thing"]):
             shot["camera"] = "zoom out"  # Something happens here, so all of it must be seen.
+        if shot["thing_does"] == "hits" and shot["who"] != "nobody":
+            shot.update(camera="shake", size="big")  # Who is hit has to be seen as well.
+        if set(shorts.bare(shot["also"]).split()) & set(HINTS.get(shot["place"], "").split()):
+            shot["also"] = ""  # The place shows it already.
         if before and shot["camera"] in CLOSE and (before["camera"] in CLOSE or before.get("near")):
             shot["camera"] = "push in" if before["camera"] != "push in" else "zoom out"
         shot["near"] = bool(before) and before["camera"] in CLOSE  # After a close picture come two that show the whole place.
