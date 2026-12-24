@@ -176,6 +176,8 @@ class CartoonTests(Base):
         self.assertEqual(cartoon.doing("Fine, here is a hug, you little monster."), "hugs")
         self.assertEqual(cartoon.doing("So you throw a pillow at it to stop the hug."), "throws")
         self.assertEqual(cartoon.doing("The sock grabs your hand."), "")
+        self.assertEqual(cartoon.doing("Now you are the sock in the laundry basket."), "is stuck")
+        self.assertEqual(cartoon.moving("The sock swallows the pillow and punches you.", "sock"), "swallows")
         cast = {"sock": {"alive": True}, "washing machine": {"alive": False}, "monster": {"alive": False}, "book": {"alive": False}}
         self.assertEqual(cartoon.meant("Fine, here is a hug, you little monster.", "monster", cast, "sock", "sock"), "sock")
         film = self.cartoon(lambda request, shape: {**SHOT, "g_thing": "sock"})

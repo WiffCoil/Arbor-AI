@@ -23,9 +23,9 @@ PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "lau
           "inside the body", "nowhere"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
-        "thinks", "looks closely", "panics", "hugs"]
+        "thinks", "looks closely", "panics", "hugs", "is stuck"]
 FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
-MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "melts", "hides", "multiplies",
+MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "swallows", "melts", "hides", "multiplies",
          "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
 CAMERAS = ["push in", "zoom in", "zoom out", "shake", "close on face", "close on thing"]
 SIZES = ["small", "big", "giant"]
@@ -107,11 +107,11 @@ DIRECT = """You are the director of a cartoon. For one line at a time you choose
 - "c_night": true if it is dark.
 - "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
 - "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
-cries, thinks, looks closely, panics or hugs. "holds", "eats", "throws" and "hugs" are done with the thing.
+cries, thinks, looks closely, panics, hugs or is stuck (in a basket). "holds", "eats", "throws" and "hugs" are done with the thing.
 - "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
 - "g_thing": the thing in the picture, or "nothing".
 - "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
-person), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
+person), swallows (what lies there), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
 - "i_thing_feels": its face, if it is alive.
 - "j_size": how big the thing is: small, big or giant. "giant" when it is scary or too much.
 - "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \
@@ -213,14 +213,15 @@ def worn_out(lines, allowed=""):
 
 
 # When a line says how something moves, that is what must be seen.
-MOVING = {"grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
+MOVING = {"swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
           "explodes": r"explod|bursts?\b", "breaks": r"\bbreaks?\b|shatter|cracks?\b", "jumps": r"\b(jump|hop|leap|climb)s?\b", "chases": r"chas|follows?\b",
           "runs": r"\b(run|drive|roll|race)s?\b|escap", "spins": r"\b(spin|dance)", "shakes": r"shiver|trembl|shak", "hides": r"\bhid(es?|ing)\b|sneak"}
 CLOSE = ("close on face", "close on thing")
 
 
 # The same for "you", when a line says what you do.
-DOING = {"hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
+DOING = {"is stuck": r"^\W*now you\b.*\b(in|inside|into) (the|a|an|its|your|my)\b.*\b(basket|box|jar|bag|drawer|machine|carton|fridge|cage|bowl|closet|bin|can)\b",
+         "hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
          "holds": r"\b(grab|hold|pick up|carry)\b", "runs": r"\brun\b", "hides": r"\bhide\b", "sleeps": r"\b(sleep|fall asleep)\b"}
 
 
@@ -670,6 +671,8 @@ class Cartoon(shorts.Line):
             shot["does"] = act
             if act in ("hugs", "holds", "eats", "throws"):  # It has to fit into two arms, and both have to be seen.
                 shot.update(thing_does="sits", size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
+            if act == "is stuck":  # The end of many stories: you sit where the thing was, and it looks at you.
+                shot.update(thing_does="sits", size="big", camera="zoom out", feels="embarrassed", thing_feels="happy", also="")
             if act == "hugs":
                 shot.update(feels="happy", thing_feels="happy")
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
