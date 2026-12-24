@@ -32,7 +32,7 @@ MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* 
 MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
-LONG = {"study", "look_at", "make_short", "make_picture", "post_video"}  # Tools that say how they are getting on.
+LONG = {"study", "look_at", "make_short", "make_cartoon", "make_picture", "post_video"}  # Tools that say how they are getting on.
 PROTOCOL = """{0} leakage detected. Safety protocol 10 initiated.
 {1} I have stopped what I was doing and am turning myself off. \
 Start Spedicus again when you are ready."""
@@ -199,7 +199,7 @@ class Agent:
     def _judge(self, picture, question, shape):
         if not self.llm.can_see():
             return {"yes": True}
-        return self._fill_in("You look at a picture and answer yes or no.", question, shape,
+        return self._fill_in("You look at a picture and answer the question about it.", question, shape,
                              [base64.b64encode(picture).decode()])
 
     def _act(self, name, args):

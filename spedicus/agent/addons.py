@@ -7,6 +7,7 @@ user's Python, and is used by a separate short-lived program (the
 import hashlib
 import http.client
 import shutil
+import platform
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,14 @@ ADDONS["paint"] = {"about": "picture program stable-diffusion.cpp, 33 MB", "pack
     "win32": (PAINT + "win-vulkan-x64.zip", "0dcd9653125f842912ee925caa1b2f483f1494934fcc5aff9709dcedc55032a0"),
     "linux": (PAINT + "Linux-Ubuntu-24.04-x86_64-vulkan.zip",
               "c2eec01e4a797e1c1d07d6cf14f020d012c68f7ecfa1211835f2eb4050bae503")}.get(sys.platform, ())}
+CHROME = "https://storage.googleapis.com/chrome-for-testing-public/143.0.7499.40/"
+ADDONS["stage"] = {"about": "cartoon stage (Chrome without a window), 110 MB", "packages": [], "files": {}, "zip": {
+    "win32": (CHROME + "win64/chrome-headless-shell-win64.zip", "67e48f40c732bff9a7b3e4aec9886e61f8b75b4fee83ac7e179d3344909696e0"),
+    "linux": (CHROME + "linux64/chrome-headless-shell-linux64.zip", "30a1a2545fb99b76d213e3afe0e25c51bef05e2fbe970f2c0f604eeec153294a"),
+    "darwin": (CHROME + "mac-arm64/chrome-headless-shell-mac-arm64.zip", "ac928a69b720d75c7fcf18a1f1dfde2ce37e4c525ba48d8810ef4c51391fd945")
+    if platform.machine() == "arm64" else
+    (CHROME + "mac-x64/chrome-headless-shell-mac-x64.zip", "ed68e639d6b3791efef347d5eca4c3f824d3092f423fa27f2240ffc85d40a456"),
+}.get(sys.platform, ())}
 # Large files: name, address, fingerprint, bytes. A broken download carries on where it stopped.
 ADDONS["paint-model"] = {"about": "picture model FLUX.2 klein", "packages": [], "files": {}, "large": [
     ("picture.gguf", "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/"
@@ -178,7 +187,7 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
             with zipfile.ZipFile(draft / "it.zip") as packed:
                 packed.extractall(draft)
             (draft / "it.zip").unlink()
-            for file in draft.iterdir():
+            for file in draft.rglob("*"):
                 file.chmod(0o755)
         _settle(draft, folder)
     except (OSError, zipfile.BadZipFile, AddonError) as exc:

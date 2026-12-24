@@ -92,11 +92,11 @@ def in_step(scene, spoken):
     for number, thing in enumerate(scene["art"]):
         said = next((start for word, start, _ in spoken if any(
             re.sub(r"\W", "", word.lower()).startswith(name) for name in thing["name"].split() if len(name) > 2)), None)
-        # The first one is there from the start, since the screen should never be empty.
-        thing["from"] = 0 if not number else min((said or 0) + 0.15 * number, max(0, end - 0.9))
+        # The first one has popped up before the first frame, since the screen should never be empty.
+        thing["from"] = -0.4 if not number else min((said or 0) + 0.15 * number, max(0, end - 0.9))
         if thing.pop("stops"):
             said = next((start for word, start, _ in spoken if STOPS.search(word)), end / 2)
-            thing["stop"] = max(0.5, min(max(said, thing["from"] + 0.9), end - 0.6))  # It beats once before it stops.
+            thing["stop"] = max(0.5, min(max(said, max(0, thing["from"]) + 0.9), end - 0.6))  # It beats once before it stops.
 
 
 def have(folder, emoji):

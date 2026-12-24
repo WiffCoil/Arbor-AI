@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, guard, paint, shorts, web, youtube
+from . import addons, cartoon, guard, paint, shorts, web, youtube
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -75,13 +75,20 @@ SPECS = [
     _spec("make_short", "Make a finished vertical video for TikTok, Reels or Shorts, with a voiceover, captions "
           "and pictures. It does everything from research to editing, and takes several minutes.", ["topic"],
           topic=("string", "What it is about, as specific as possible."),
-          seconds=("integer", "Length, 15 to 60. Default 30."),
+          seconds=("integer", "Length, 15 to 90. Default 30."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
           look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
+    _spec("make_cartoon", "Make a finished funny cartoon, a vertical video in which people, animals and things act out a made-up story, with "
+          "voices, music and captions. You invent, draw and direct it all. Takes 10 to 40 minutes. For true facts use make_short.", ["idea"],
+          idea=("string", "What goes wrong, in one sentence, such as: you left the milk out all night."),
+          seconds=("integer", "Length, 20 to 80. Default 40."),
+          voice=("string", "Who tells it. Default puck. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
+          music=("string", "auto (default), calm, curious, upbeat, tense, or effects for sound effects without music."),
+          channel=("string", "The name of the user's channel, shown at the end. Leave out if they never told you.")),
     _spec("make_picture", "Make a new picture, drawing or photo of anything, from a description. Use this whenever the user "
           "wants an image. Takes from a few seconds to several minutes.", ["prompt"],
           prompt=("string", "In English, everything that should be seen, in two or three sentences: what the user asked "
@@ -324,13 +331,21 @@ class Toolbox:
     def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             line = shorts.Line(self, self.asker, self.judge, temp)
-            folder, made, length = line.make(topic, min(60, max(15, int(seconds))), script.strip(),
+            folder, made, length = line.make(topic, min(shorts.MOST, max(15, int(seconds))), script.strip(),
                                             pictures.strip(), voice, look, music.strip() or "auto")
         self.made.append(folder / "video.mp4")
         return (f"Made a {length:.0f} second video: {folder / 'video.mp4'}\nThe text to post with it is in post.txt, "
                 "and what each line rests on in facts.txt.\n"
                 f"Title: {made['title']}\nScript: {' '.join(l['say'] for l in made['lines'])}\n"
                 + "\n".join(f"Tell the user: {note}" for note in line.notes))
+
+    def make_cartoon(self, idea, seconds=40, voice="puck", music="auto", channel=""):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            film = cartoon.Cartoon(self, self.asker, self.judge, temp)
+            folder, made, length = film.make(idea.strip(), min(80, max(20, int(seconds))), voice, music.strip() or "auto", channel.strip())
+        self.made.append(folder / "video.mp4")
+        return (f"Made a {length:.0f} second cartoon: {folder / 'video.mp4'}\nThe text to post with it is in post.txt.\nTitle: {made['title']}\n"
+                f"Story: {' '.join(l['say'] for l in made['lines'])}\n" + "\n".join(f"Tell the user: {note}" for note in film.notes))
 
     def make_picture(self, prompt, shape="square", file_name=""):
         made, work, card = paint.paint(self, prompt, shape.strip().lower() or "square")

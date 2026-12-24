@@ -17,6 +17,7 @@ LONGEST_WAIT = 30  # Seconds to wait when a site asks for a pause.
 SEARCH = "https://html.duckduckgo.com/html/?q="
 WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
              "&srlimit=6&srsearch=")
+ARTICLE = "https://en.wikipedia.org/wiki/"
 
 
 class WebError(Exception):

@@ -194,14 +194,81 @@ class ShortTests(Base):
             line.sure, line.doubts = len(asked) > 1, ["It has nine lives."]
             line.notes.append(f"check {len(asked)}")
             return script
-        line.research, line.check = lambda topic: "notes", check
+        line.research, line.check = lambda topic, seconds: "notes", check
         line.write = lambda *args: asked.append(args) or SCRIPT
         line.speak = lambda lines, voice: [{"lasts": 2, "pauses": []}] * 4
         line.pictures = lambda lines, place, look: [(None, "")] * 4
         line.edit, line.inspect, line.pack = lambda *args: None, lambda *args: 8, lambda *args: self.root
+        line.tell = lambda topic, seconds, facts: None  # Not enough to choose from.
         line.make("octopus", 20, "", "", "heart")
         self.assertEqual(asked, [("octopus", 20, "notes"), ("octopus", 20, "notes", ["It has nine lives."])])
         self.assertEqual(line.notes, ["check 2"])
+
+    HONEY = """From Honey, https://honey.example:
+Honey is made by bees from the nectar of many flowers. Samples of old honey have proven edible after thousands of years.
+Its high sugar and acid keep most germs from growing in it. This makes it useful on small wounds as well.
+Honey production has beginnings in prehistoric times. Short one."""
+
+    def teller(self, picks, says, holds=lambda say: True):
+        """A line whose model picks these sentences and says these things. Returns it and what it was asked."""
+        line, asked = self.line(), []
+
+        def ask(role, request, shape, **more):
+            asked.append(request)
+            if shape is shorts.PICKS:
+                return picks.pop(0)
+            if shape is shorts.WRAP:
+                return {"title": "Old honey", "post": "Honey keeps.", "hashtags": ["honey"]}
+            fact = re.search("tells this fact: (.*)", request)[1]
+            return {"say": says[fact[:9]].pop(0), "show": "honey"}
+        line.ask, line.sources = ask, [("Honey, https://honey.example", self.HONEY.split("\n", 1)[1])]
+        line.confirm = lambda say, facts: {"ok": holds(say), "copied": facts, "where": "", "added": []}
+        return line, asked
+
+    def test_true_sentences_are_chosen_first_and_then_told(self):
+        line, asked = self.teller(
+            [{"first": 2, "last": 4, "reasons": [3, 2, 99], "others": [5, 1]}],
+            {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
+             "This make": ["Honey cures everything.", "People put it on small wounds too."], "Honey pro": ["Humans make honey."] * 2,
+             "Honey is ": ["Bees make it from flower nectar."]}, lambda say: say not in ("Honey cures everything.", "Humans make honey."))
+        script = line.tell("why honey never spoils", 14, self.HONEY)
+        self.assertEqual([l["say"] for l in script["lines"]], [
+            "Honey can be eaten after thousands of years.", "Sugar and acid keep the germs away.", "Bees make it from flower nectar.",
+            "People put it on small wounds too."])
+        self.assertNotIn("Short one", asked[0])  # Too little to tell.
+        wound = next(a for a in asked if "tells this fact: This makes" in a)
+        self.assertIn("It follows on from: Its high sugar", wound)  # "This" means nothing without the sentence before.
+        self.assertIn("This was wrong, so say it differently: Honey cures everything.", asked[asked.index(wound) + 1])
+        self.assertEqual((script["title"], script["caption"], line.sure, line.notes), ("Old honey", "Honey keeps.", True, []))
+        report = line.report()
+        self.assertTrue(report.startswith(shorts.CONFIRMED))
+        self.assertIn("OK: Bees make it from flower nectar.\n    Honey, https://honey.example: Honey is made by bees", report)
+        self.assertNotIn("Humans", report)
+
+    def test_it_says_when_there_is_not_enough_to_tell(self):
+        says = {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
+                "Honey is ": ["Bees make it from flower nectar."], "This make": ["Honey cures."] * 2, "Honey pro": ["Humans make honey."] * 2}
+        line, _ = self.teller([{"first": 2, "last": 1, "reasons": [3, 4], "others": [5]}], json.loads(json.dumps(says)),
+                              lambda say: say not in ("Honey cures.", "Humans make honey."))
+        self.assertEqual(len(line.tell("honey", 45, self.HONEY)["lines"]), 3)
+        self.assertIn("shorter than the 45 seconds", line.notes[0])
+        line, _ = self.teller([{"first": 2, "last": 1, "reasons": [3, 4], "others": [5]}], says, lambda say: say.startswith("Honey can"))
+        says.update({key: ["Wrong."] * 2 for key in says if key != "Samples o"})
+        self.assertIsNone(line.tell("honey", 45, self.HONEY))
+
+    def test_the_page_is_opened_when_searching_is_refused(self):
+        self.box.online = True
+        text = ("This article needs more citations. Please help improve this article by adding citations to reliable sources.\n"
+                "The hiccup is a sudden twitch of the diaphragm[1][note 2] that closes the vocal cords after 35 milliseconds.[a]")
+        for title, found in (("Hiccup - Wikipedia", 1), ("Something else", 0)):
+            opened = []
+            with mock.patch.object(web, "search", side_effect=web.WebError("Busy.")), \
+                    mock.patch.object(web, "read", lambda a: opened.append(a) or (a, title, text if found else "Nothing of the kind. " * 9)):
+                line = self.line({"search": "why hiccups", "thing": "hiccup reflex"})
+                notes = line.research("Why we get hiccup reflex", 45)
+            self.assertEqual((opened, len(line.sources)), ([web.ARTICLE + "hiccup_reflex"], found))
+        self.assertEqual(notes, "")
+        self.assertEqual(shorts.FOOTNOTE.sub("", "a[1]b[note 2]c[a]d[sic]"), "abcd[sic]")
 
     def test_scenes_show_what_is_said(self):
         self.assertEqual([art.by_name(w) for w in ("octopus swimming", "blood drops", "the rocket", "qwerty")],
@@ -270,14 +337,14 @@ class ShortTests(Base):
         scene = {"art": [{"name": "octopus", "stops": False}, heart(False), heart(True)]}
         spoken = [("Octopuses'", 0, 1), ("three", 1, 1.5), ("hearts", 1.5, 2), ("beat,", 2, 3), ("one", 3, 4), ("stops.", 4, 5)]
         art.in_step(scene, spoken)
-        self.assertEqual([round(a["from"], 2) for a in scene["art"]], [0, 1.65, 1.8])
+        self.assertEqual([round(a["from"], 2) for a in scene["art"]], [-0.4, 1.65, 1.8])
         self.assertEqual([a.get("stop") for a in scene["art"]], [None, None, 4])
         alone = {"art": [heart(True)]}  # It beats once before it stops.
         art.in_step(alone, [("The", 0, 0.1), ("heart", 0.1, 0.3), ("stops", 0.3, 0.6), ("when", 0.6, 1), ("swimming.", 1, 2)])
         self.assertEqual(alone["art"][0]["stop"], 0.9)
         late = {"art": [heart(True), {"name": "volcano", "stops": False}, {"name": "rocket", "stops": False}]}
         art.in_step(late, [("It", 0, 0.5), ("rests:", 0.5, 1), ("volcano", 1, 1.2)])
-        self.assertEqual([round(a["from"], 2) for a in late["art"]], [0, 0.3, 0.3])
+        self.assertEqual([round(a["from"], 2) for a in late["art"]], [-0.4, 0.3, 0.3])
         self.assertEqual(late["art"][0]["stop"], 0.6)
 
     def test_pages_have_to_be_about_the_topic(self):
@@ -352,7 +419,7 @@ class ShortTests(Base):
                                             {"motion": "shake", "place": "city", "things": ["\U0001f419", "\u2615", "\u2615"]}]}}
         self.box.asker, self.box.judge = lambda role, request, shape, notes="", steady=True: answers.get(
             id(shape)) or dict.fromkeys(shape["required"], "tea"), None
-        with mock.patch.object(web, "search", side_effect=web.WebError("no")):
+        with mock.patch.object(web, "search", side_effect=web.WebError("no")), mock.patch.object(web, "read", side_effect=web.WebError("no")):
             text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.")
         folder = self.box.folder / "Shorts" / "Tea a testtry"
         self.assertGreater((folder / "video.mp4").stat().st_size, 50_000)
