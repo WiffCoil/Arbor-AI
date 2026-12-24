@@ -80,6 +80,8 @@ const PLACES={
     rr(80,160,360,470,40,d?'#4f86a3':'#e9fbff',14);P('rgba(255,255,255,.6)',0,()=>{c.moveTo(140,420);c.lineTo(300,200);c.lineTo(340,200);c.lineTo(160,470)});rr(40,900,440,60,20,'#fff');P('#fff',9,()=>{c.moveTo(70,960);c.quadraticCurveTo(120,1150,210,1150);c.lineTo(310,1150);c.quadraticCurveTo(400,1150,450,960);c.closePath()});rr(210,1150,100,250,8,'#fff');limb(260,900,320,850,.6,22,'#c9d1e2');const w=(T*.8)%1;el(320,880+w*60,9,13,'#4cc3ff',5);
     rr(800,740,280,280,20,'#fff');P('#fff',9,()=>{c.moveTo(760,1080);c.lineTo(1120,1080);c.quadraticCurveTo(1090,1250,1020,1290);c.lineTo(1020,1420);c.lineTo(860,1420);c.lineTo(860,1290);c.quadraticCurveTo(790,1250,760,1080)});rr(740,1030-46*k,400,56,24,'#fff');
     G(150,860-30*k,.6,.1*wob(T,.7),()=>{el(0,0,70,50,'#ffd83b');el(50,-50,38,36,'#ffd83b');poly([[82,-54],[118,-44],[82,-34]],'#ff8a1c',7);el(58,-58,6,8,INK,0)})},
+  'laundry room'(T,d,k){wall(d?'#3a3560':'#d8ccf2',d?'#2a2748':'#a58fd0');rr(-200,300,1500,34,10,d?'#6a4a34':'#c98a4a');for(let i=0;i<6;i++)rr(20+i*190,300-(110+50*rnd(i)),110,110+50*rnd(i),16,['#ff7d6b','#ffd83b','#4cc3ff','#62c455','#ff9fc0','#ff9d3c'][i]);
+    for(const x of[-60,390,840]){const m=x==390?1:0;G(x+190,1380,1,(m?.012:.004)*wob(T,m?9:7),()=>{rr(-190,-560-14*k,380,560,26,d?'#8f95b8':'#fff',14);rr(-190,-560-14*k,380,96,26,d?'#757ba3':'#dfe6f2',11);el(-120,-512,24,24,'#ffc21c',8);rr(20,-528,130,34,10,'#2b2840',0);el(0,-230,140,140,'#aab4c8',13);el(0,-230,108,108,d?'#1d3a5e':'#7fd0ff',10);G(0,-230,1,T*(m?6:2.4),()=>{for(let i=0;i<4;i++)G(0,0,1,i/4*TAU,()=>el(52,0,34,22,['#ff5a4f','#ffd83b','#fff','#62c455'][i],7))});P('rgba(255,255,255,.45)',0,()=>{c.arc(0,-230,92,3.5,4.4);c.arc(0,-230,68,4.4,3.5,true)})})}},
   'living room'(T,d,k){wall(d?'#4a2f5e':'#ffd2a6',d?'#33203f':'#b9713f');rr(610,360,470,320,20,'#2b2840',12);const s=Math.floor(T*2.5)%4;rr(636,386,418,268,8,['#5cd0ff','#ff8a5c','#8be08b','#ffd83b'][s],7);G(845,560,.7+.1*wob(T,2),0,()=>star(0,0,100,'#fff',T));glow(845,520,520,['rgba(92,208,255,.25)','rgba(255,138,92,.25)','rgba(139,224,139,.25)','rgba(255,216,59,.25)'][s]);
     for(let i=0;i<3;i++)G(130+i*150,380,1,.03*wob(T,.3,i)+.25*k*(i%2?1:-1),()=>{rr(-55,-70,110,140,8,'#fff');el(0,0,30,34,['#ff7d6b','#18b3a6','#ffb52e'][i],7)});
     rr(-260,900,1600,330,60,d?'#6a4aa0':'#3fa87c');for(let i=0;i<3;i++)rr(-180+i*480,1040-20*k,460,200,40,d?'#7d5bb8':'#55c293');rr(-300,980,170,400,50,d?'#5b3e8e':'#358f69');rr(1210,980,170,400,50,d?'#5b3e8e':'#358f69')},
@@ -120,7 +122,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   const long=p>0?t/p:3,e=s.number==0?.12:Math.max(.12,Math.min(s.when?w(s.when,long*.35):long*.35,long*.75)); // when it happens
   const k=hit(t,e,.5),on=t>=e,d=s.thing&&book[s.thing],who=s.who!='nobody'&&s.who,cam_=s.camera||'push in',does=s.does||'stands',td=s.thing_does||'sits',face={...(FEEL[s.feels]||FEEL.calm)};
   const floats=FLOATS[s.place],giant=s.size=='giant',near=cam_=='close on face'&&who,close=cam_=='close on thing'&&d;
-  const held=d&&who&&!giant&&!near&&!close&&['holds','eats','throws'].includes(does);
+  const held=d&&who&&!giant&&!near&&!close&&['holds','eats','throws','hugs'].includes(does);
   // where they are
   let px=d&&!giant&&!held?(s.place=='car'?290:320):540,py=s.place=='car'&&!held?1740:1640,ps=d&&!giant&&!held?1.12:1.25,S=(SIZE[s.size]||.8)*(who&&!giant?1:1.35),x=who?800:540,y=(COUNTER[s.place]||1150),r=0,a=1,q=0,flat_=1;
   if(giant){x=540;y=1180;S=who?1.9:2}
@@ -165,6 +167,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   if(does=='hides'){py+=on?0:0;down=1}
   let hold=null;
   if(held&&does=='holds')A=[[-90,-380,.3,()=>0],[90,-380,-.3]],hold=[0,-330];
+  if(held&&does=='hugs'){const q_=.5+.5*wob(T,1.2);A=[[-60,-330+14*q_,.55],[60,-300+14*q_,-.55]];hold=[10,-265];lean=.05*wob(T,.6)}
   if(held&&does=='eats'){const b=.5+.5*wob(T,1.4);A=[[-150,-250,.2],[70,-430-90*b,-.4]];hold=[70,-400-90*b];face.mouth=b>.6?'o':'puff';if(b<=.6)face.puff=.8}
   if(held&&does=='throws'){const f=on?u:0;A=[[-150,-300,.2],[on?250:-60,on?-520:-700,-.2]];hold=on?null:[-60,-700];if(on){x=px+200+f*1500;y=1000-f*700+f*f*900;r=f*9}}
   if(td=='hits'&&who&&on){lean=-.3*out(at(t,e,.3));px-=90*out(at(t,e,.3))}
@@ -179,13 +182,15 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
     const table=d&&!held&&!floats&&!COUNTER[s.place]&&!['chases','runs','flies in','floats away','jumps','hits'].includes(td)&&!giant&&!close;
     if(who&&!close)person_();
     if(d&&!(who&&giant)&&!hold)drawThing();
+    const more=s.also&&book[s.also];if(more&&!close&&!giant&&!floats&&!FRONT[s.place])thing(more,hold?830:545,COUNTER[s.place]&&!who?by:1660,.62,{T,squash:.4*k,r:.03*wob(T,.7)});
     if(!close&&FRONT[s.place])FRONT[s.place](T,s.night,k);
     if(table||td=='hides'&&!close){const tw=Math.max(300,420*S);if(!COUNTER[s.place]||td=='hides'){rr(x-tw/2+40,by+30,34,520,8,'#7a4a34');rr(x+tw/2-74,by+30,34,520,8,'#7a4a34');if(td=='hides')rr(x-tw/2,by+20,tw,460,16,'#a8653a');rr(x-tw/2-20,by-6,tw+40,48,16,'#c98a4a')}}
     if(down){rr(px-280,1180,560,700,40,'#8a5a3c');for(let i=0;i<4;i++)rr(px-250+i*130,1210,110,620,20,'#a8703f',7)}}
   function person_(){const f={...face,look,t:T};if(s.speaker==s.who&&s.who!='narrator')f.mouth=Math.abs(wob(T,3.1))>.45?'o':'smile';
     if(does=='sleeps'){Object.assign(f,{eyes:on&&s.feels=='scared'?'wide':'shut',mouth:'o'})}
     people(s.who,px,py,ps,{t:T,walk,lean,arms:A,face:f});
-    if(hold)thing(d,px+hold[0]*ps,py+hold[1]*ps+90*S,Math.min(.85,S)*.85,{T,alive:s.alive,feels:s.alive?'calm':'',r:.06*wob(T,.8),squash:k,talk});
+    if(hold&&does=='hugs'){for(let i=0;i<5;i++){const v=(T*.45+i/5)%1;G(px+(i%2?1:-1)*(150+60*i%170)*ps,py-(300+620*v)*ps,(1-v*.6)*1.5,.2*wob(T,.7,i),()=>P('#ff5a7a',8,()=>{c.moveTo(0,34);c.bezierCurveTo(-70,-14,-34,-60,0,-24);c.bezierCurveTo(34,-60,70,-14,0,34)}))}}
+    if(hold)thing(d,px+hold[0]*ps,py+hold[1]*ps+90*S,Math.min(.85,S)*(does=='hugs'?1.05:.85),{T,alive:s.alive,feels:s.alive?'calm':'',r:.06*wob(T,.8),squash:k,talk});
     const hy=py-640*ps*(s.who=='kid'?.74:1);if(f.cry)for(const g of[-1,1])for(let i=0;i<4;i++){const v=(T*1.1+i/4)%1;el(px+g*(70+120*v)*ps,hy+(20+v*v*420)*ps,13*ps,17*ps,'#5cc8ff',6)}
     if(does=='sleeps')zzz(px+130,hy-90,T);if(does=='runs')speed(t);if(does=='thinks')G(px+190,hy-220,.9+.05*wob(T,.8),0,()=>{cloud(0,0,1.1);big('?',0,10,120,'#7d5bd6',.1*wob(T,1),0)})}
   function drawThing(){const o={T,alive:s.alive,feels:s.thing_feels||'calm',talk,r,squash:q,flat:flat_};

@@ -172,6 +172,19 @@ class CartoonTests(Base):
         third = film.shot(SHOT, line("You hide in bed. At three in the morning."), cast, second)
         self.assertEqual((third["place"], third["night"]), ("bedroom", True))
 
+    def test_a_hug_is_a_hug(self):
+        self.assertEqual(cartoon.doing("Fine, here is a hug, you little monster."), "hugs")
+        self.assertEqual(cartoon.doing("So you throw a pillow at it to stop the hug."), "throws")
+        self.assertEqual(cartoon.doing("The sock grabs your hand."), "")
+        cast = {"sock": {"alive": True}, "monster": {"alive": False}, "book": {"alive": False}}
+        self.assertEqual(cartoon.meant("Fine, here is a hug, you little monster.", "monster", cast, "sock", "sock"), "sock")
+        film = self.cartoon(lambda request, shape: {**SHOT, "g_thing": "sock"})
+        film.trouble = "sock"
+        says = ("You lost a sock in the washing machine.", "The sock uses the book as a ramp.", "Fine, here is a hug, you little monster.")
+        shots = film.direct([{"say": say, "who": "narrator"} for say in says], cast)
+        self.assertEqual([shot["place"] for shot in shots], ["laundry room"] * 3)
+        self.assertEqual((shots[1]["also"], shots[2]["does"], shots[2]["thing"], shots[2]["also"]), ("book", "hugs", "sock", ""))
+
     def test_only_slips_are_corrected(self):
         made = {"line_01": "You lost one sock.", "line_02": "2. The sock unties them and runs back inside.", "line_03": "The sock goes on a long holiday to Spain."}
         film = self.cartoon(lambda request, shape: made, proofread=True)

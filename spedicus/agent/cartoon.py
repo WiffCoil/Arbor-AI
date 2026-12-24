@@ -19,11 +19,11 @@ from .library import words
 ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
 TRIES, MOST_PARTS = 3, 16
-PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "park", "school", "office", "shop", "space", "sea",
+PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "laundry room", "park", "school", "office", "shop", "space", "sea",
           "inside the body", "nowhere"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
-        "thinks", "looks closely", "panics"]
+        "thinks", "looks closely", "panics", "hugs"]
 FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
 MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "melts", "hides", "multiplies",
          "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
@@ -36,8 +36,8 @@ COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark 
 SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "checked", "shiny"]
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 # Words in a line that say where it happens, or when. Without one the story stays where it is.
-HINTS = {"bedroom": "bed blanket pillow bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
-         "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
+HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
+         "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
          "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
          "inside the body": "stomach belly brain lungs"}
 # What a thing can put on. From then on it wears it in every picture.
@@ -103,11 +103,11 @@ At most four, the most important first."""
 
 DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
 - "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
-- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
 - "c_night": true if it is dark.
 - "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
 - "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
-cries, thinks, looks closely or panics. "holds", "eats" and "throws" are done with the thing.
+cries, thinks, looks closely, panics or hugs. "holds", "eats", "throws" and "hugs" are done with the thing.
 - "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
 - "g_thing": the thing in the picture, or "nothing".
 - "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
@@ -219,6 +219,17 @@ MOVING = {"grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "
 CLOSE = ("close on face", "close on thing")
 
 
+# The same for "you", when a line says what you do.
+DOING = {"hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
+         "holds": r"\b(grab|hold|pick up|carry)\b", "runs": r"\brun\b", "hides": r"\bhide\b", "sleeps": r"\b(sleep|fall asleep)\b"}
+
+
+def doing(line):
+    """What "you" do, if the line says so."""
+    about = re.match(r"(so|then|now|and|but|fine|okay)?\W*(you\b|here is)", line, re.I) and not re.search(r"\b(not|never|n't|no)\b", line, re.I)
+    return next((act for act, look in DOING.items() if about and re.search(look, line, re.I)), "")
+
+
 def moving(line, name):
     """How the thing moves, if the line is about the thing and says so."""
     about = re.match(rf"(the |your |then |now |and |so |suddenly,? )*({re.escape(name)}|it)\b(.*)", line, re.I) if name else None
@@ -237,10 +248,15 @@ def used_up(choices, line):
     return {c for c in choices if not re.search(r"\b" + re.escape(re.sub(r"(es|s)$", "", c.split()[0])), line.lower())}
 
 
+NICKNAME = r"\byou (little|big|silly|stupid|old|tiny|dirty|smelly)\b.*"
+
+
 def meant(say, chosen, cast, last, trouble=""):
     """The thing that a line is about. A small model keeps showing the first one, also when the milk has become a puddle."""
     if not chosen:
         return chosen
+    if trouble in cast and re.search(NICKNAME, say, re.I):
+        return trouble  # "You little monster" is no monster, but the sock that is talked to.
     if re.match(r"((then|and|now|so|but|suddenly|at first),? )*it\b", say.lower()):  # "It chases you" is whatever was there just now.
         return trouble if trouble in cast else last if last in cast else chosen
     said = {word.rstrip("s") for word in shorts.bare(say).split()}
@@ -644,9 +660,18 @@ class Cartoon(shorts.Line):
                 "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"], "when": when,
                 "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
                 "speaker": "thing" if line["who"] in cast else line["who"]}
+        shot["also"] = next((name for name in cast if name not in (thing, self.trouble) and not cast[name]["alive"]
+                             and re.search(rf"\b{re.escape(name)}\b", re.sub(NICKNAME, "", line["say"], flags=re.I), re.I)), "")  # "The sock uses the book as a ramp" needs both.
         if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
-            shot["place"] = place_of(line["say"]) or before["place"]
+            shot["place"] = before["place"]
             shot["night"] = True if re.search(NIGHT, line["say"], re.I) else False if re.search(DAY, line["say"], re.I) else before["night"]
+        shot["place"] = place_of(line["say"]) or shot["place"]
+        if shot["who"] != "nobody" and shot["thing"] and (act := doing(line["say"])):
+            shot["does"] = act
+            if act in ("hugs", "holds", "eats", "throws"):  # It has to fit into two arms, and both have to be seen.
+                shot.update(size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
+            if act == "hugs":
+                shot.update(feels="happy", thing_feels="happy")
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
             if re.search(heard, line["say"].lower()) and not re.search(r"\byou (laugh|smil|cry)", line["say"].lower()):
                 shot["thing_feels"] = feels
