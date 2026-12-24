@@ -16,15 +16,37 @@ CAST.boss=person({hair:'#5b5b66',top:'#3b3f55',top2:'#2a2d40',legs:'#2a2d40',hat
 const people=(who,x,y,s,o)=>{const k=who=='kid'?.74:1;(CAST[who]||CAST.you)[0](x,y,s*k,o)};
 
 // ---- things: shapes on a sheet, drawn by whoever filled the sketchbook ----
-function shape(q){const{x,y,w,h}=q,L=Math.min(9,2+Math.min(w,h)/6);G(x,y,1,(q.tilt||0)*Math.PI/180,()=>{const X=w/2,Y=h/2;
-  if(q.kind=='oval')el(0,0,X,Y,q.color,L);
-  else if(q.kind=='box')rr(-X,-Y,w,h,Math.min(w,h)*.16,q.color,L);
-  else if(q.kind=='triangle')poly([[0,-Y],[X,Y],[-X,Y]],q.color,L);
-  else if(q.kind=='dome')P(q.color,L,()=>{c.moveTo(-X,Y);c.bezierCurveTo(-X,-Y*1.7,X,-Y*1.7,X,Y);c.closePath()});
-  else if(q.kind=='bowl')P(q.color,L,()=>{c.moveTo(-X,-Y);c.bezierCurveTo(-X,Y*1.7,X,Y*1.7,X,-Y);c.closePath()});
-  else if(q.kind=='drop')P(q.color,L,()=>{c.moveTo(0,-Y);c.bezierCurveTo(X*.4,-Y*.2,X,0,X,Y*.4);c.bezierCurveTo(X,Y*1.2,-X,Y*1.2,-X,Y*.4);c.bezierCurveTo(-X,0,-X*.4,-Y*.2,0,-Y)});
-  else if(q.kind=='star')G(0,0,[X/100,Y/100],0,()=>star(0,0,100,q.color));
-  else if(q.kind=='heart')P(q.color,L,()=>{c.moveTo(0,Y);c.bezierCurveTo(-X*1.7,-Y*.1,-X*.8,-Y*1.5,0,-Y*.45);c.bezierCurveTo(X*.8,-Y*1.5,X*1.7,-Y*.1,0,Y)})})}
+// The outline of each kind of shape, in a box from (-X,-Y) to (X,Y).
+const OUTLINE={
+  oval(X,Y,q){if(q.surface!='furry')return c.ellipse(0,0,X,Y,0,0,TAU);const n=Math.max(16,Math.round((X+Y)/9)),k=1+9/Math.max(40,Math.min(X,Y)); // fur: little tufts all around
+    for(let i=0;i<=n;i++){const a=i/n*TAU,b=(i+.62)/n*TAU;c.lineTo(Math.cos(a)*X*.985,Math.sin(a)*Y*.985);if(i<n)c.lineTo(Math.cos(b)*X*k,Math.sin(b)*Y*k)}c.closePath()},
+  box(X,Y){c.roundRect(-X,-Y,2*X,2*Y,Math.min(X,Y)*.32)},
+  triangle(X,Y){c.moveTo(0,-Y);c.lineTo(X,Y);c.lineTo(-X,Y);c.closePath()},
+  dome(X,Y){c.moveTo(-X,Y);c.bezierCurveTo(-X,-Y*1.7,X,-Y*1.7,X,Y);c.closePath()},
+  bowl(X,Y){c.moveTo(-X,-Y);c.bezierCurveTo(-X,Y*1.7,X,Y*1.7,X,-Y);c.closePath()},
+  drop(X,Y){c.moveTo(0,-Y);c.bezierCurveTo(X*.4,-Y*.2,X,0,X,Y*.4);c.bezierCurveTo(X,Y*1.2,-X,Y*1.2,-X,Y*.4);c.bezierCurveTo(-X,0,-X*.4,-Y*.2,0,-Y);c.closePath()},
+  star(X,Y){for(let i=0;i<10;i++){const r=i%2?.46:1,a=i/10*TAU-TAU/4;c.lineTo(Math.cos(a)*r*X,Math.sin(a)*r*Y)}c.closePath()},
+  heart(X,Y){c.moveTo(0,Y);c.bezierCurveTo(-X*1.7,-Y*.1,-X*.8,-Y*1.5,0,-Y*.45);c.bezierCurveTo(X*.8,-Y*1.5,X*1.7,-Y*.1,0,Y);c.closePath()}};
+// What a part is made of. Drawn inside its outline, with v = a darker and l = a lighter tone of its own color.
+const TONE=(hex,k)=>{const n=parseInt(hex.slice(1),16),t=k<0?[43,28,80]:[255,255,240],m=Math.abs(k);return`rgb(${[n>>16,n>>8&255,n&255].map((v,i)=>Math.round(v+(t[i]-v)*m))})`};
+const ink=(v,f)=>{c.beginPath();f();c.lineWidth=4;c.strokeStyle=v;c.lineCap='round';c.stroke()};
+const SURFACE={
+  furry(X,Y,v){ink(v,()=>{for(let y=-Y*.72,r=0;y<Y;y+=30,r++)for(let x=-X+(r%2?13:28);x<X;x+=34){const z=rnd(r*31+Math.round(x+X));c.moveTo(x+z*8,y);c.lineTo(x+z*8+3,y+9+z*5);c.lineTo(x+z*8+9,y+1)}})},
+  feathered(X,Y,v){ink(v,()=>{for(let y=-Y*.6,r=0;y<Y;y+=24,r++)for(let x=-X+(r%2?0:17);x<X;x+=34){c.moveTo(x-13,y);c.quadraticCurveTo(x,y+22,x+13,y)}})},
+  scaly(X,Y,v){ink(v,()=>{for(let y=-Y,r=0;y<Y+20;y+=20,r++)for(let x=-X+(r%2?0:15);x<X+20;x+=30){c.moveTo(x-15,y);c.arc(x,y,15,Math.PI,0,true)}})},
+  spotted(X,Y,v){const n=Math.max(4,Math.min(14,X*Y/1500));for(let i=0;i<n;i++){const a=i*2.4,r=Math.sqrt((i+.5)/n)*.86,z=(.7+.6*rnd(i+4))*Math.min(17,4+Math.min(X,Y)*.17);el(Math.cos(a)*r*X,Math.sin(a)*r*Y,z*1.15,z,v,0)}},
+  striped(X,Y,v){const n=X>=Y;for(let i=-3;i<=3;i++){const k=i*Math.max(X,Y)*.3,z=Math.max(X,Y)*.06;n?poly([[k-z,-Y*1.2],[k+z,-Y*1.2],[k+z*1.5,Y*1.2],[k-z*.2,Y*1.2]],v,0):poly([[-X*1.2,k-z],[X*1.2,k-z*1.4],[X*1.2,k+z*.4],[-X*1.2,k+z]],v,0)}},
+  wooden(X,Y,v){const n=X>=Y,A=n?X:Y,B=n?Y:X;ink(v,()=>{for(let b=-B+16,i=0;b<B;b+=24,i++){const m=k=>n?c.moveTo(-A,k):c.moveTo(k,-A),z=8*(rnd(i+3)-.5);m(b);n?c.bezierCurveTo(-A*.3,b+z+7,A*.3,b+z-7,A,b):c.bezierCurveTo(b+z+7,-A*.3,b+z-7,A*.3,b,A)}});ink(v,()=>c.ellipse(n?A*.35:0,n?0:A*.3,11,8,0,0,TAU))},
+  checked(X,Y,v){c.save();c.globalAlpha=.55;for(let x=-X;x<X;x+=44){c.fillStyle=v;c.fillRect(x+8,-Y*1.2,20,Y*2.4)}for(let y=-Y;y<Y;y+=44)c.fillRect(-X*1.2,y+8,X*2.4,20);c.restore()},
+  shiny(X,Y,v,l){c.save();c.globalAlpha=.75;poly([[-X*.62,-Y],[-X*.3,-Y],[-X*.72,Y],[-X*1.04,Y]],'#fff',0);poly([[-X*.18,-Y],[-X*.06,-Y],[-X*.48,Y],[-X*.6,Y]],'#fff',0);c.restore()}};
+function shape(q){const{x,y,w,h}=q,L=Math.min(9,2+Math.min(w,h)/6);G(x,y,1,(q.tilt||0)*Math.PI/180,()=>{const X=w/2,Y=h/2,path=()=>{c.beginPath();(OUTLINE[q.kind]||OUTLINE.oval)(X,Y,q)},a=-(q.tilt||0)*Math.PI/180;
+  path();c.fillStyle=q.color;c.fill();
+  if(Math.min(w,h)>26){c.save();path();c.clip(); // The light comes from the top left, however the part is turned.
+    const v=TONE(q.color,-.17),dx=Math.cos(a)*.17-Math.sin(a)*.2,dy=Math.sin(a)*.17+Math.cos(a)*.2;
+    c.fillStyle=v;c.fillRect(-X*1.3,-Y*1.3,w*1.3,h*1.3);c.save();c.translate(-dx*Math.min(X,Y),-dy*Math.min(X,Y));c.beginPath();(OUTLINE[q.kind]||OUTLINE.oval)(X*1.02,Y*1.02,{});c.fillStyle=q.color;c.fill();c.restore();
+    if(SURFACE[q.surface])SURFACE[q.surface](X,Y,TONE(q.color,q.color=='#2b2840'?.22:-.24),TONE(q.color,.5));
+    c.restore()}
+  path();c.lineWidth=L;c.strokeStyle=INK;c.lineJoin='round';c.stroke()})}
 function bounds(d){let a=1e9,b=1e9,e=-1e9,f=-1e9;for(const q of d){const r=(q.tilt||0)*Math.PI/180,w=(Math.abs(q.w*Math.cos(r))+Math.abs(q.h*Math.sin(r)))/2,h=(Math.abs(q.w*Math.sin(r))+Math.abs(q.h*Math.cos(r)))/2;
   a=Math.min(a,q.x-w);e=Math.max(e,q.x+w);b=Math.min(b,q.y-h);f=Math.max(f,q.y+h)}return{x:(a+e)/2,top:b,foot:f,w:e-a,h:f-b}}
 const facing=d=>d.find(q=>/^(head|face)$/i.test(q.part||''))||[...d].sort((p,q)=>q.w*q.h-p.w*p.h)[0];

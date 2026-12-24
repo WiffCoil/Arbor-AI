@@ -16,7 +16,7 @@ from .library import words
 
 ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
-MOST_LINES, TRIES = 14, 3
+MOST_LINES, TRIES, MOST_PARTS = 14, 3, 16
 PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "park", "school", "office", "shop", "space", "sea",
           "inside the body", "nowhere"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
@@ -31,6 +31,7 @@ COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark 
           "orange": "#ff9d3c", "yellow": "#ffd83b", "cream": "#ffe0b8", "tan": "#d9a066", "brown": "#a8653a", "dark brown": "#7a4a34", "pink": "#ff9fc0",
           "hot pink": "#e8558a", "light purple": "#c9a8ee", "purple": "#9a6fd0", "dark purple": "#5b3b8c", "light blue": "#bfeaff", "blue": "#4aa3ff",
           "dark blue": "#2f5fb8", "teal": "#18b3a6", "light green": "#b4ec7a", "green": "#62c455", "dark green": "#2f8f4e"}
+SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "checked", "shiny"]
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 # Who speaks how: a voice, and how much higher or lower than usual.
 VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), "grandma": ("emma", 0.95), "kid": ("sarah", 1.22),
@@ -116,13 +117,14 @@ SHOWN = [("You forgot to feed the cat.", "The cat stares at you, and you see the
           "push in", "job", "")]
 
 DRAW = """You draw things for a cartoon by sticking simple shapes together, the way a child builds something. Each line is one part:
-name: shape, color, size and form, on OTHER PART at PLACE, behind, turn
+name: shape, color, size and form, surface, on OTHER PART at PLACE, behind, turn
 - The first line is the biggest part, and it is not on anything. Every other part is stuck on a part that was named before.
 - shape: oval, box, triangle (points up), dome (half a ball, flat below), bowl (half a ball, flat on top), drop, star, heart.
 - color: white, light grey, grey, dark grey, black, red, dark red, orange, yellow, cream, tan, brown, dark brown, pink, hot pink, light purple, purple, \
 dark purple, light blue, blue, dark blue, teal, light green, green, dark green. Parts that touch need different colors.
 - size: tiny, small, medium, big, huge, or "same": as wide as the part it is stuck on.
 - form: round, wide, tall, long (like a snake lying down), thin (like a stick standing up).
+- surface, only if it is not plain: furry, feathered, scaly, spotted, striped, wooden, checked, shiny.
 - place: middle, top, bottom, left, right, top left, top right, bottom left, bottom right. "both sides", "both top corners" and "both bottom corners" draw \
 it twice, and what is stuck on such a pair is drawn twice too. "inside top", "inside bottom", "inside left", "inside right", "inside top left" and "inside \
 top right" are for what lies on the part, such as a window or a spot.
@@ -177,8 +179,13 @@ def one_of(choices):
 
 
 NAME = "([a-z][a-z ]{1,20})"
-PART = (f"{NAME}: {one_of(KINDS)}, {one_of(COLORS)}, {one_of([*SIZES_OF, 'same'])} {one_of(FORMS)}"
+PART = (f"{NAME}: {one_of(KINDS)}, {one_of(COLORS)}, {one_of([*SIZES_OF, 'same'])} {one_of(FORMS)}(, {one_of(SURFACES)})?"
         f"(, on {NAME} at {one_of([*WHERE, *PAIRS, *INSIDE])}(, behind)?)?(, {one_of([t for t in TURNS if t != 'straight'])})?")
+DETAIL = """Now give it more to look at, so that it seems real. Do not repeat the parts that are there.
+- "a_part": the part whose surface matters most; and "a_surface": what a real {name} is covered with there. "plain" if it is smooth.
+- "b_parts": 2 to 5 new small parts that a real {name} has, {ideas}. Stick each on the part where it belongs, and choose another color than that part has. \
+Give each its own name."""
+IDEAS = {True: "such as toes, inner ears, whiskers, a tail tip, horns, a collar or a spot", False: "such as a lamp, a handle, a button, a stripe, a label, a lid or a crack"}
 DRAWING = form(parts=rows({"type": "string", "pattern": f"^{PART}$"}, 4, 10))
 
 
@@ -220,7 +227,7 @@ def build(parts):
     for line in parts:
         if not (read := re.fullmatch(PART, " ".join(line.lower().split()).rstrip("."))):
             continue  # Only an old Ollama lets such a line through.
-        name, kind, color, big, shaped, _, onto, place, behind, _, turn = read.groups()
+        name, kind, color, big, shaped, _, surface, _, onto, place, behind, _, turn = read.groups()
         if re.search(r"\b(eyes?|pupils?|mouth|smile|nose|eyebrows?|shadow|background|ground)\b", name):
             continue
         found = [s for s in shapes if s["part"] == onto] or shapes[:1]
@@ -242,7 +249,7 @@ def build(parts):
                     x = on["x"] + to_x * (on["w"] / 2 * corner + w * 0.22)
                     y = on["y"] + to_y * (on["h"] / 2 * corner + h * (0.22 if big != "same" else 0))
             leans = TURNS.get(turn, 0)
-            shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": COLORS[color],
+            shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": COLORS[color], "surface": surface or "",
                      "tilt": -leans if number == 0 and len(spots) == 2 else leans}
             if on and behind:
                 shapes.insert(next(n for n, s in enumerate(shapes) if s is on), shape)
@@ -281,7 +288,7 @@ class Sketchbook:
             made = json.loads(self.file.read_text(encoding="utf-8"))
             self.own = {name: build(drawn) for name, drawn in made.items()}
             self.recipes.update(made)
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, AttributeError, TypeError):
             self.own = {}
         self.recipes = {name: drawn for name, drawn in self.recipes.items() if isinstance(drawn[0], str)}
 
@@ -346,9 +353,9 @@ class Cartoon(shorts.Line):
             name = " ".join(re.findall(r"[a-z'-]+", thing["name"].lower())[:3])
             if name and name not in cast and name not in PEOPLE and name not in PLACES:
                 cast[name] = {"alive": thing["alive"], "looks": thing["looks"]}
-        told = f" {shorts.bare(' '.join(l['say'] for l in lines))} "
+        heard = f" {shorts.bare(' '.join(l['say'] for l in lines))} "
         for name in (*self.book.given, *self.book.own):  # What can be drawn already costs nothing.
-            if f" {name} " in told and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
+            if f" {name} " in heard and name not in cast and len(cast) < 6 and not any(name in n for n in cast):
                 cast[name] = {"alive": False, "looks": ""}
         for line in lines:  # Whoever speaks and is no person is a thing with a face.
             who = line["who"]
@@ -364,6 +371,10 @@ class Cartoon(shorts.Line):
     def draw_thing(self, name, looks, alive):
         """The shapes of a thing, and whether they were recognized."""
         if known := self.book.find(name):
+            parts = self.book.recipes.get(name, [])
+            if name in self.book.own and len(parts) < MOST_PARTS:  # Its own drawings get better every time they are used.
+                self.book.keep(name, self.detail(name, looks, parts, name, alive))
+                known = self.book.find(name)
             return known, True
         examples = "\n\n".join(f"Example, {n}:\n{told(parts)}" for n, parts in APART.items())
         wish, best, seen = f"\n\nNow draw: {name}\nIt looks like this: {looks}" + ("\nIt is alive, so it needs a head or one big part for its face." if alive else ""), None, ""
@@ -386,17 +397,50 @@ class Cartoon(shorts.Line):
             seen = self.name_it(picture)
             if not seen:  # A model without eyes.
                 return shapes, False
-            if self.same(seen, name):
+            if self.same(seen, name) or self.pick_it(picture, name, like["a_like"]):
+                parts = self.detail(name, looks, parts, seen, alive)
                 self.book.keep(name, parts)
-                return shapes, True
+                return build(parts), True
             best = shapes
             advice = (f"\n\nThis was a try: {told(parts)}\nSomebody looked at it and thought it was: {seen}. "
                       f"Which parts make everybody see that it is a {name}? Draw those bigger and in the right place.")
         return best, False
 
+    def detail(self, name, looks, parts, seen, alive=False):
+        """A drawing with more to look at, if it can still be recognized as well as the plain one."""
+        self._go_on()
+        self.box.tell(f"3. Adding details to the {name}.")
+        more = self.ask(ROLE, f"{DRAW}\n\nThis is your drawing of a {name} ({looks}). Everybody recognizes it:\n{told(parts)}\n\n"
+                              + DETAIL.format(name=name, ideas=IDEAS[alive]),
+                        form(a_part=list(dict.fromkeys(line.split(":")[0] for line in parts)), a_surface=[*SURFACES, "plain"],
+                             b_parts=rows({"type": "string", "pattern": f"^{PART}$"}, 2, 5)), steady=True)
+        # The plain drawing stays as it is. It only gets surfaces and more parts.
+        made = {line.split(":")[0]: words for line in parts for words in [more["a_surface"]] if line.split(":")[0] == more["a_part"] and words != "plain"}
+        better = [re.sub(r"^([^,]+, [^,]+, [a-z]+ [a-z]+)(?!, (?:" + "|".join(SURFACES) + r"))", rf"\1, {made[n]}", line) if (n := line.split(":")[0]) in made else line
+                  for line in parts]
+        known = {line.split(":")[0] for line in parts}
+        plain = drawing_faults(build(parts))
+        for line in more["b_parts"]:  # Only what adds something: not twice the same, and nothing that hides or cannot be seen.
+            if line.split(":")[0] not in known and ", on " in line and drawing_faults(build([*better, line])) == plain:
+                better.append(line)
+        if better == list(parts):
+            return parts
+        shapes = build(better)
+        picture = self.draw_sheets([shapes])[0]
+        now = self.name_it(picture)
+        return better if now and (now == seen or self.same(now, name) or self.pick_it(picture, name, "")) else parts
+
     def name_it(self, picture):
         """What somebody sees in the picture who was not told what it should be."""
-        return self.judge(picture, LOOK, form(a_parts=str, b_name=str)).get("b_name", "").strip().lower()
+        return self.judge(picture, LOOK, form(a_parts={"type": "string", "maxLength": 120}, b_name={"type": "string", "maxLength": 40})).get("b_name", "").strip().lower()
+
+    def pick_it(self, picture, name, like):
+        """Whether it is the first choice among a few things, for a wolf that was taken for a cat."""
+        others = [n for n in self.book.recipes if n != like and not {*n.split()} & {*name.split()}]
+        step = len(others) // 5
+        names = sorted([name, *others[len(name) % step::step][:5]], key=lambda n: n[::-1])
+        question = f"This is a simple cartoon drawing of one of these: {', '.join(names)}. Which one fits best?"
+        return self.judge(picture, question, form(b_choice=[*names, "none of them"])).get("b_choice") == name
 
     def same(self, seen, name):
         if {shorts.stem(w) for w in words(seen)} & {shorts.stem(w) for w in words(name)}:

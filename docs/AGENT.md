@@ -193,7 +193,8 @@ do, how they feel, what the camera does. You get the same kind of folder as for 
   to do better.
 - Spedicus comes with drawings of about a hundred everyday things. Whatever else a story needs, it draws itself, from simple parts, and then
   looks at the drawing without being told what it is. Only a drawing it can name goes into its sketchbook
-  (`sketchbook.json` in the data folder), so it can draw a little more with every film.
+  (`sketchbook.json` in the data folder), so it can draw a little more with every film. Every time
+  it uses one of its own drawings again, it adds details, such as fur or whiskers, and keeps them if the drawing can still be recognized.
 - Tell it what you like in your videos, for example *"Remember that my cartoons should have a cat in them"*. It keeps
   to that in the next ones.
 - For the end of the film, tell it the name of your channel, and put a picture called `channel.png` in the current folder.

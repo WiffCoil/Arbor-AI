@@ -33,7 +33,7 @@ class CartoonTests(Base):
             return made
         temp = self.root / "temp"
         temp.mkdir(exist_ok=True)
-        film = cartoon.Cartoon(self.box, ask, lambda data, question, shape: {"a_parts": "", "b_name": seen}, temp)
+        film = cartoon.Cartoon(self.box, ask, lambda data, question, shape: {"a_parts": "", "b_name": seen, "b_choice": "none of them"}, temp)
         film.book, film.drawn = cartoon.Sketchbook(self.box.home), {}
         film.draw_sheets = lambda drawings: [b"picture"] * len(drawings)
         return film
@@ -73,14 +73,33 @@ class CartoonTests(Base):
     def test_only_a_drawing_that_is_recognized_is_kept(self):
         def draw(request, shape):
             fields = shape["properties"]
-            return {"yes": False} if "yes" in fields else {"a_like": "snake", "b_change": "arms"} if "a_like" in fields else {"parts": WORM}
+            return {"yes": False} if "yes" in fields else {"a_like": "snake", "b_change": "arms"} if "a_like" in fields else \
+                {"a_part": "body", "a_surface": "furry", "b_parts": ["body: oval, red, small round", more]} if "b_parts" in fields else {"parts": WORM}
+        more = "crest: triangle, red, small round, on head at top"
         film = self.cartoon(draw, seen="a duck")
         shapes, known = film.draw_thing("goblin", "small and green", True)
         self.assertFalse(known)
         self.assertEqual(len([a for a in self.asked if "thought it was: a duck" in a]), cartoon.TRIES - 1)
         self.assertIsNone(cartoon.Sketchbook(self.box.home).find("goblin"))
-        self.assertEqual(self.cartoon(draw, seen="goblins").draw_thing("goblin", "", True), (shapes, True))
-        self.assertEqual(cartoon.Sketchbook(self.box.home).find("angry goblins"), shapes)
+        better = cartoon.build(["body: oval, yellow, huge wide, furry", *WORM[1:], more])
+        self.assertEqual(self.cartoon(draw, seen="goblins").draw_thing("goblin", "", True), (better, True))
+        self.assertEqual(cartoon.Sketchbook(self.box.home).find("angry goblins"), better)
+
+    def test_its_own_drawings_get_better_every_time(self):
+        spots = iter(["a: oval, red, small round, on body at inside left", "b: oval, red, small round, on body at inside left",
+                      "c: oval, red, small round, on body at inside bottom"])
+        film = self.cartoon(lambda request, shape: {"a_part": "head", "a_surface": "plain", "b_parts": [
+            "spot " + next(spots)]}, seen="goblin")
+        film.book.keep("goblin", WORM)
+        for more in (1, 1, 2):  # The second spot would hide the first.
+            film.draw_thing("goblin", "", True)
+            self.assertEqual(len(film.book.recipes["goblin"]), len(WORM) + more)
+        self.assertEqual(film.draw_thing("cat", "", True), (film.book.given["cat"], True))
+
+    def test_details_that_spoil_a_drawing_are_left_out(self):
+        film = self.cartoon(lambda request, shape: {"yes": False} if "yes" in shape["properties"] else
+                            {"a_part": "body", "a_surface": "furry", "b_parts": []}, seen="a bush")
+        self.assertEqual(film.detail("duck", "yellow", WORM, "duck"), WORM)
 
     def test_choices_that_cannot_be_drawn_are_put_right(self):
         film, cast = self.cartoon(None), {"worm": {"alive": True, "looks": ""}}
@@ -126,7 +145,7 @@ class CartoonTests(Base):
     def test_every_choice_is_explained(self):
         """The model does not see the form, so what it may choose has to be in the words."""
         for text, choices in ((cartoon.DIRECT, (cartoon.PLACES, cartoon.PEOPLE, cartoon.ACTS, cartoon.FEELINGS, cartoon.MOVES, cartoon.CAMERAS, cartoon.SIZES)),
-                              (cartoon.DRAW, (cartoon.KINDS, cartoon.COLORS, cartoon.SIZES_OF, cartoon.FORMS, cartoon.PAIRS, cartoon.TURNS))):
+                              (cartoon.DRAW, (cartoon.KINDS, cartoon.COLORS, cartoon.SIZES_OF, cartoon.FORMS, cartoon.PAIRS, cartoon.TURNS, cartoon.SURFACES))):
             for choice in (c for part in choices for c in part):
                 self.assertRegex(text, rf"\b{choice}\b")
 
@@ -135,8 +154,10 @@ class CartoonTests(Base):
         for name in (*cartoon.PLACES, *cartoon.FEELINGS):
             self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
         quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
-        for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS, *cartoon.KINDS} - quiet:
+        for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS} - quiet:
             self.assertIn(f"'{name}'" if " " in name or f"'{name}'" in play else f"{name}:", play, name)
+        for name in (*cartoon.KINDS, *cartoon.SURFACES):
+            self.assertRegex(play, rf"(?m)^  {name}\(X,Y", name)
         for shapes in cartoon.Sketchbook(self.box.home).given.values():
             self.assertTrue(all(re.fullmatch("#[0-9a-f]{6}", s["color"]) and s["kind"] in cartoon.KINDS for s in shapes))
 
