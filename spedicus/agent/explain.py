@@ -101,6 +101,7 @@ class Film(cartoon.Cartoon):
 
     def make(self, topic, seconds, words, place, voice, look="animated", music="auto", channel=""):
         self.drawn, self.trouble, self.music, self.topic = {}, "", music, topic
+        self.known(voice, music)
         for part in ("stage", "video", "voice"):  # First, so that hours of writing are not lost because a part cannot be fetched.
             self._addon(part)
         script = self.script(topic, seconds, words)

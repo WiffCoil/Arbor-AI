@@ -133,9 +133,14 @@ def still(folder, emoji, online):
     name = "_".join(f"{ord(c):x}" for c in emoji if c != "\ufe0f")
     file = folder / f"{name}.svg"
     if not file.is_file() and online:
-        try:
-            data = web.download(f"{STILL}svg/emoji_u{name}.svg", ("image/", "text/plain"))
-        except web.WebError:
+        data = None
+        for place in (f"{STILL}svg/emoji_u{name}.svg", f"https://fonts.gstatic.com/s/e/notoemoji/latest/{name}/emoji.svg"):  # The second one if the first is busy.
+            try:
+                data = web.download(place, ("image/", "text/plain"))
+                break
+            except web.WebError:
+                pass
+        if not data:
             return None
         folder.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)
