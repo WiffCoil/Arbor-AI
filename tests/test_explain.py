@@ -29,7 +29,7 @@ class ExplainTests(Base):
         temp = self.root / "temp"
         temp.mkdir(exist_ok=True)
         film = explain.Film(self.box, ask, None, temp)
-        film.drawn, film.topic, film.box.tell = {}, "chocolate", lambda text: None
+        film.drawn, film.topic, film.named, film.box.tell = {}, "chocolate", set(), lambda text: None
         self.box.online = True
         return film
 
@@ -47,7 +47,7 @@ class ExplainTests(Base):
         self.assertIn("explain something true", self.asked[-1][0])
 
     def test_the_films_to_learn_from_fit_the_form(self):
-        shape = cartoon.shot_form(["thing"], people=explain.PEOPLE, acts=explain.ACTS, moves=explain.MOVES)
+        shape = cartoon.shot_form(["thing"], people=explain.PEOPLE, acts=explain.ACTS, moves=explain.MOVES, places=explain.PLACES)
         for film in explain.FILMS.values():
             for say, *row in film["lines"]:
                 made = dict(zip(shape["required"], row, strict=True))
@@ -58,9 +58,38 @@ class ExplainTests(Base):
 
     def test_the_film_that_is_most_like_it_is_the_example(self):
         film = self.film()
-        with mock.patch.object(shorts.Line, "script", lambda self, *args: self.like):
-            self.assertIn("goes off like a whale", film.script("why we hiccup", 30))
+        with mock.patch.object(shorts.Line, "script", lambda self, *args: {"title": "Hiccups", "lines": [{"say": self.like}]}), mock.patch.object(film, "covered"):
+            self.assertIn("goes off like a whale", film.script("why we hiccup", 30)["lines"][0]["say"])
         self.assertEqual(film.shown, explain.FILMS["body"]["lines"])
+
+    def test_a_beginning_and_an_end_that_say_nothing_new(self):
+        film, lines = self.film(), [{"say": s, "show": "beans"} for s in ("A bitter bean becomes chocolate.", "Farmers dry it for 7 days.", "Then it is ground.")]
+        film.question, film.checked = "How does a bitter bean become chocolate?", [(l["say"], {"ok": True, "copied": l["say"]}) for l in lines]
+        says = iter(["If you", "If you bite into a fresh bean, it tastes so bitter that you spit it out.", "If you dry a bitter bean for 7 days, it becomes chocolate one day.",
+                     "And that's how a bitter bean becomes chocolate."])
+        film.ask = lambda *args, **more: {"say": next(says)}
+        film.confirm = lambda say, known: {"ok": "spit" not in say, "copied": known}
+        script = {"lines": lines}
+        film.frame(script)
+        self.assertEqual([l["say"] for l in script["lines"]], ["If you dry a bitter bean for 7 days, it becomes chocolate one day.", "A bitter bean becomes chocolate.",
+                         "Farmers dry it for 7 days.", "Then it is ground.", "And that's how a bitter bean becomes chocolate."])
+        film.ask = lambda *args, **more: {"say": "And that's how the best chocolate of Belgium is made."}
+        film.frame(script)
+        self.assertEqual(len(script["lines"]), 5)
+
+    def test_the_words_on_the_first_picture_come_from_the_film(self):
+        film = self.film()
+        for made, shown in ((("never", "eat the bean!"), ["NEVER", "EAT THE BEAN"]), (("deadly", "bean"), None), (("", "bean"), None), (("bean " * 5, "bean"), None)):
+            film.ask = lambda *args, made=made: dict(zip(("a_top", "b_bottom"), made))
+            self.assertEqual(film.covered("Why should nobody eat a raw bean?", "It is bitter."), shown)
+
+    def test_what_is_inside_is_cut_open_and_gets_its_name(self):
+        film = self.film()
+        cast = {"chestnut": {"alive": False, "looks": "chestnut"}}
+        line = {"say": "Inside the pod are forty beans under the soil.", "show": "pod", "who": "narrator", "props": ["chestnut"]}
+        shot = film.shot({**SHOT, "g_thing": "chestnut", "m_shout": ""}, line, cast, None)
+        self.assertEqual([shot[k] for k in ("thing_does", "does", "label", "place")], [explain.CUT, "points", "pod", "under the ground"])
+        self.assertEqual(film.shot({**SHOT, "g_thing": "chestnut", "m_shout": ""}, line, cast, None)["label"], "")  # Once is enough.
 
     def test_nothing_is_shown_that_could_not_be_fetched(self):
         film, lines = self.film(), [{**l, "who": "narrator"} for l in LINES]

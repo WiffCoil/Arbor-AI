@@ -107,17 +107,17 @@ class Film(cartoon.Cartoon):
                     break
             wrong = f"\nThis was wrong, so write another one: {say}"
         end = " ".join(self.ask(ROLE, CLOSING.format(question=self.question), shorts.LINE)["say"].split())
-        asked = {shorts.stem(w) for w in shorts.bare(self.question).split()}
+        asked = {w[:5] for w in shorts.bare(self.question).split()}  # Become and becomes are the same.
         if re.match(r"And that(['\u2019]s| is) (how|why) ", end) and end.endswith(".") and all(
-                w in AS_SAID or shorts.stem(w) in asked for w in shorts.bare(end.replace("\u2019", "'")).split()):
+                w in AS_SAID or w[:5] in asked for w in shorts.bare(end.replace("\u2019", "'")).split()):
             lines.append({"say": end, "show": lines[-1].get("show", ""), "ok": True})
 
     def covered(self, question, first):
         """The two short lines on the first picture, made of words that the film says anyway, or None."""
         made = self.ask(ROLE, COVER.format(question=question, first=first), cartoon.form(a_top=str, b_bottom=str))
         cover = [" ".join(re.sub(r"[^\w '%$-]", "", made[k]).split()).upper() for k in ("a_top", "b_bottom")]
-        said = {shorts.stem(w) for w in shorts.bare(f"{question} {first}").split()}
-        fits = all(c and len(c) <= 18 for c in cover) and all(w in AS_SAID or w in ("never", "not", "this") or shorts.stem(w) in said for w in shorts.bare(" ".join(cover)).split())
+        said = {w[:5] for w in shorts.bare(f"{question} {first}").split()}
+        fits = all(c and len(c) <= 18 for c in cover) and all(w in AS_SAID or w in ("never", "not", "this") or w[:5] in said for w in shorts.bare(" ".join(cover)).split())
         return cover if fits else None
 
     def props(self, lines):
