@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote as in_address, urlencode
 
-from . import addons, art, sound, web
+from . import addons, art, media, sound, web
 from .library import relevant, words
 
 WIDE, HIGH, RATE = 1080, 1920, 30
@@ -24,8 +24,7 @@ MOST = 90  # Seconds a video may last.
 SPEED = 0.95  # Of the voice. 1 is as it was recorded, and the first videos at 1.08 were hard to follow.
 PACE = 2.25  # Words that are spoken in a second.
 ROUNDS = 3  # How often it looks for more to tell when too little held up.
-FILMS = (".mp4", ".mov", ".webm", ".mkv")
-STILLS = (".jpg", ".jpeg", ".png", ".webp")
+FILMS, STILLS = media.VIDEOS, media.PHOTOS
 COMMONS = "https://commons.wikimedia.org/w/api.php?"
 # Licences that allow use in any video, if the maker is named where that is asked.
 FREE = re.compile(r"^(public domain|pd\b.*|cc0.*|cc[ -]by[ -]\d(\.\d)?( [a-z]{2,3})?)$", re.I)
@@ -44,9 +43,11 @@ SHOTS = {"type": "object", "required": ["title", "show", "caption", "hashtags"],
     "show": {"type": "array", "items": {"type": "string"}}}}
 ASKS = {"type": "object", "required": ["question"], "properties": {"question": {"type": "string"}}}
 PICKS = {"type": "object", "required": ["a_first", "b_what", "c_steps", "d_last"], "properties": {
-    "a_first": {"type": "integer"}, "b_what": {"type": "integer"}, "c_steps": {"type": "array", "items": {"type": "integer"}, "maxItems": 9},
+    "a_first": {"type": "integer"}, "b_what": {"type": "integer"}, "c_steps": {"type": "array", "items": {"type": "integer"}, "minItems": 3, "maxItems": 9},
     "d_last": {"type": "integer"}}}
 ODD = {"type": "object", "required": ["odd"], "properties": {"odd": {"type": "array", "items": {"type": "integer"}, "maxItems": 4}}}
+ORDER = {"type": "object", "required": ["a_steps", "b_order"], "properties": {
+    "a_steps": {"type": "string", "maxLength": 400}, "b_order": {"type": "array", "items": {"type": "integer"}, "maxItems": 14}}}
 # A sentence that only makes sense on its page: about a book, a figure or the page itself.
 PAPERWORK = re.compile(r"\b(pages? \d+|pp\. ?\d+|vol(ume|\.) \d+|chapter \d+|figure \d+|table \d+|isbn|doi|retrieved|archived|see also|this article|"
                        r"the (following|above|table|figure|image|diagram)|et al)\b", re.I)
@@ -246,6 +247,7 @@ class Line:
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
         self.music, self.topic = "auto", ""
+        self.like = ""  # The lines of a good film, as an example of how to talk.
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -379,13 +381,16 @@ class Line:
                 if line and closing:
                     end = line
                 elif line:
-                    lines.append(line)
+                    lines.append({**line, "at": n})
             before_ = len(lines)
             lines = self.belonging(question, lines)
             length = sum(len(l["say"].split()) / PACE + GAP for l in [*lines, *([end] if end else [])])
             if length > 0.8 * seconds and before_ == len(lines):
                 break
-        lines += [end] if end else []
+        # After the surprise and what it is, everything comes in the order in which it happens, or else in that of the source.
+        lines = lines[:2] + self.ordered(question, sorted(lines[2:], key=lambda l: l["at"])) + ([end] if end else [])
+        for line in lines:
+            line.pop("at", None)
         self.tie(topic, lines)
         if len(lines) < 3:
             self.checked = []
@@ -408,6 +413,16 @@ class Line:
         self.doubts, self.sure = [], True
         return script
 
+    def ordered(self, question, lines):
+        if len(lines) < 3:
+            return lines
+        self._go_on()
+        listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
+        order = self.ask(ROLE, f"A short video answers this question: {question}\n\nThese things are told in the wrong order:\n{listed}\n\nThink of how it goes from "
+                               "the very beginning to the very end. In \"a_steps\", write in a few words what happens first, then what happens next, and so on. In \"b_order\", "
+                               "give the numbers of all the lines in that order.", ORDER)["b_order"]
+        return [lines[n - 1] for n in order] if sorted(order) == list(range(1, len(lines) + 1)) else lines
+
     def belonging(self, question, lines):
         """The lines without those that leave a listener wondering what they have to do with it."""
         if len(lines) < 4:
@@ -417,7 +432,8 @@ class Line:
         odd = self.ask(ROLE, f"A short video answers this question: {question}\n\n{listed}\n\nSomebody who knows nothing about it hears these lines "
                              "one after the other. Give the numbers of the lines that do not help to answer the question, or that nobody can "
                              "understand without knowing more. None is a good answer too.", ODD)["odd"]
-        return [l for n, l in enumerate(lines, 1) if n == 1 or n not in odd[:len(lines) - 3]]
+        # A small model sometimes names nearly all of them, which says nothing about any of them.
+        return lines if len(set(odd)) > max(1, len(lines) // 4) else [l for n, l in enumerate(lines, 1) if n == 1 or n not in odd]
 
     def tie(self, topic, lines):
         """Have each line follow on from the one before, as somebody who tells a story does. Only words that state nothing may be new."""
@@ -438,10 +454,10 @@ class Line:
         turned_down = ""
         for _ in range(2):
             self._go_on()
-            line = self.ask(ROLE, f"A short video is about: {topic}\n" + ("It said so far:\n" + "\n".join(f"- {s}" for s in said) + "\n" if said else "")
+            line = self.ask(ROLE, (f"This is how a good film about something else talks:\n{self.like}\n\n" if self.like else "") + f"A short video is about: {topic}\n" + ("It said so far:\n" + "\n".join(f"- {s}" for s in said) + "\n" if said else "")
                             + f"\nThe next line tells this fact: {fact}\n" + (f"It follows on from: {before}\n" if before else "")
                             + "\n- \"say\": tell the most interesting part of the fact in one short spoken sentence of 7 to 15 words, as you would "
-                            "to a friend. Everyday words. Keep who does what, and every number, exactly as they are. Add nothing."
+                            "to a friend. Everyday words. " + ("Talk like the good film, but take no facts from it. " if self.like else "") + "Keep who does what, and every number, exactly as they are. Add nothing."
                             + (" It opens the video, so begin with the surprise. No question." if first else "")
                             + "\n- \"show\": what a photo would show, 1 to 3 plain words." + turned_down, TOLD, steady=not turned_down)
             line["say"] = say = " ".join(line["say"].split())
@@ -605,6 +621,10 @@ class Line:
         files = [f for f in files if f.suffix.lower() in STILLS + FILMS and f.is_file()]
         if not files:
             raise ShortError(f"There are no pictures or video clips in {found}")
+        for n, file in enumerate(files):
+            if file.suffix.lower() in STILLS and file.suffix.lower() not in media.READY:
+                files[n] = Path(self.temp) / f"own{n}.png"
+                files[n].write_bytes(media.Media(self.box).photo(file))
         return files
 
     def match(self, lines, files):
@@ -829,19 +849,9 @@ class Line:
         if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
             raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
         # First, so that hours of writing are not lost because a part cannot be fetched.
-        for part in ("video", "voice", *(["scenes"] if look == "animated" else [])):
+        for part in ("video", "voice", *(["scenes"] if look != "photos" else [])):
             self._addon(part)
-        if words:
-            script = self.plan(words)
-            script = self.check(script, self.research(topic), final=True)
-        else:
-            facts = self.research(topic, seconds)
-            before = list(self.notes)
-            script = self.tell(topic, seconds, facts) if facts else None
-            script = script or self.check(self.write(topic, seconds, facts), facts)
-            if facts and not self.sure:  # Too little of it held up. Once more, without those claims.
-                self.notes = before
-                script = self.check(self.write(topic, seconds, facts, self.doubts), facts)
+        script = self.script(topic, seconds, words)
         self._go_on()
         lines = [l["say"] for l in script["lines"]]
         spoken = self.speak(lines, voice)
@@ -850,3 +860,16 @@ class Line:
         length = self.inspect(video, sum(v["lasts"] + GAP for v in spoken))
         folder = self.pack(script, video, list(dict.fromkeys(c for _, c in pictures if c)))
         return folder, script, length
+
+    def script(self, topic, seconds, words=""):
+        """What is said and what each line rests on. With `words` the user wrote it, and it is only checked."""
+        if words:
+            return self.check(self.plan(words), self.research(topic), final=True)
+        facts = self.research(topic, seconds)
+        before = list(self.notes)
+        script = self.tell(topic, seconds, facts) if facts else None
+        script = script or self.check(self.write(topic, seconds, facts), facts)
+        if facts and not self.sure:  # Too little of it held up. Once more, without those claims.
+            self.notes = before
+            script = self.check(self.write(topic, seconds, facts, self.doubts), facts)
+        return script

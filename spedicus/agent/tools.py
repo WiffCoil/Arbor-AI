@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, cartoon, codecheck, guard, guides, pages, paint, pictures, shorts, web, youtube
+from . import addons, cartoon, codecheck, explain, guard, guides, likeness, media, pages, paint, pictures, shorts, web, youtube
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -60,9 +60,10 @@ SPECS = [
     _spec("read_file", "Read a text file. Long files come in parts.", ["path"],
           path=("string", "File path."),
           start_line=("integer", "First line to read. Default 1.")),
-    _spec("look_at", "Look at a picture or photo (jpg, png, webp), or read a PDF, scanned ones too.",
+    _spec("look_at", "Look at any photo or picture (jpg, png, heic, gif and nearly every other kind), watch any video (mp4, mov, mkv, avi and others) with what is "
+          "said in it, listen to a recording (mp3, wav, m4a and others), or read a PDF, scanned ones too.",
           ["path"], path=("string", "File path."),
-          question=("string", "What you want to know. Leave out to get all the text in it."),
+          question=("string", "What you want to know. Leave out to get all the text in it, or everything that happens in a video."),
           first_page=("integer", "For a PDF: page to start from. Default 1."),
           keep=("boolean", "True to also save the text to the library, so it can be found later.")),
     _spec("write_file", "Create a text file, or replace all of its contents.",
@@ -79,7 +80,7 @@ SPECS = [
           seconds=("integer", "Length, 15 to 90. Default 30."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
-          look=("string", "animated (default): moving drawings of what is said. photos: real photos."),
+          look=("string", "animated (default): people act it out in a cartoon. icons: simple moving pictures. photos: real photos."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
@@ -96,7 +97,11 @@ SPECS = [
                        "for, the surroundings, the light, and the style, such as photo, cartoon or oil painting. Put any "
                        "words that should be in the picture in quotes."),
           shape=("string", "square (default), tall or wide."),
-          file_name=("string", "Short, without an ending.")),
+          file_name=("string", "Short, without an ending."),
+          look_up=("string", "The name of a character, animal, thing or place that has to look like the real one, such as Pikachu or "
+                             "the Eiffel Tower. A picture of it is then found online and drawn from. Always use it for a character from "
+                             "an anime, game, film or book, and if the user wants a reference from the internet."),
+          look_up_from=("string", "What that character is from, such as the name of the anime.")),
     _spec("enlarge_picture", "Make an existing picture larger and sharper. Saves a new file next to it. Only when the user asks for it.",
           ["path"], path=("string", "File path."), times=("integer", "4 (default) or 2."),
           kind=("string", "photo (default), or drawing for drawings, cartoons, logos and anime.")),
@@ -158,7 +163,6 @@ WEB_SPECS = [
           topic=("string", "The topic, as specific as possible.")),
 ]
 
-PICTURES = (".jpg", ".jpeg", ".png", ".webp")
 PAGES = 5  # Of a PDF, in one go.
 COPY = ("Copy all the text in this picture exactly as written, line by line. Write nothing else. "
         "If there is no text, describe the picture in two sentences.")
@@ -292,7 +296,7 @@ class Toolbox:
     def read_file(self, path, start_line=1):
         raw = self._path(path).read_bytes()
         if b"\0" in raw[:4096]:
-            raise ValueError("This is not a text file. For pictures and PDFs use look_at.")
+            raise ValueError("This is not a text file. For photos, videos, sound and PDFs use look_at.")
         lines = raw.decode("utf-8-sig", "replace").splitlines()
         start = max(1, int(start_line))
         shown, used = [], 0
@@ -307,18 +311,28 @@ class Toolbox:
             text += f"\n[{len(lines)} lines in total. Continue with start_line={after}]"
         return guard.harmless(text, self.asked)
 
+    def as_png(self, source):
+        """A copy of a photo of some other kind, next to it, in a kind that every tool can use."""
+        target = self.free_name(source.stem + ".png")
+        target.write_bytes(media.Media(self).photo(source))
+        return target
+
     def look_at(self, path, question="", first_page=1, keep=False):
         target, kind = self._path(path), Path(path).suffix.lower()
         if keep and self.private:
             raise ValueError("Nothing is kept in a private chat. Leave out keep.")
         if not target.is_file():
             raise FileNotFoundError(f"There is no file {target}")
-        if kind in PICTURES:
-            text, more = self.looker(target.read_bytes(), question or COPY), ""
+        if kind in media.PHOTOS:
+            text, more = self.looker(media.Media(self).photo(target), question or COPY), ""
+        elif kind in media.VIDEOS + media.SOUNDS:
+            text, more = media.Media(self).watch(target, question), ""
+            if len(text) > LIMIT - 500:
+                text = self.reader(text[:40000], question or "What happens in it from start to end, and what is said? Give the times.")
         elif kind == ".pdf":
             text, more = self._read_pdf(target, question, max(1, int(first_page)))
         else:
-            raise ValueError("This can look at jpg, png, webp and pdf files. For text files use read_file.")
+            raise ValueError(f"This cannot open {kind or 'files without an ending'}. It opens photos, videos, sound and PDFs. For text files use read_file.")
         if not text.strip():
             raise RuntimeError("Nothing could be read from it.")
         if keep:
@@ -349,7 +363,8 @@ class Toolbox:
 
     def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
-            line = shorts.Line(self, self.asker, self.judge, temp)
+            maker = explain.Film if look == "animated" and not pictures.strip() else shorts.Line
+            line = maker(self, self.asker, self.judge, temp)
             folder, made, length = line.make(topic, min(shorts.MOST, max(15, int(seconds))), script.strip(),
                                             pictures.strip(), voice, look, music.strip() or "auto")
         self.made.append(folder / "video.mp4")
@@ -366,8 +381,18 @@ class Toolbox:
         return (f"Made a {length:.0f} second cartoon: {folder / 'video.mp4'}\nThe text to post with it is in post.txt.\nTitle: {made['title']}\n"
                 f"Story: {' '.join(l['say'] for l in made['lines'])}\n" + "\n".join(f"Tell the user: {note}" for note in film.notes))
 
-    def make_picture(self, prompt, shape="square", file_name=""):
-        made, work, card = paint.paint(self, prompt, shape.strip().lower() or "square")
+    def make_picture(self, prompt, shape="square", file_name="", look_up="", look_up_from=""):
+        shape, like, source = shape.strip().lower() or "square", None, ""
+        first, self.refused["no look up"] = self.refused.get("no look up") != self.turn, self.turn  # Ask for it once, not again and again.
+        if look_up.strip():
+            like, title, page, looks = likeness.find(self, look_up, look_up_from)
+            # Its name means nothing to the picture model. What it sees and reads does.
+            prompt = f"The same {'character' if look_up_from.strip() else 'subject'} as in the reference picture{f' ({looks})' if looks else ''}, in a new picture: {prompt}"
+            source = f"\nDrawn after a picture of {title} from {page or 'the internet'}. Tell the user that."
+        elif first and self.online and web.WANTED.search(self.asked):
+            raise ValueError("The user wants you to look online first. Call make_picture again, with who or what it shows in look_up "
+                             "and what that is from in look_up_from.")
+        made, work, card = paint.paint(self, prompt, shape, like)
         try:
             name = file_name.strip() or " ".join(re.findall(r"\w+", prompt)[:6])
             target = self.free_name(re.sub(r"\.(png|jpe?g|webp)$", "", name, flags=re.I) + ".png")
@@ -375,13 +400,15 @@ class Toolbox:
         finally:
             shutil.rmtree(work, ignore_errors=True)
         self.made.append(target)
-        return (f"Made the picture and showed it to the user: {target}"
+        return (f"Made the picture and showed it to the user: {target}{source}"
                 + ("" if card else "\nTell the user: no graphics card could be used, so it was slow and the picture is small."))
 
     def enlarge_picture(self, path, times=4, kind="photo"):
         source = self._path(path)
         if not source.is_file():
             raise FileNotFoundError(f"There is no file {source}")
+        if source.suffix.lower() in media.PHOTOS and source.suffix.lower() not in media.READY:  # Such as a photo from an iPhone.
+            source = self.as_png(source)
         made, work, wide, high = pictures.enlarge(self, source, int(times), kind.strip().lower() or "photo")
         try:
             target = self.free_name(f"{source.stem} larger{made.suffix}")

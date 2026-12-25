@@ -61,11 +61,11 @@ class WebTests(unittest.TestCase):
             calls.append(url)
             if "duckduckgo" in url:
                 return url, "text/html", '<div class="anomaly-modal">Select all ducks</div>'
-            if len(calls) < 3:
+            if len(calls) < 4:  # The second search service and then Wikipedia.
                 problem = web.WebError("Too many")
                 problem.wait = wait
                 raise problem
-            if len(calls) < 4:  # Busy too, but it looks like any other answer.
+            if len(calls) < 5:  # Busy too, but it looks like any other answer.
                 return url, "application/json", '{"error": {"code": "ratelimited", "info": "Try later."}}'
             return url, "application/json", '{"query": {"search": [{"title": "Oak"}]}}'
         with mock.patch.object(web, "fetch", fetch), mock.patch.object(web.time, "sleep") as sleep:

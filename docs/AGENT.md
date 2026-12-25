@@ -126,12 +126,17 @@ to YouTube and files you added. Files added in a private chat are left out, and 
 Spedicus closes. For small add-ons that come from Python's own shop the bar only moves back and
 forth, because that shop's program does not say how far it is.
 
-## Pictures and PDFs
+## Pictures, videos, sound and PDFs
 
 Press **Add file**, or drop a file on the page, and ask about it: *"What does this letter want from
-me?"* or *"Save this to the library."* It reads jpg, png, webp and PDF files, including scans and
-photos of text, using the same model it chats with. Nothing leaves your PC.
+me?"*, *"What happens in this video?"* or *"Save this to the library."* It uses the same model it chats with. Nothing leaves your PC.
 
+- **Photos:** jpg, png, webp, heic and heif (iPhone), avif, gif, bmp, tiff and most others.
+- **Videos:** mp4, mov, mkv, webm, avi, wmv, flv, mpg, 3gp and most others. It looks at up to 12 moments spread over the video, so it
+  can miss something short. It also writes down what is said, with times.
+- **Sound:** mp3, wav, m4a, flac, ogg and most others, up to the first hour. It writes down speech in English. It cannot judge music.
+- The first video installs the video editor (30 MB), and the first one with sound also what it needs to listen (see [Talk](#talk)), 670 MB.
+- 3D files do not work yet.
 - The first PDF installs a small reader (4 MB), which needs the internet once.
 - PDFs are read five pages at a time.
 - Check numbers that matter. It read our three test pictures without a mistake, but it can misread
@@ -150,7 +155,11 @@ should not be square. The picture appears in the chat and is saved in the curren
 - The program is [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), which runs
   Stable Diffusion and its successors. The model is FLUX.2 klein 4B, by the people who made Stable
   Diffusion. Its Apache 2.0 license lets you use the pictures for anything, also to earn money.
-- It refuses one thing: sexual pictures of children.
+- **A character, thing or place that must look right:** just name it, *"Draw Pikachu as a pirate"*, or add *"look online for a reference"*. It finds a
+  picture on the internet, looks at it and draws from it, and tells you which page it used. Characters from anime and manga come from
+  MyAnimeList, everything else from Wikipedia or the first pages a search finds. It is a new drawing, so small details can differ, and such
+  characters belong to their makers: think before you sell or post one.
+- It refuses sexual pictures of children and of characters it looked up, and it does not draw from photos of real people.
 
 ### Larger and sharper
 
@@ -196,11 +205,14 @@ animation, make the music and sounds, edit, and check the finished video. You ge
 the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
 folder.
 
-- **Animation:** each line shows what it talks about, such as an octopus swimming or hearts beating.
-  Things appear when they are mentioned, and a heart turns gray when the voice says that it stops.
-  They are drawn from shapes at full size, so the edges stay sharp.
-  The drawings are Google's free Noto emoji. Their maker has to be named, which `post.txt` does, so
+- **Story:** a video answers one question from start to end. Spedicus picks the question, leaves out what does not
+  help to answer it, and tells the steps in the order in which they happen. The voice takes its time, about 130 words a minute.
+- **Animation:** cartoon people act out every line on a stage: a farmer digs, a cook stirs, a worker pushes, in 24 places, with
+  a moving camera. He learned it from eight films with people, in `spedicus/agent/stage/films.json`, and follows the one that is most like yours.
+  You can add films of your own there, in the same form.
+- **Things** are Google's free Noto emoji, with a thick outline. Their maker has to be named, which `post.txt` does, so
   keep that part when you post. It cannot draw things that have no emoji.
+- **Only pictures that move:** ask for icons. Then there are no people, only the things that each line talks about.
 - **Facts:** every line is written from a sentence of a source. Then the lines, the title and the
   caption are checked one by one. One that adds something the sources do not say is written again, or
   left out. `facts.txt` shows what each line rests on. Spedicus does not post a video with
@@ -422,10 +434,11 @@ browser without one the answers are only on the screen.
 
 ## Internet
 
-Spedicus can search the web and read pages. No account or key is needed. Searches go to
-DuckDuckGo, or to Wikipedia if that does not answer, and those sites see the search words.
+Spedicus can search the web and read pages, about anything. Say *"look it up"* or *"search online"* and it has to. It also goes looking by
+itself if it would otherwise say that it does not know. No account or key is needed. Searches go to
+DuckDuckGo, or to Bing and Wikipedia if that does not answer, and those sites see the search words.
 DuckDuckGo sometimes decides a program is a robot and gives nothing. Spedicus then says so and has
-only Wikipedia, which is good for facts but not for news or prices. It can still read any page whose
+the other two. It can still read any page whose
 address you give it.
 Pages that need a login or a real browser will not work.
 
@@ -587,6 +600,9 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/guides.py`, `guides.json` | Looks up how-to guides |
 | `spedicus/agent/codecheck.py` | Looks for security holes in your code |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
+| `spedicus/agent/likeness.py` | Finds out online what somebody or something looks like, for a picture |
+| `spedicus/agent/media.py` | Opens nearly every kind of photo, video and sound |
+| `spedicus/agent/explain.py` | Has people act out a short video on the cartoon stage |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama, or to LocalAI |
 | `spedicus/agent/hardware.py` | Finds the graphics cards, how full and how warm they are, on Windows, Linux and Mac |

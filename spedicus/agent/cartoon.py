@@ -194,10 +194,10 @@ def rows(shape, least, most):
     return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
 
 
-def shot_form(things, done={}):
+def shot_form(things, done={}, people=PEOPLE, acts=ACTS, moves=MOVES):
     """What can be chosen for one picture, without what is used up."""
-    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", ACTS), ("h_thing_does", MOVES), ("k_camera", CAMERAS))}
-    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
+    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", acts), ("h_thing_does", moves), ("k_camera", CAMERAS))}
+    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=people, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
                 h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
 
 
@@ -441,6 +441,8 @@ class Cartoon(shorts.Line):
 
     # 1. The story
 
+    role, rules, shown, people, acts, moves = ROLE, DIRECT, SHOWN, PEOPLE, ACTS, MOVES  # What explain.py does differently.
+
     def story(self, idea, seconds):
         """Line by line: the one thing that makes trouble, what it wants, and what follows from what."""
         self.box.tell("1. Making up the story.")
@@ -633,11 +635,12 @@ class Cartoon(shorts.Line):
 
     def direct(self, lines, cast):
         """What is seen during each line."""
-        shape, shots, wearing = shot_form(cast), [], []
-        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
+        ways = {"people": self.people, "acts": self.acts, "moves": self.moves}
+        shape, shots, wearing = shot_form(cast, **ways), [], []
+        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in self.shown)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
         things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
-        role = f"{ROLE}\n\n{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
+        role = f"{self.role}\n\n{self.rules}\n\nExamples from another film:\n\n{examples}\n\nNow this one. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
@@ -651,7 +654,7 @@ class Cartoon(shorts.Line):
                           f"Now something else happens. Used up for now: {', '.join(sorted(set().union(*done.values()))) or 'nothing'}.")
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
-            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
+            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done, **ways))
             seen = shots[-1][0] if shots else None
             if seen and re.search(r"\bleft\b.*\ball night", lines[number - 2]["say"], re.I):
                 seen = {**seen, "night": False}  # What was out all night is found in the morning.
@@ -742,7 +745,7 @@ class Cartoon(shorts.Line):
         self.box.tell("5. Recording the voices.")
         cast = [VOICES[l["who"] if l["who"] in VOICES else "thing"] if l["who"] != "narrator" else (voice, 1) for l in lines]
         job = self.temp / "voice.json"
-        job.write_text(json.dumps({"voice": voice, "speed": 1.08, "cast": cast, "lines": [l["say"] for l in lines]}), encoding="utf-8")
+        job.write_text(json.dumps({"voice": voice, "speed": shorts.SPEED, "cast": cast, "lines": [l["say"] for l in lines]}), encoding="utf-8")
         spoken = json.loads(addons.work(self._addon("voice"), "voice", job, self.temp, stopping=self.box.stopping))
         if (length := sum(v["lasts"] + shorts.GAP for v in spoken)) > shorts.MOST:
             raise shorts.ShortError(f"The story takes {length:.0f} seconds to say, and the most is {shorts.MOST}.")

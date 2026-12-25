@@ -44,7 +44,14 @@ function bounds(d){let a=1e9,b=1e9,e=-1e9,f=-1e9;for(const q of d){const r=(q.ti
 const facing=d=>d.find(q=>/^(head|face)$/i.test(q.part||''))||[...d].sort((p,q)=>q.w*q.h-p.w*p.h)[0];
 // (x,y) = the middle of its foot; at s = 1 its longest side is 400
 let NOW={};
-function thing(d,x,y,s,o={}){if(!d||!d.length)return;const b=bounds(d),k=400/Math.max(b.w,b.h),T=o.T||0,q=o.squash||0;
+// Artwork from elsewhere, {art: address}, gets the same thick outline as everything here, and is kept ready to be drawn.
+async function outline_art(d){const i=new Image();i.src=d.art;await i.decode();const z=720,m=24,g=(w=z+2*m)=>Object.assign(document.createElement('canvas'),{width:w,height:w}),a=g(),b=g(),A=a.getContext('2d'),B=b.getContext('2d');
+  A.drawImage(i,m,m,z,z);const p=A.getImageData(0,0,a.width,a.width).data;let x0=1e9,y0=1e9,x1=0,y1=0;for(let y=0;y<a.width;y+=2)for(let x=0;x<a.width;x+=2)if(p[(y*a.width+x)*4+3]>40){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  let n=0,m3=[0,0,0];for(let i=0;i<p.length;i+=404)if(p[i+3]>200){n++;for(const j of[0,1,2])m3[j]+=p[i+j]}
+  const S=g(),Q=S.getContext('2d');Q.drawImage(a,0,0);Q.globalCompositeOperation='source-in';Q.fillStyle=INK;Q.fillRect(0,0,S.width,S.width);for(let k=0;k<20;k++)B.drawImage(S,14*Math.cos(k/20*TAU),14*Math.sin(k/20*TAU));B.drawImage(a,0,0);
+  d.tone=`rgb(${m3.map(v=>Math.round(v/(n||1)))})`;d.pic=b;d.box=[Math.max(0,x0-15),Math.max(0,y0-15),x1-x0+30,y1-y0+30]}
+function thing(d,x,y,s,o={}){if(d&&d.pic){const q=o.squash||0,[a,b,w,h]=d.box,k=400/Math.max(w,h);return G(x,y,s,o.r||0,()=>{c.scale(1+q*.22,(1-q*.22)*(o.flat??1));c.drawImage(d.pic,a,b,w,h,-w*k/2,-h*k,w*k,h*k)})}
+  if(!d||!d.length)return;const b=bounds(d),k=400/Math.max(b.w,b.h),T=o.T||0,q=o.squash||0;
   G(x,y,s,o.r||0,()=>{c.scale(1+q*.22,(1-q*.22)*(o.flat??1));c.scale(k,k);c.translate(-b.x,-b.foot);d.forEach(shape);
     if(o.alive){const f=facing(d),m=FEEL[o.feels]||FEEL.calm,z=Math.min(f.w,f.h)/210;G(f.x,f.y-f.h*.04,z,0,()=>{const L=o.look||[.3*wob(T,.3),0],wide=m.eyes=='wide',blink=(T+.9)%2.7<.12;
       for(const e of[-1,1]){if(blink)P(null,9,()=>{c.moveTo(e*40-24,0);c.quadraticCurveTo(e*40,14,e*40+24,0)});else{el(e*40,0,wide?36:30,wide?42:34,'#fff',8);el(e*40+L[0]*12,L[1]*12+2,wide?11:15,wide?11:15,INK,0);el(e*40+L[0]*12-4,L[1]*12-4,4,4,'#fff',0)}
@@ -79,7 +86,7 @@ function armchair(x,y,s,seat,f){const h=seat-450;G(x,y,s,0,()=>{ground(0,0,260);
 const giftbox=(x,y,s,r=0)=>G(x,y,s,r,()=>{rr(-90,-140,180,140,12,'#ff7ab0',10);rr(-104,-176,208,56,12,'#ff9fc8',10);rr(-18,-176,36,176,0,'#ffd83b',7);for(const e of[-1,1])P('#ffd83b',8,()=>{c.moveTo(0,-176);c.bezierCurveTo(e*20,-260,e*110,-250,e*84,-196);c.quadraticCurveTo(e*50,-172,0,-176)})});
 const lens=(x,y,T)=>{limb(x,y+110,x+34,y+230,0,24,'#7a4a34');el(x,y,92,92,'rgba(214,242,255,.55)',18);line(9,()=>c.arc(x,y,68,3.4,4.4),'#ffffff')};
 // Arms for a thing that has to act: from its sides to where its hands are, [x, y, bend, hand], in the color of its body, with white gloves.
-const size=d=>{const b=bounds(d),k=400/Math.max(b.w,b.h);return[b.w*k,b.h*k]};
+const size=d=>{const b=d.pic?{w:d.box[2],h:d.box[3]}:bounds(d),k=400/Math.max(b.w,b.h);return[b.w*k,b.h*k]};
 const stand=(x,y,w)=>G(x,y,1,0,()=>{DARK=NOW.night?1:0;(STAND[ON[NOW.place]||'table'])(w);DARK=0});
 function rubber(d,x,y,S,hands){const[w,h]=size(d),big_=[...d].sort((p,q)=>q.w*q.h-p.w*p.h)[0],z=cl(S,.6,1.5);hands.forEach((q,i)=>{if(!q)return;const e=q[4]||(i?1:-1),X=x+e*w*S*.36,Y=y-h*S*.42,[ax,ay,n,k]=q,mx=(X+ax)/2+(ay-Y)*n,my=(Y+ay)/2-(ax-X)*n,r=Math.atan2(ay-my,ax-mx);
   limb(X,Y,ax,ay,n,30*z,TONE(big_.color,-.1));G(ax,ay,1.12*z,0,()=>hand(0,0,r,k||'rest',-e,'#ffffff'))})}
@@ -117,6 +124,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
   if(td=='falls'){const f=cl((u+.42)/.42);y=mix(-250,by,f*f);r=(1-f)*1.2;q=u<0?-.6*f:1.5*hit(t,e,.35)}
   if(td=='flies in'){const f=out(at(t,e-.3,.6));x=mix(1700,x,f);y=mix(y-500,y,f)+(f<1?0:16*wob(T,1));r=.5*(1-f);stands=false}
   if(td=='grows'){S*=mix(.35,1.35,g);q=.5*k+.7*ready}
+  if(d&&d.pic&&who&&!giant&&!held&&!close)S=Math.min(S,470/dw); // Artwork must not run off the edge.
   if(td=='shrinks')S*=mix(1.2,.32,io(at(t,e,.5)));
   if(td=='swallows'){gulp=cl((u+.45)/.35)*(1-cl((u-.35)/.2));const full=on?back(cl((u-.45)/.35)):0;S*=1+.3*full;q=.8*full*Math.abs(wob(T,1.6))*.4}
   if(td=='shakes'){x+=(on?16:4)*wob(T,14);r=.08*wob(T,11)}
@@ -240,7 +248,7 @@ function play(s,book){return(t,T,p,w)=>{NOW=s;if(s.end)return goodbye(s,t,T,p);
     G(278,Y-128,.98,-.2+.02*wob(T,.35),()=>head(0,0,1,{...face,eyes:on&&(s.feels=='scared'||s.feels=='surprised')?'wide':'shut',mouth:on&&s.feels=='scared'?'scream':'o',brow:null,sweat:0,t:T},L));
     P('#4a7be0',11,()=>{c.moveTo(396,Y+130);c.quadraticCurveTo(390,Y-60-br,560,Y-66-br);c.quadraticCurveTo(700,Y-80-br,820,Y-30);c.quadraticCurveTo(1030,Y-26,1060,Y+60);c.lineTo(1060,Y+260);c.quadraticCurveTo(720,Y+292,396,Y+250);c.closePath()});P('#bcd8ff',9,()=>{c.moveTo(396,Y+130);c.quadraticCurveTo(390,Y-60-br,500,Y-66-br);c.quadraticCurveTo(470,Y+60,486,Y+262);c.lineTo(396,Y+250);c.closePath()});for(let i=0;i<5;i++)star(600+i*96,Y+70+(i%2)*90,26,'#7fa8ff',.2*i);limb(420,Y+20,580,Y+24-br,-.2,44,L.top);hand(590,Y+24-br,0,'rest',1,L.skin||SKIN);if(!(on&&s.feels=='scared'))zzz(330,Y-330,T)}
   function drawThing(){const o={T,gulp,alive:s.alive,feels:s.thing_feels||'calm',talk,r,squash:q,flat:flat_,...(td=='sits in your chair'||td=='hides behind'?{look:[-.9,.1]}:{})};
-    if(stink)smoke(x,y-300*S,T,7,'#8fbf3a',.9);if(puddle)el(x,by,260*S*puddle,34*puddle,d[0].color);
+    if(stink)smoke(x,y-300*S,T,7,'#8fbf3a',.9);if(puddle)el(x,by,260*S*puddle,34*puddle,d.pic?d.tone:d[0].color);
     if(boom>=0){if(boom<.9){ball(x,y-190*S,(120+330*out(boom/.5))*S*.75,T);}smoke(x,y-100,T,8,'#4a4458',1.4)}
     if(td=='breaks'&&on)d.forEach((h,i)=>{const v=rnd(i)*TAU,o2={...h};G(x+Math.cos(v)*u*620,y-180*S+Math.sin(v)*u*500+u*u*900,S*.9,u*6*(i%2?1:-1),()=>shape({...o2,x:0,y:0}))});
     if(does=='throws'&&on&&held)for(let i=1;i<4;i++)line(16-i*3,()=>{c.moveTo(x-i*90,y-120+i*34);c.lineTo(x-i*90-90,y-120+i*34+40)},'#ffffff');
@@ -259,4 +267,4 @@ function goodbye(s,t,T,p){cam(540,800,1+.06*io(p),0,T);PLACES.nowhere(T,0,0);guy
   big(s.end,540,640,Math.min(110,1500/Math.max(5,s.end.length))*g,'#fff');const b=1+.05*wob(T,1.5)-.12*hit(t,.7,.3);if(s.end!='SUBSCRIBE')G(540,790,b,0,()=>{rr(-270,-62,540,124,62,'#e8432e',12);big('SUBSCRIBE',0,4,72,'#fff')});vig(.2)}
 // ---- a sheet from the sketchbook, for looking at it ----
 function sheet(d,alive){flat();c.fillStyle='#ffffff';c.fillRect(0,0,W,H);thing(d,540,1300,2.1,{T:0,alive,feels:'calm'})}
-window.open_=async job=>{SHOTS.length=0;for(const s of job.shots)if(s.picture){const i=new Image();i.src=s.picture;await i.decode();PICTURES[s.picture]=i}job.shots.forEach((s,i)=>{s.number=i;SHOTS.push(play(s,job.book))});start(job.timeline)};
+window.open_=async job=>{SHOTS.length=0;for(const d of Object.values(job.book||{}))if(d.art)await outline_art(d);for(const s of job.shots)if(s.picture){const i=new Image();i.src=s.picture;await i.decode();PICTURES[s.picture]=i}job.shots.forEach((s,i)=>{s.number=i;SHOTS.push(play(s,job.book))});start(job.timeline)};

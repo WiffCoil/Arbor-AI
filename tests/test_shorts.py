@@ -220,6 +220,9 @@ Honey production has beginnings in prehistoric times. Short one."""
                 return picks.pop(0)
             if shape is shorts.ASKS:
                 return {"question": "Why does honey never spoil?"}
+            if shape is shorts.ORDER:
+                self.ordering = request
+                return {"a_steps": "", "b_order": list(getattr(self, "order", []))}
             if shape is shorts.ODD:
                 return {"odd": odd.pop(0) if odd else []}
             if shape is shorts.LINE:
@@ -252,6 +255,15 @@ Honey production has beginnings in prehistoric times. Short one."""
         self.assertTrue(report.startswith(shorts.CONFIRMED))
         self.assertIn("OK: Bees make it from flower nectar.\n    Honey, https://honey.example: Honey is made by bees", report)
         self.assertNotIn("Humans", report)
+
+    def test_steps_are_told_in_the_order_in_which_they_happen(self):
+        line, _ = self.teller([], {})
+        lines = [{"say": s} for s in ("It is eaten.", "It is baked.", "It is mixed.")]
+        self.order = [3, 2, 1]
+        self.assertEqual([l["say"] for l in line.ordered("How?", lines)], ["It is mixed.", "It is baked.", "It is eaten."])
+        self.assertIn("2. It is baked.", self.ordering)
+        self.order = [3, 3, 1]  # Not an order.
+        self.assertEqual(line.ordered("How?", lines), lines)
 
     def test_the_lines_answer_one_question_and_follow_on(self):
         says = {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
@@ -442,12 +454,10 @@ Honey production has beginnings in prehistoric times. Short one."""
         self.box.asker, self.box.judge = lambda role, request, shape, notes="", steady=True: answers.get(
             id(shape)) or dict.fromkeys(shape["required"], "tea"), None
         with mock.patch.object(web, "search", side_effect=web.WebError("no")), mock.patch.object(web, "read", side_effect=web.WebError("no")):
-            text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.")
+            text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.", look="icons")
         folder = self.box.folder / "Shorts" / "Tea a testtry"
         self.assertGreater((folder / "video.mp4").stat().st_size, 50_000)
         self.assertEqual(self.box.made, [folder / "video.mp4"])
-        if os.environ.get("SPEDICUS_SAMPLE"):  # So that a person can look at it.
-            shutil.copy(folder / "video.mp4", os.environ["SPEDICUS_SAMPLE"])
         self.assertIn("#teatime", (folder / "post.txt").read_text(encoding="utf-8"))
         self.assertEqual((folder / "script.txt").read_text(encoding="utf-8"),
                          "Tea is old.\nPeople drink it hot, or cold.\n")

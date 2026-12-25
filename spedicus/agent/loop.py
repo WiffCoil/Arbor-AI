@@ -10,7 +10,7 @@ import threading
 from collections import Counter
 from pathlib import Path
 
-from . import guard, personality, progress
+from . import guard, personality, progress, web
 from .llm import ModelError
 from .tools import NOTHING, SHELL, WINDOWS
 
@@ -21,6 +21,7 @@ AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it 
          "Find the mistake in it, then do it a different way.]")
 # Tools that change nothing. A claim to have changed something needs another one to have worked.
 HARMLESS = LOOKING | {"math", "web_search", "read_page", "look_at"}
+ONLINE_TOOLS = {"web_search", "read_page", "study", "find_guide", "make_picture", "make_short", "make_cartoon", "run_command", "run_python"}
 CLAIM = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written|"
                    r"deleted|removed|moved|renamed|edited|updated|changed|fixed|copied|sorted|organi[sz]ed|added)\b"
                    r"[^.!?\n]{0,80}?(?:\bfiles?\b|\bfolders?\b|\bscripts?\b|\blibrary\b|[\w-]\.[a-z]\w{1,4}\b)", re.I)
@@ -33,6 +34,12 @@ MISSING = ("[Automatic check, not from the user: you said you made {0}, but it i
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
 LONG = {"study", "look_at", "make_short", "make_cartoon", "make_picture", "enlarge_picture", "find_things", "make_page", "find_guide", "check_code", "post_video"}  # Tools that say how they are getting on.
+LOOK_ONLINE = ("[Automatic check, not from the user: the user asked you to use the internet, and you have not done that. You are connected. "
+               "Use web_search and then read_page now, or make_picture with look_up for a picture. If that is not what they meant, just say your answer again.]")
+UNSURE = re.compile(r"\b(I (do not|don['\u2019]t|didn['\u2019]t) (actually |really )?(know|have (any |specific |enough |reliable |current |up-to-date )*(information|knowledge|details|data))|I['\u2019]?m not (sure|certain|familiar|aware)|"
+                    r"I am not (sure|certain|familiar|aware)|my (training|knowledge)|I (cannot|can['\u2019]t) (access|browse|look|search|check))\b", re.I)
+FIND_OUT = ("[Automatic check, not from the user: you said that you do not know or are not sure, but you have the whole internet. If it is something that can be "
+            "looked up, use web_search and then read_page now, and answer from what you find. If only the user can know it, just say your answer again.]")
 PROTOCOL = """{0} leakage detected. Safety protocol 10 initiated.
 {1} I have stopped what I was doing and am turning myself off. \
 Start Spedicus again when you are ready."""
@@ -71,9 +78,9 @@ Today: {today}"""
 
 KNOWLEDGE = """What you learned in training is out of date and has gaps. The user's library may \
 hold better answers: use search_library when it could."""
-ONLINE = """ You are connected to the internet: for news, prices, versions, \
+ONLINE = """ You are connected to the internet, so never say that you cannot look something up. For news, prices, versions, \
 or facts you are unsure of, use web_search and then read_page. Say which site a fact came from. \
-When asked to learn or study a topic, use study."""
+When asked to learn or study a topic, use study. To draw a character or a real thing, use make_picture with look_up: it finds a picture online by itself."""
 OFFLINE = " You have no internet access. If you do not know, say so."
 
 READER = f"""You read text for someone and answer their question about it.
@@ -299,8 +306,12 @@ class Agent:
             text += f"\n\n{self.mind}"
         return {"role": "system", "content": text}
 
-    def _doubt(self, text, changed, used):
+    def _doubt(self, text, changed, used, looked=True):
         """What to tell the model if it says it did something that did not happen."""
+        if not looked and self.toolbox.online and web.WANTED.search(self.toolbox.asked):
+            return LOOK_ONLINE
+        if not looked and self.toolbox.online and UNSURE.search(text):
+            return FIND_OUT
         if not changed:
             return CHECK if CLAIM.search(text) else None
         for name in MADE.findall(text):
@@ -384,7 +395,7 @@ class Agent:
 
     def _work(self, think):
         stopping = self.toolbox.stopping
-        trouble = silent = checked = changed = False
+        trouble = silent = checked = changed = looked = False
         done, used = Counter(), ""
         for _ in range(MAX_STEPS):
             if stopping.is_set():
@@ -423,7 +434,7 @@ class Agent:
             if not calls:
                 if not reply["content"].strip():
                     yield {"type": "error", "text": "The model gave an empty reply. Try asking again."}
-                elif not checked and (problem := self._doubt(reply["content"], changed, used)):
+                elif not checked and (problem := self._doubt(reply["content"], changed, used, looked)):
                     checked = trouble = True
                     self.messages.append({"role": "user", "content": problem})
                     yield {"type": "check"}
@@ -456,6 +467,7 @@ class Agent:
                         self.shown.append({"role": "file", **file})
                         yield {"type": "file", **file}
                 trouble = trouble or not worked
+                looked = looked or name in ONLINE_TOOLS  # Also if it failed: then it can say so.
                 if worked and (name not in HARMLESS or args.get("keep")):
                     changed = True
                     if name not in ("run_command", "run_python"):  # Those can work and still make nothing.
