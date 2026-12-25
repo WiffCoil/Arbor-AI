@@ -142,7 +142,7 @@ def built(text):
 class Film(cartoon.Cartoon):
     """One film. The steps before the camera are those of any other short video."""
     role, rules, shown, people, acts, moves, places = ROLE, DIRECT, FILMS["making"]["lines"], PEOPLE, ACTS, MOVES, PLACES
-    ending, solid, together, question, steps, cover = cartoon.ENDING, True, 2, "", "", None
+    ending, solid, together, question, steps, cover, by_heart = cartoon.ENDING, True, 2, "", "", None, True
 
     def script(self, topic, seconds, words=""):
         kind = self.ask(ROLE, f"A short film will be about: {topic}\n\nWhat kind of story is that?", KIND)["kind"]
@@ -207,7 +207,7 @@ class Film(cartoon.Cartoon):
                 checked.append((end, proof))
         if len(lines) < max(4, count * 0.6):
             self.question = self.steps = ""
-            return super().tell(topic, seconds, facts)
+            return super().tell(topic, seconds, facts) if facts else None
         script = {"title": " ".join(pack["d_title"].split()).strip('."')[:100], "caption": pack["e_post"].strip(), "hashtags": pack["f_hashtags"], "lines": lines}
         for part, instead in (("title", lines[0]["say"].rstrip(".")[:100]), ("caption", f"{lines[0]['say']} {self.question}")):
             proof = self.holds(script[part])[0] if script[part] else None

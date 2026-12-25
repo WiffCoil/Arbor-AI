@@ -112,6 +112,13 @@ class ExplainTests(Base):
         film, script, asked = self.story(says, {*says, end}, again=end)
         self.assertEqual([l["say"] for l in script["lines"]], [says[0], "So how is chocolate made?", *says[2:], end])
 
+    def test_it_is_a_story_without_sources_too(self):
+        says = ["You bite into a cocoa bean, and it is bitter.", "Who would eat that?", "But farmers dry the beans in the sun.", "Now the beans go into bags.", "So a bitter bean becomes your chocolate."]
+        film, _, _ = self.story(says, {*says})
+        film.sources = film.whole = []
+        with mock.patch.object(film, "research", lambda *args: ""), mock.patch.object(film, "write", side_effect=AssertionError("the old way")):
+            self.assertEqual([l["say"] for l in shorts.Line.script(film, "chocolate", 25)["lines"]], says)
+
     def test_the_lines_of_a_story_are_told_apart(self):
         film = self.film()
         long = "The warm milk goes into a round copper kettle, where a farmer stirs it slowly for an hour. Then the curds sink to the bottom, and somebody cuts them with a wire harp."
