@@ -100,6 +100,10 @@ Each line uses another fact.
 - "post" is one or two sentences to post with the video, which say only what the lines say."""
 
 
+VOICES = """alloy aoede bella heart jessica kore nicole nova river sarah sky adam echo eric fenrir liam michael onyx puck santa alice emma isabella lily daniel
+fable george lewis dora alex siwis sara nicola""".split()
+
+
 class ShortError(Exception):
     pass
 
@@ -846,10 +850,16 @@ class Line:
         (folder / "script.txt").write_text("\n".join(l["say"] for l in script["lines"]) + "\n", encoding="utf-8")
         return folder
 
-    def make(self, topic, seconds, words, place, voice, look="animated", music="auto"):
-        self.music, self.topic = music, topic
+    def known(self, voice, music):
+        """Before the work begins, not after minutes of writing."""
         if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
             raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
+        if re.sub(r"^[a-z]{2}_", "", voice.lower()) not in VOICES:
+            raise ShortError(f"There is no voice called {voice}. Choose from: {', '.join(VOICES)}")
+
+    def make(self, topic, seconds, words, place, voice, look="animated", music="auto"):
+        self.music, self.topic = music, topic
+        self.known(voice, music)
         # First, so that hours of writing are not lost because a part cannot be fetched.
         for part in ("video", "voice", *(["scenes"] if look != "photos" else [])):
             self._addon(part)
