@@ -374,6 +374,8 @@ def open_to(line, cast, before, trouble=""):
             left["m_shout"] = [""]  # Big letters over every picture are only noise.
     elif place_of(say):
         left["b_place"] = [place_of(say)]
+    else:
+        left["b_place"] = [place for place in PLACES if place != "nowhere"]  # The story stays there, so it has to be a real place.
     return left
 
 
