@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -20,6 +21,7 @@ STAGE = Path(__file__).with_name("stage")
 FILES = {"index.html": "text/html", **dict.fromkeys(("stage.js", "rooms.js", "play.js", "three.js", "solid.js", "things.js", "world.js", "act.js"), "text/javascript")}
 # How the browser reaches the graphics card for solid films. Where that fails, it draws them without one, which takes longer.
 CARD = {"win32": ["--enable-gpu", "--use-angle=d3d11"], "darwin": ["--enable-gpu", "--use-angle=metal"]}.get(sys.platform)
+QUIET = 180  # Seconds without a new picture after which something is wrong. The first one takes longest.
 NO_CARD = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 
 
@@ -85,7 +87,7 @@ def main(addon, job, ffmpeg, out):
     ways = [way for way in (CARD, NO_CARD) if way] if job.get("solid") else [[]]
     for way in ways:
         trouble.clear()
-        draw(program, way, parts, f"http://127.0.0.1:{server.server_port}/{secret}/index.html", trouble, finished)
+        draw(program, way, parts, f"http://127.0.0.1:{server.server_port}/{secret}/index.html", trouble, finished, came)
         if not trouble:
             break
         if came or way is ways[-1]:
@@ -96,7 +98,7 @@ def main(addon, job, ffmpeg, out):
             sys.exit("The cartoon could not be saved.")
 
 
-def draw(program, way, parts, page, trouble, finished):
+def draw(program, way, parts, page, trouble, finished, came=()):
     """Open the page in as many browsers as there are parts, and wait until all of them are done or one has trouble."""
     browsers = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
@@ -106,10 +108,16 @@ def draw(program, way, parts, page, trouble, finished):
                     [str(program), "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", "--no-proxy-server", *way, *(["--ignore-gpu-blocklist"] if way else []),
                      f"--user-data-dir={temp}/{n}", *(["--no-sandbox"] if sys.platform == "linux" else []), f"{page}#{n}/{parts}"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            seen, since = len(came), time.monotonic()
             for _ in range(parts):
                 while not finished.acquire(timeout=2):
+                    if len(came) > seen:
+                        seen, since = len(came), time.monotonic()
                     if any(b.poll() is not None for b in browsers):
                         trouble.append("the drawing browser stopped by itself")
+                        break
+                    if time.monotonic() - since > QUIET:
+                        trouble.append("the drawing browser did not draw anything for three minutes")
                         break
                 if trouble:
                     break

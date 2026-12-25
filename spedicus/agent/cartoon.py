@@ -738,7 +738,9 @@ class Cartoon(shorts.Line):
     def stage(self, job, out):
         file = self.temp / "stage.json"
         file.write_text(json.dumps(job), encoding="utf-8")
-        addons.work(self._addon("stage"), "stage", file, self._program(), out, stopping=self.box.stopping)
+        # As long as pictures come, it may go on: a long film without a graphics card takes its time. The worker stops by itself when none come.
+        pictures = round(job["timeline"][-1]["end"] * job["rate"]) if "timeline" in job else 0
+        addons.work(self._addon("stage"), "stage", file, self._program(), out, stopping=self.box.stopping, timeout=600 + 10 * pictures)
 
     # 5. Voices, filming and sound
 
