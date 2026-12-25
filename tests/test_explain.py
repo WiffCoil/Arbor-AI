@@ -142,9 +142,11 @@ class ExplainTests(Base):
 
     def test_the_words_on_the_first_picture_come_from_the_film(self):
         film = self.film()
-        for made, shown in ((("never", "eat the bean!"), ["NEVER", "EAT THE BEAN"]), (("deadly", "bean"), None), (("", "bean"), None), (("bean " * 5, "bean"), None)):
+        itself = ["WHY SHOULD NOBODY", "EAT A RAW BEAN?"]
+        for made, shown in ((("never", "eat the bean!"), ["NEVER", "EAT THE BEAN"]), (("deadly", "bean"), itself), (("", "bean"), itself), (("bean " * 5, "bean"), itself)):
             film.ask = lambda *args, made=made: dict(zip(("a_top", "b_bottom"), made))
-            self.assertEqual(film.covered("Why should nobody eat a raw bean?", "It is bitter."), shown)
+            self.assertEqual(film.covered("Why should nobody really eat a raw bean?", "It is bitter."), shown)
+        self.assertIsNone(film.covered("Why should absolutely nobody in the whole wide world eat a raw bean?", "It is bitter."))
 
     def test_what_is_inside_is_cut_open_and_gets_its_name(self):
         film = self.film()

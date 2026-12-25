@@ -260,12 +260,16 @@ class Film(cartoon.Cartoon):
         return text.replace(shorts.CONFIRMED, CHECKED, 1) if any(result["where"] == COMMON for _, result in self.checked) else text
 
     def covered(self, question, first):
-        """The two short lines on the first picture, made of words that the film says anyway, or None."""
+        """The two short lines on the first picture, made of words that the film says anyway, the question itself if he finds none, or None."""
         made = self.ask(ROLE, COVER.format(question=question, first=first), cartoon.form(a_top=str, b_bottom=str))
         cover = [" ".join(re.sub(r"[^\w '%$-]", "", made[k]).split()).upper() for k in ("a_top", "b_bottom")]
         said = {w[:5] for w in shorts.bare(f"{question} {first}").split()}
         fits = all(c and len(c) <= 18 for c in cover) and all(w in AS_SAID or w in ("never", "not", "this") or w[:5] in said for w in shorts.bare(" ".join(cover)).split())
-        return cover if fits else None
+        if fits:
+            return cover
+        asked = question.upper().replace(" ACTUALLY", "").replace(" REALLY", "").split()
+        halves = [[" ".join(asked[:n]), " ".join(asked[n:])] for n in range(1, len(asked))]
+        return min((h for h in halves if max(map(len, h)) <= 18), key=lambda h: abs(len(h[0]) - len(h[1])), default=None)
 
     def props(self, lines):
         """{name: {"alive", "looks"}} and their pictures in self.drawn. Only what could be fetched is in it."""
