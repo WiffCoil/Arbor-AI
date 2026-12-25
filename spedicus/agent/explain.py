@@ -331,7 +331,7 @@ class Film(cartoon.Cartoon):
                 return ""
             try:
                 entry = self.words.learn(word, self.question or self.topic)
-                if not entry or not entry["thing"]:
+                if not entry or not entry["seen"]:  # An idea, or nobody has a picture of it.
                     return ""
                 name = entry["word"]
                 if name not in cast:

@@ -221,7 +221,7 @@ folder.
   named, which `post.txt` does, so keep that part when you post.
 - **Things he does not know** he looks up: what the word means, and a real picture of it. He keeps both in his book of words, and draws his own version, which he
   uses again in later videos. That needs the picture model (5 GB, once). A video gets up to 3 new things, or 1 without a graphics card, because one drawing then takes
-  about 10 minutes. If a thing cannot be found, it is left out. Nothing else is shown in its place.
+  about 10 minutes. If no picture shows just that thing, it is left out and looked for again the next time. Nothing else is shown in its place.
 - **More films to learn from:** `spedicus/agent/stage/films.json` has eight, and Spedicus follows the one that is most like yours.
   You can add films of your own there, in the same form.
 - **Only pictures that move:** ask for icons. Then there are no people, only the things that each line talks about.

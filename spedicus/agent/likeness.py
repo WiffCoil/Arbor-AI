@@ -29,6 +29,8 @@ QUESTION = """This picture was found online for: {}.
 - "b_looks": describe what can be seen of it, for a painter who cannot see the picture, in at most 50 words: hair and its color, eyes, face, \
 clothes and their colors, what it carries. For a thing or place: its form, colors and parts. No names, no story, nothing about the background.
 - "c_several": true if it shows a group or several different characters, false if it shows one."""
+SHOWS = """
+- "d_shows": what this is a picture of. {}"""
 NAMED = {"type": "object", "additionalProperties": False, "required": ["a_shows", "b_title", "c_name"], "properties": {
     "a_shows": {"type": "string", "maxLength": 80}, "b_title": {"type": "string", "maxLength": 60}, "c_name": {"type": "string", "maxLength": 60}}}
 WHO = """A picture is described like this: "{}"
@@ -110,11 +112,16 @@ def _wikipedia(name, source, draw=True):
 
 def _pictures(name, source):
     """A search for pictures, with its filter for adult ones on. Each is tried where it is, and then as the small copy that the search has."""
-    page = web.patient_fetch(PICTURES + quote_plus(f"{name} {source}".strip()))[2]
-    for found in re.findall(r'\bm="(\{&quot;[^"]*\})"', page)[:20]:
-        one = json.loads(html.unescape(found))
+    fit = []
+    for more in ("", " photo"):  # At times it answers with something else altogether, such as greeting cards. Other words help.
+        page = web.patient_fetch(PICTURES + quote_plus(f"{name} {source}".strip() + more))[2]
+        ones = [json.loads(html.unescape(found)) for found in re.findall(r'\bm="(\{&quot;[^"]*\})"', page)[:20]]
+        fit = [one for one in ones if words(name) & words(html.unescape(one.get("t") or ""))]
+        if fit:
+            break
+    for one in fit:
         title, small = html.unescape(one.get("t") or ""), one.get("turl") or ""
-        if not words(name) & words(title) or "explicit" in small or "//storage.googleapis.com/" in one.get("purl", ""):  # Those pages are advertising.
+        if "explicit" in small or "//storage.googleapis.com/" in one.get("purl", ""):  # Those pages are advertising.
             continue
         # Its main address has the same copies. Only now, because the old address says which ones are for adults.
         for address in (one.get("murl"), re.sub(r"^https?://[\w.]+\.bing\.net/", "https://www.bing.com/", small)):
@@ -137,9 +144,10 @@ def _anywhere(name, source):
             yield title, urljoin(address, html.unescape(shown[1])), address
 
 
-def find(box, name, source="", draw=True, character=True):
+def find(box, name, source="", draw=True, character=True, thing="", means="", within=""):
     """Returns (picture, its title, where it is from, how it looks in words). draw: whether something is made from it, or it is only shown.
-    character: whether it may be one from an anime."""
+    character: whether it may be one from an anime. thing: the picture must show this and nothing bigger, so no open fridge for its compressor;
+    means: what it is. within: the bigger thing that it is a part of."""
     if not box.online:
         raise LikenessError("Spedicus was started offline, so it cannot look anything up.")
     name, source = " ".join(name.split()), " ".join(source.split())
@@ -150,6 +158,10 @@ def find(box, name, source="", draw=True, character=True):
         raise LikenessError("Say who or what to look up.")
     box.tell(f"Looking up online what {name} looks like.")
     trouble, tries, seen, spare, people = [], 0, set(), None, False
+    form, ask_too = LOOK, ""
+    if thing:
+        form = {**LOOK, "required": [*LOOK["required"], "d_shows"], "properties": {**LOOK["properties"], "d_shows": {"enum": [thing, *([within] if within else []), "something else"]}}}
+        ask_too = SHOWS.format(f'"{thing}" means here: {means}' if means else "")
     for place, ask in (*([("MyAnimeList", _anime)] if character else []), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("Picture search", _pictures), ("Search", _anywhere)):
         if tries >= TRIES:
             break
@@ -159,7 +171,7 @@ def find(box, name, source="", draw=True, character=True):
                     raise RuntimeError("Stopped by the user.")
                 if tries >= TRIES:
                     break
-                if (title, page) in seen:  # It has this one, only not as the small copy.
+                if (title, page) in seen or thing and not any(said.startswith(word) for word in words(thing) for said in words(title)):  # It has this one, only not as the small copy.
                     continue
                 tries += 1
                 try:
@@ -170,15 +182,17 @@ def find(box, name, source="", draw=True, character=True):
                 seen.add((title, page))
                 if not (draw and box.judge):
                     return picture, title, page, ""
-                look = box.judge(picture, QUESTION.format(f"{title}, {source}".strip(", ")), LOOK)
+                look = box.judge(picture, QUESTION.format(thing or f"{title}, {source}".strip(", ")) + ask_too, form)
                 looks = " ".join(str(look.get("b_looks") or "").split())  # Empty if this model cannot see.
                 if look.get("a_real_person"):
                     people = True
+                elif thing and look.get("d_shows", thing) != thing:
+                    trouble.append(f"{place}: the picture shows something else.")
                 elif not look.get("c_several"):
                     return picture, title, page, looks
                 else:
                     spare = spare or (picture, title, page, looks)
-                if len(seen) == LOOKS:
+                if len(seen) == (LOOKS + 2 if thing else LOOKS):
                     tries = TRIES
         except (web.WebError, ValueError, KeyError, TypeError) as exc:
             trouble.append(f"{place}: {exc}")

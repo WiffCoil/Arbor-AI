@@ -20,9 +20,9 @@ class WordbookTests(Base):
 
     def ask(self, role, request, shape, **more):
         self.asked.append(request)
-        return {"a_number": self.number} if shape is wordbook.SAME else {"a_number": 1, "b_means": f"It is {len(self.asked)}.", "c_looks": "gray", "e_search": "compressor of a fridge", "d_kind": "gas, liquid or powder" if "gas\"" in request else self.kind}
+        return {"a_number": self.number} if shape is wordbook.SAME else {"a_number": 1, "b_means": f"It is {len(self.asked)}.", "c_looks": "gray", "e_search": "compressor of a fridge", "f_part_of": "a fridge", "d_kind": "gas, liquid or powder" if "gas\"" in request else self.kind}
 
-    def find(self, box, name, source="", draw=True, character=True):
+    def find(self, box, name, source="", draw=True, character=True, thing="", means="", within=""):
         self.looked.append((name, source))
         return b"SEEN", name, "https://wiki.test/compressor", "a black steel pot with two copper pipes"
 
@@ -38,6 +38,7 @@ class WordbookTests(Base):
         self.assertEqual((entry["word"], entry["thing"], entry["looks"]), ("compressor", True, "a black steel pot with two copper pipes"))
         self.assertIn("A machine that squeezes gas", self.asked[0])
         self.assertEqual(self.looked[0][0], "compressor of a fridge")
+        self.assertEqual(entry["within"], "fridge")
         self.assertEqual(wordbook.Book(self.box).learn("compressor", "fridges")["means"], entry["means"])  # Also after a restart.
         self.assertEqual((len(self.asked), len(self.looked)), (1, 1))
 
@@ -62,6 +63,12 @@ class WordbookTests(Base):
     def test_what_cannot_be_seen_gets_no_picture(self):
         self.assertFalse(self.book.learn("hot gas", "fridges")["thing"])
         self.assertEqual(self.looked, [])
+
+    def test_without_a_real_picture_nothing_is_drawn_and_it_is_looked_for_again(self):
+        with mock.patch.object(wordbook.likeness, "find", side_effect=wordbook.likeness.LikenessError("none")):
+            self.assertEqual(self.book.learn("compressor", "fridges")["seen"], "")
+        self.assertTrue(self.book.learn("compressor", "fridges")["seen"])
+        self.assertEqual((len(self.asked), len(self.looked), len(self.book.words())), (1, 1, 1))  # What it means was known.
 
     def test_offline_it_only_opens_the_book(self):
         self.book.learn("compressor", "fridges")

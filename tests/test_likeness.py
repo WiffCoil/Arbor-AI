@@ -189,6 +189,19 @@ class LikenessTests(Base):
             with self.assertRaisesRegex(likeness.LikenessError, "real person"):
                 likeness.find(self.box, "zorb")
 
+    def test_a_thing_is_not_shown_by_what_it_sits_in(self):
+        asked = []
+        def judge(picture, question, shape):
+            asked.append(question)
+            kinds = shape["properties"]["d_shows"]["enum"]
+            return {"a_real_person": False, "b_looks": "a black pot", "c_several": False, "d_shows": kinds[0 if b"/2" in picture else 1]}
+        self.box.judge = judge
+        pages = [("An open fridge", "https://pictures.example/0", "p0"), ("Compressors of a fridge", "https://pictures.example/1", "p1"), ("Fridge compressor", "https://pictures.example/2", "p2")]
+        with mock.patch.object(likeness, "_wikipedia", lambda *what: iter(pages)), mock.patch.object(likeness.web, "download", lambda address, kinds: address.encode()):
+            picture, title, page, looks = likeness.find(self.box, "compressor of a fridge", character=False, thing="compressor", means="It squeezes gas.", within="fridge")
+        self.assertEqual((page, looks, len(asked)), ("p2", "a black pot", 2))  # The fridge was not even looked at.
+        self.assertIn("It squeezes gas.", asked[0])
+
     def test_another_search_answers_if_the_first_does_not(self):
         feed = "<rss><item><title>Levi &amp;amp; co</title><link>https://a.test/?a=1&amp;b=2</link><description>Who &lt;b&gt;he&lt;/b&gt; is</description></item></rss>"
         with mock.patch.object(web, "fetch", lambda url: (url, "text/xml", feed if "bing" in url else "anomaly")):
