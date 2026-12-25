@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote_plus
 
-from spedicus.agent import guard, web
+from spedicus.agent import addons, guard, web
 from spedicus.agent.chats import Chats
 from spedicus.agent.loop import Agent
 from tests.test_agent import Base, FakeModel, call
@@ -155,7 +155,7 @@ class ProtocolTests(Base):
             self.assertGreater(guard.memory()[1], 150e6)
         finally:
             guard.started.discard(process.pid)
-            self.box._kill(process) if os.name == "nt" else (subprocess.run(["pkill", "-P", str(process.pid)]), process.wait(10))
+            addons.end(process) if os.name == "nt" else (subprocess.run(["pkill", "-P", str(process.pid)]), process.wait(10))
 
     def test_the_alarm_goes_off_once_and_only_if_it_lasts(self):
         sizes, calls, done = iter([9e9, 1e6] + [9e9] * 11), [], threading.Event()
