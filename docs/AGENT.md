@@ -408,13 +408,17 @@ Your choice is kept in the browser. To add a theme, add a line to `COLORS` in
 
 ## Talking to it
 
-Click **Talk** and speak. Spedicus answers aloud and then listens again. Click the same button to
-end, or stay quiet and it ends by itself. Use Chrome or Edge. If it cannot hear you,
-the page says why.
+Click **Talk** and speak. After a short pause Spedicus writes down what you said, answers aloud and
+listens again. Click the same button to end, or stay quiet and it ends by itself.
 
-Spedicus's voice and thinking stay on your PC. Turning your speech into text is done by the
-browser. Where the browser can do that on your PC, Spedicus uses it. Where it cannot, the browser
-sends your speech to its maker, and Spedicus asks you before that happens the first time.
+Above the message box a bar moves with the sound of your microphone. If it does not move, choose
+another microphone next to it. The page also says so if nothing at all comes in.
+
+What you say stays on your PC. The first time, Spedicus downloads a listening program and the speech
+model Parakeet (by NVIDIA, CC BY 4.0), 670 MB together. They know English, run on the processor and
+work without the internet. While you talk they take about 1 GB of memory, which is free again five
+minutes later. The answers are spoken by the voice of your browser. Chrome and Edge have one; in a
+browser without one the answers are only on the screen.
 
 ## Internet
 
@@ -485,22 +489,37 @@ refuse some things; when it does, it should say so plainly.
 
 ## If it is slow
 
-Look at the line at the top of the page after your first message.
+Look at the line under the message box after your first message.
 
-- **"not fully on graphics card"**: open **Settings**. Under *Graphics card* it says which card was
+- **"not fully on the graphics card"**: open **Settings**. Under *Graphics card* it says which card was
   found, how much of it Spedicus uses, and if it is not used, why and what to do.
-- **"all on graphics card"**, but slow: set Thinking to *Never*, or choose *Light* in Settings.
+- **"on the graphics card"**, but slow: set Thinking to *Never*, or choose *Light* in Settings.
 
-Under *Graphics card* you also choose how much Spedicus may take:
+### How it gets to know your card
 
-| Choice | Model | Memory on the card | Given back after the last answer |
+The first time Spedicus starts on a computer, or with another card in it, it tries the card out. It
+looks up the name and the memory, loads its model, and measures how much memory that takes and how
+quickly it writes. If the model does not fit, it goes a step down and tries again. The page then
+shows what it found. *Check this card again* in Settings repeats this.
+
+It never uses all of a card: an eighth of the memory, and at least 1 GB, always stays free for
+your screen and other programs. A card without room for a model with that to spare is left alone,
+and Spedicus thinks on the processor. Before each model is loaded it looks at what other programs
+use. With a game open it takes a smaller model, or stays off the card.
+
+Pictures keep to the same limit. The enlarger works in smaller pieces when there is little room.
+If an NVIDIA card (or an AMD card on Linux) is 83 °C or hotter, Spedicus waits up to three minutes for it to cool
+down before it starts a picture.
+
+You choose how much it may take. Settings shows the numbers for your card. As a guide:
+
+| Choice | Best model it may use | Memory on the card | Given back after the last answer |
 |---|---|---|---|
 | Light (normally on) | `qwen3.5:4b` | about 5 GB | 5 minutes |
-| Normal | `qwen3.5:9b` on cards above 9 GB, else the 4B | about 8 GB | 15 minutes |
-| Everything | the same, and it can hold twice as much of a chat | about 9 GB | 1 hour |
+| Normal | `qwen3.5:9b`, from 10 GB cards | about 8 GB | 15 minutes |
+| Everything | `qwen3.5:27b`, from 24 GB cards, else as Normal with twice as much of a chat | about 9 GB, or 20 GB | 1 hour |
 
-*Free the graphics card now* gives the memory back at once, for example before a game. If other
-programs have filled an NVIDIA card, Spedicus takes the smaller model or says so. No choice limits how hard
+*Free the graphics card now* gives the memory back at once, for example before a game. No choice limits how hard
 the card works: while Spedicus answers or draws, it can be fully busy for a while. Programs can only
 limit that by changing the card's power settings, which needs an administrator, so Spedicus does not.
 
@@ -570,7 +589,9 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama, or to LocalAI |
-| `spedicus/agent/graphics.py` | Finds the graphics card and decides how much of it is used |
+| `spedicus/agent/hardware.py` | Finds the graphics cards, how full and how warm they are, on Windows, Linux and Mac |
+| `spedicus/agent/graphics.py` | Tries the card out and decides how much of it is used |
+| `spedicus/agent/ear.py` | Hearing: speech becomes text on this PC. The work is in `ear_worker.py` |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
 | `spedicus/agent/server.py`, `page.html` | The browser page. Its letters are Bricolage Grotesque, in `font.woff2` (SIL Open Font License) |

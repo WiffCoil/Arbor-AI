@@ -23,6 +23,7 @@ class Ollama:
         self.host, self.port = parts.hostname, parts.port or 11434
         self.speed = None  # Tokens written per second in the last reply.
         self.keep = 5  # Minutes that the model stays on the graphics card after an answer.
+        self.layers = None  # How much of the model goes on the graphics card: None is as Ollama likes, 0 is nothing.
         self.before = None  # Called when the model has to be loaded; see graphics.py.
         self.until = 0  # Until when the model is surely loaded.
         self._sock = None
@@ -68,6 +69,8 @@ class Ollama:
         body = {"model": self.model, "messages": messages, "tools": tools,
                 "stream": True, "think": think, "keep_alive": f"{self.keep}m",
                 "options": {"num_ctx": self.context, **SAMPLING}}
+        if self.layers is not None:
+            body["options"]["num_gpu"] = self.layers
         if shape:
             body["format"] = shape
         if limit:

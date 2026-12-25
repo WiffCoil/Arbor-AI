@@ -94,7 +94,7 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 #pages{overflow-y:auto;padding:4px 24px 24px 12px}#settings h3{font-size:1.05rem;margin:20px 0 6px}#settings section>h3:first-child{margin-top:4px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:.9rem}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:8px 18px;flex-wrap:wrap}
 #settings label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text)}#settings input{width:auto;margin:0;accent-color:var(--leaf)}
-#manner label{align-items:start;flex-basis:100%}#manner input{margin-top:5px}#manner span{color:var(--dim)}#manner b{display:block;font:600 1rem var(--name);color:var(--text)}
+#manner label,#level label{align-items:start;flex-basis:100%}#manner input,#level input{margin-top:5px}#manner span,#level span{color:var(--dim)}#manner b,#level b{display:block;font:600 1rem var(--name);color:var(--text)}
 #colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}#colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:.88rem;text-align:left}#colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
 .dot{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid var(--line)}#mix{margin-top:12px!important}#hue{flex:1}
 #settings #version,#settings #saved{color:var(--text)}#version b{display:block;color:var(--bad);font-weight:600}#news{margin:0 0 10px;padding-left:20px;font-size:.9rem}#news:empty{display:none}#newer{padding:5px 14px}
@@ -121,7 +121,11 @@ body.private .box{border-style:dashed;border-color:var(--leaf)}body.narrow aside
 @media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:3;width:min(300px,86vw);display:none}body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}header{padding-inline:12px}h1{display:none}#places{margin-inline:auto}
  main>*,#form{padding-inline:14px}.bar .word,#traffic:not(.on){display:none}.bar select{width:128px;text-overflow:ellipsis}.bar button{padding-inline:8px}#info span:nth-child(n+3){display:none}#settings[open]{grid-template:auto auto 1fr/1fr}#tabs{flex-direction:row;padding:4px 14px;overflow-x:auto}#tabs button{white-space:nowrap}#pages{padding:8px 18px 20px}.job .in{padding:14px}.ideas{grid-template-columns:1fr 1fr;column-gap:16px}#home h2{margin-top:8px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-</style>
+.meter{display:flex;height:22px;border-radius:7px;overflow:hidden;background:var(--panel);border:1px solid var(--line);margin:12px 0 10px}.meter i{display:block}
+.key{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88rem;color:var(--dim)}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px}
+i.ours{background:var(--leaf)}i.others{background:var(--dim)}i.may{background:var(--deep)}i.kept{background:repeating-linear-gradient(45deg,var(--line) 0 4px,transparent 4px 8px)}
+#hearing{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 6px 8px;font-size:.9rem;color:var(--dim)}#hearing.bad #heard{color:var(--bad)}.ear{flex:1;min-width:90px;height:8px;border-radius:4px;background:var(--panel);overflow:hidden}.ear i{display:block;height:100%;width:0;background:var(--leaf);transition:width .06s}#mics{max-width:240px;font-size:.85rem;padding:4px 8px}
+#meet{width:min(520px,92vw)}</style>
 <script>
 // Runs before the page is drawn, so that it never flashes in the wrong colours.
 // name: [accent hue, accent strength, background hue, background strength]
@@ -144,7 +148,8 @@ paint();day.onchange=paint;
 <div id="talk"><header><button id="menu" class="quiet" type="button" aria-label="Show the chats"><svg class="i"><use href="#side"/></svg></button><h1 id="name"></h1><button id="newer" type="button" title="Get the newest Spedicus. Your chats and everything else stay." hidden>Update</button><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><button id="more" class="quiet" type="button" aria-label="More for this chat"><svg class="i"><use href="#dots"/></svg></button></header>
 <div id="moremenu" class="pop" popover><button id="rename" type="button">Name and folder</button><button id="export" type="button">Save this chat as a file</button><button id="bin" type="button">Delete chat</button><hr><button id="help" type="button">Keyboard shortcuts</button></div>
 <iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main><button id="down" type="button" aria-label="Go to the newest message" hidden><svg class="i"><use href="#down1"/></svg></button>
-<form id="form"><div id="next" hidden><b>Next</b><span></span><button type="button">Change</button><button type="button">Remove</button></div><div class="box"><textarea id="prompt" aria-label="Message" placeholder="Ask, or tell him what to make" autofocus></textarea>
+<form id="form"><div id="next" hidden><b>Next</b><span></span><button type="button">Change</button><button type="button">Remove</button></div><div id="hearing" hidden><span id="heard" role="status"></span><span class="ear"><i id="level_now"></i></span><select id="mics" aria-label="Microphone"></select></div>
+<div class="box"><textarea id="prompt" aria-label="Message" placeholder="Ask, or tell him what to make" autofocus></textarea>
 <div class="bar"><button id="plusb" type="button" title="Add a file or make something" aria-label="Add a file or make something"><svg class="i"><use href="#plus"/></svg></button><input id="files" type="file" multiple hidden>
 <select id="think" aria-label="Thinking" title="Thinking first gives better answers and takes longer"><option value="auto">Thinks when stuck</option><option value="always">Always thinks (slower)</option><option value="never">Never thinks (fastest)</option></select>
 <span class="gap"></span><button id="traffic" type="button" title="Downloads and uploads">Downloads</button><button id="talkto" type="button" aria-pressed="false" title="Talk with your voice"><svg class="i"><use href="#mic"/></svg> <span class="word">Talk</span></button><button id="stop" type="button" title="Stop (Esc)" hidden><svg class="i"><use href="#sq"/></svg> Stop</button><button id="send" title="Send (Enter)" aria-label="Send"><svg class="i"><use href="#up"/></svg></button></div></div><div id="info"></div></form>
@@ -157,16 +162,16 @@ paint();day.onchange=paint;
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
 <dialog id="moves" aria-labelledby="mt"><div class="top"><h2 id="mt">Downloads and uploads</h2><button id="moveshut" type="button">Close</button></div><div id="moving"></div></dialog>
+<dialog id="meet" aria-labelledby="met"><div class="top"><h2 id="met"></h2><button id="metshut" type="button">Close</button></div><p id="mettext"></p><div id="metgauge"></div><p id="metnote"></p><div class="row"><button id="metok" type="button" class="main">Sounds good</button><button id="metmore" type="button">See the other choices</button></div></dialog>
 <dialog id="settings" aria-labelledby="st"><div class="top"><h2 id="st">Settings</h2><button id="shut" type="button">Close</button></div>
 <div id="tabs" role="tablist" aria-label="Settings"></div><div id="pages"><section data-tab="Look"><h3>Light or dark</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <h3>Text size</h3><fieldset id="size"><legend hidden>Text size</legend><label><input type="radio" name="size" value="14">Small</label><label><input type="radio" name="size" value="16">Normal</label><label><input type="radio" name="size" value="18">Large</label><label><input type="radio" name="size" value="20">Very large</label></fieldset><h3>Colors</h3><div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
 </section><section data-tab="Personality"><h3>How much of himself he shows when you talk</h3><fieldset id="manner"><legend hidden>Personality</legend><label><input type="radio" name="manner" value="plain"><span><b>Plain</b>Short answers, no jokes.</span></label><label><input type="radio" name="manner" value="himself"><span><b>Himself</b>Opinions, jokes and a good listener. Work comes first.</span></label><label><input type="radio" name="manner" value="extra"><span><b>Full strength</b>More mischief, more drama.</span></label></fieldset><p>It counts from your next message. Real work goes the same way with each of them: he does it and says plainly what happened.</p></section><section data-tab="Graphics card"><h3>Graphics card</h3>
-<p id="card" role="status"></p>
-<p>How much of the graphics card may Spedicus use?</p>
-<fieldset id="level"><legend hidden>How much of the graphics card</legend><label><input type="radio" name="level" value="light">Light</label><label><input type="radio" name="level" value="normal">Normal</label><label><input type="radio" name="level" value="all">Everything</label></fieldset>
-<p><b>Light</b>: the small model, about 5 GB, and the memory is free again 5 minutes after the last answer. <b>Normal</b>: the cleverer model if the card has more than 9 GB, about 8 GB, free again after 15 minutes. <b>Everything</b>: that model with a longer memory for the chat, free again after an hour. This is about memory. While it answers, the card can be fully busy for a few seconds with every choice.</p>
-<div class="row" style="margin-top:0"><button id="uncard" type="button">Free the graphics card now</button></div>
+<p id="card" role="status">Looking at the card…</p><div id="gauge" hidden></div>
+<h3>How much Spedicus may use</h3><fieldset id="level"><legend hidden>How much of the graphics card</legend></fieldset>
+<p>It always leaves part of the card free for your screen and other programs. If a game is open, Spedicus uses a smaller model or stays off the card. While it answers, the card can be fully busy for a few seconds with every choice.</p>
+<div class="row" style="margin-top:0"><button id="recheck" type="button">Check this card again</button><button id="uncard" type="button">Free the graphics card now</button></div>
 </section><section data-tab="Version"><h3>Version</h3>
 <p id="version" role="status"></p><ul id="news"></ul>
 <div class="row" style="margin-top:0"><button id="update" type="button">Update</button><button id="look" type="button">Check for updates</button><button id="back" type="button">Go back to the version before</button></div>
@@ -351,13 +356,30 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
 $('gear').onclick=()=>{see_versions().catch(()=>{});see_card();settings();tab(open_tab);$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
 // The graphics card: what it does, and how much of it Spedicus may use.
-function card(s){$('card').textContent=[...s.text,s.fixed?`Spedicus was started with the model ${s.fixed}, so a choice here changes only how long it stays on the card.`:'',s.doing,s.problem].filter(Boolean).join(' ');
-  for(const r of $('level').querySelectorAll('input')){r.checked=r.value==s.level;r.disabled=!!s.doing;r.onchange=()=>use_card({level:r.value})}
-  if(s.doing)watch();if(s.doing&&$('settings').open)setTimeout(see_card,1500);return s}
-const see_card=()=>fetch('/api/graphics').then(r=>r.json()).then(s=>{if(s.text)card(s)}).catch(()=>{});
+const LEVEL={light:'Light',normal:'Normal',all:'Everything'},gb=n=>`${Math.round(n*10)/10} GB`;
+function gauge(at,g){at.hidden=!g;if(!g)return;const others=g.others??0,parts=[['ours',g.ours,'Spedicus now'],['others',others,'Other programs'],['may',Math.max(0,Math.min(g.most-g.ours,g.memory-g.kept-g.ours-others)),'Spedicus may still use'],['kept',g.kept,'Always left free']].filter(p=>p[1]>.05);
+  const bar=el('div','meter');for(const[k,n]of parts){const b=el('i',k);b.style.width=100*n/g.memory+'%';bar.append(b)}
+  const key=el('ul','key');for(const[k,n,name]of parts){const li=el('li','');li.append(el('i',k),`${name}: ${gb(n)}`);key.append(li)}
+  at.replaceChildren(bar,key)}
+const does=c=>(c.card?`${c.measured?'':'About '}${gb(c.gb)} of the card. `:'Runs on the processor, which is slow. ')+(c.speed?`${Math.max(1,Math.round(c.speed*.75))} words a second, measured. `:'')+`Holds about ${c.words.toLocaleString()} words of a chat. Memory is free again ${c.minutes>59?'an hour':c.minutes+' minutes'} after the last answer.${c.download?` Needs a download of ${c.download} GB, once.`:''}`;
+function card(s){$('card').textContent=[...s.text,s.gauge?.heat?`The card is ${Math.round(s.gauge.heat)} °C now.`:'',s.fixed?`Spedicus was started with the model ${s.fixed}, so a choice here changes only how long it stays on the card.`:'',s.doing,s.problem].filter(Boolean).join(' ');
+  gauge($('gauge'),s.gauge);
+  $('level').replaceChildren(...s.choices.map(c=>{const l=el('label',''),r=el('input','');r.type='radio';r.name='level';r.value=c.level;r.checked=c.level==s.level;r.disabled=!!s.doing;r.onchange=()=>use_card({level:c.level});const t=el('span','');t.append(el('b','',LEVEL[c.level]),does(c));l.append(r,t);return l}));
+  $('recheck').disabled=$('uncard').disabled=!!s.doing;
+  if(s.doing)watch();if(s.doing&&$('settings').open)setTimeout(see_card,1000);return s}
+const bad_card=e=>{$('card').textContent=e.name=='TimeoutError'?'Spedicus did not answer in 20 seconds. Close this window and open it again.':'This did not work: '+e.message};
+const get_card=async()=>{const r=await fetch('/api/graphics',{signal:AbortSignal.timeout(20000)}),s=await r.json();if(!r.ok)throw Error(s.error);return s};
+const see_card=()=>get_card().then(card).catch(bad_card);
 async function use_card(body){try{const s=card(await(await post('/api/graphics',body)).json());
   if(s.download&&confirm(`This needs another model, a download of ${s.download} GB. It happens once. Download it now?`))use_card({...body,download:true})}catch(e){await see_card();$('card').textContent+=' '+e.message}}
-$('uncard').onclick=()=>use_card({free:true});
+$('uncard').onclick=()=>use_card({free:true});$('recheck').onclick=()=>use_card({check:true});
+// Once for each new card: what Spedicus found out about it.
+const met=()=>{$('meet').close();post('/api/graphics',{seen:true}).catch(()=>{})};
+get_card().then(s=>{if(s.seen||!s.checked)return;const c=s.choices.find(c=>c.level==s.level),g=s.gauge;
+  $('met').textContent=g?`This PC has ${/^([AEIO]|NVIDIA)/.test(g.name)?'an':'a'} ${g.name}`:'This PC has no graphics card for this';
+  $('mettext').textContent=c.card&&s.good?`I tried it out. I use ${gb(c.gb)} of its ${gb(g.memory)}, and I never go above ${gb(g.most)}, so the rest stays free for you.${c.speed?` I write about ${Math.max(1,Math.round(c.speed*.75))} words a second on it.`:''}`:s.text.slice(1).join(' ');
+  gauge($('metgauge'),c.card&&s.good?g:null);$('metnote').textContent=c.card&&s.good?'Pictures keep to the same limit. If the card gets too warm, I wait before I start one. If you put in another card, I check again.':'';$('meet').showModal()}).catch(()=>{});
+$('metok').onclick=$('metshut').onclick=met;$('metmore').onclick=()=>{met();open_tab='Graphics card';$('gear').click()};
 function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
 $('tubeon').onclick=()=>$('client').click();
 $('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('client').value='';
@@ -480,46 +502,65 @@ function status(s){shown_now=s.messages;tube(s.youtube);const c=s.chats.find(c=>
   $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'Ask, or tell him what to make';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').replaceChildren(...[[s.model],[s.speed&&Math.max(1,Math.round(s.speed*.75))+' words a second'],[s.on_card===true?'on the graphics card':s.on_card===false?'not fully on the graphics card (slow, see Settings)':'',s.on_card===false],[s.online?'':'internet off'],[s.folder.split(/[\\/]/).pop(),false,s.folder]].filter(x=>x[0]).map(([x,slow,full])=>{const e=el('span',slow?'slow':'',x);if(full)e.title=full;return e}))}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
-// Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again.
-const Ears=window.SpeechRecognition||window.webkitSpeechRecognition,mouth=window.speechSynthesis,lang=navigator.language||'en-US';
-let talking=false,ears=null,unsaid='',saying=0,quietly=()=>{};
-const soon=(p,s)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('late')),s*1000))]);
-const TROUBLE={'not-allowed':'The browser is not allowed to use the microphone. Click the icon next to the address to allow it, and look in Windows under Settings, Privacy, Microphone.','service-not-allowed':'This browser does not allow speech here. Open Spedicus in Chrome or Edge.','audio-capture':'No microphone was found. Plug one in, or choose one in the sound settings of Windows.',
-  network:'Your words could not be written down: this browser could not reach its speech service. Chrome and Edge have one. Brave, Opera and others often do not.','language-not-supported':'This browser cannot write down your language.'};
+// Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again. His ears are on this PC; see ear.py.
+const mouth=window.speechSynthesis,lang=navigator.language||'en-US';
+let talking=false,mic=null,unsaid='',saying=0,quietly=()=>{},mute=false;
 function talk_label(text){$('talkto').innerHTML=icon('mic')+' ';$('talkto').append(el('span',talking?'':'word',text));$('talkto').setAttribute('aria-pressed',talking)}
+function hearing(text,bad){$('hearing').hidden=!text;$('heard').textContent=text||'';$('hearing').classList.toggle('bad',!!bad)}
 function hush(){unsaid='';saying=0;mouth?.cancel();quietly()}
 function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').trim();
-  if(!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
+  if(!mouth||mute||!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
   const voices=mouth.getVoices().filter(v=>v.lang.slice(0,2)==lang.slice(0,2));u.voice=voices.find(v=>v.localService&&v.default)||voices.find(v=>v.localService)||voices[0]||null;
-  saying++;u.onend=u.onerror=()=>{if(saying&&!--saying)quietly()};talk_label('Speaking… (end)');mouth.speak(u)}
+  let begun=false;const over=()=>{if(u.over)return;u.over=true;if(saying&&!--saying)quietly()};saying++;u.onstart=()=>{begun=true};u.onend=over;
+  // Some browsers have no voice and never say so. Then the answer is only on the screen, and the talk goes on.
+  const dumb=()=>{if(!mute&&talking){mute=true;add('div','note','This browser has no voice to speak with, so his answers are on the screen. Chrome and Edge have one.')}over()};
+  u.onerror=e=>/interrupted|canceled/.test(e.error)?over():dumb();
+  const look=()=>setTimeout(()=>{if(begun||u.over)return;mouth.speaking&&saying>1?look():dumb()},6000);look();
+  talk_label('Speaking… (end)');hearing('Speaking. He listens again when he is done.');mouth.resume();mouth.speak(u)}
 // Speak whole sentences as they arrive, but never the middle of a block of code.
 function speak(text,last){if(!talking||replaying)return;unsaid+=text;
   if(!last&&unsaid.split('```').length%2==0)return;
   const end=last?unsaid.length:Math.max(...[...unsaid.matchAll(/[.!?:]\s|\n/g)].map(m=>m.index+1),0);
   if(end){const now=unsaid.slice(0,end);unsaid=unsaid.slice(end);utter(now)}}
 const spoken=()=>saying?new Promise(r=>quietly=r):Promise.resolve();
-// Prefer listening on this computer. Otherwise the browser sends the sound to its maker, so ask first.
-async function on_device(){try{const want={langs:[lang],processLocally:true};let have=await soon(Ears.available(want),5);
-  if(have=='downloadable'||have=='downloading'){talk_label('Getting speech files…');if(await soon(Ears.install(want),40))have=await soon(Ears.available(want),5)}
-  return have=='available'}catch{return false}}
-let local=null;
-async function may_listen(){local??=await on_device();if(local||localStorage.voice_online=='yes')return true;
-  if(!confirm("This browser cannot turn speech into text on your PC by itself. If you go on, it sends what you say to the browser's maker (Google for Chrome, Microsoft for Edge) to be written down. Spedicus itself stays on your PC. Go on?"))return false;
-  localStorage.voice_online='yes';return true}
-function listen(){return new Promise(done=>{let words='',problem='';ears=new Ears();ears.lang=lang;ears.interimResults=true;if(local)ears.processLocally=true;
-  ears.onresult=e=>{words=[...e.results].map(r=>r[0].transcript).join(' ').trim();$('prompt').value=words};
-  ears.onerror=e=>{problem=e.error};
-  ears.onend=()=>{ears=null;$('prompt').value='';
-    if(local&&/language|service/.test(problem)){local=false;may_listen().then(ok=>{if(!ok)end_talk();done('')});return} // Listening on this PC does not work after all.
-    if(problem&&problem!='no-speech'&&problem!='aborted'){add('div','note bad',TROUBLE[problem]||'The microphone did not work: '+problem);end_talk()}
-    done(words)};
-  talk_label('Listening… (end)');ears.start()})}
-function end_talk(){talking=false;ears?.abort();hush();talk_label('Talk')}
-async function start_talk(){if(!Ears||!mouth)return add('div','note bad','This browser cannot listen. Open this page in Chrome or Edge to talk with him.');if(locked)return;$('talkto').disabled=true;const fine=await may_listen().catch(()=>false);$('talkto').disabled=false;
-  if(!fine)return talk_label('Talk');talking=true;let silent=0;
-  while(talking){const words=await listen();if(!talking)break;
-    if(!words){if(++silent==2&&talking){end_talk();add('div','note','I did not hear anything, so I stopped listening. If you did speak, check in the sound settings of Windows which microphone is used.')}continue}
-    silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
+const NOMIC={NotAllowedError:'The browser may not use the microphone. Click the icon at the left of the address and allow it. If it is allowed there, look in Windows under Settings, Privacy & security, Microphone.',NotFoundError:'No microphone was found. Plug one in, or turn it on in the sound settings of Windows.',NotReadableError:'Another program holds the microphone. Close it, such as a call or a recorder, and click Talk again.'};
+async function open_mic(id){close_mic();const how={echoCancellation:true,noiseSuppression:true,autoGainControl:true};let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:id?{...how,deviceId:{exact:id}}:how})}catch(e){if(!id||e.name=='NotAllowedError')throw e;localStorage.removeItem('mic');stream=await navigator.mediaDevices.getUserMedia({audio:how})}
+  const sound=new AudioContext(),node=sound.createScriptProcessor(2048,1,1),still=sound.createGain();still.gain.value=0;await sound.resume();
+  mic={stream,sound,node,take:null};sound.createMediaStreamSource(stream).connect(node);node.connect(still);still.connect(sound.destination);
+  node.onaudioprocess=e=>{const s=e.inputBuffer.getChannelData(0);let sum=0;for(const v of s)sum+=v*v;const loud=Math.sqrt(sum/s.length);
+    $('level_now').style.width=mic?.take?Math.min(100,Math.max(0,100+20*Math.log10(loud+1e-6)*1.7))+'%':0;mic?.take?.(new Float32Array(s),loud)};
+  const now=stream.getAudioTracks()[0],all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='audioinput'&&d.deviceId!='communications');
+  $('mics').replaceChildren(...all.map(d=>{const o=el('option','',d.label||'Microphone');o.value=d.deviceId;o.selected=d.deviceId==now.getSettings().deviceId;return o}))}
+function close_mic(){if(!mic)return;const m=mic;mic=null;m.node.onaudioprocess=null;m.stream.getTracks().forEach(t=>t.stop());m.sound.close();m.end?.()}
+let swap=null;$('mics').onchange=()=>{localStorage.mic=$('mics').value;swap=open_mic(localStorage.mic).catch(no_mic)};
+function no_mic(e){end_talk();add('div','note bad',NOMIC[e.name]||'The microphone did not work: '+e.message)}
+// One turn of speaking: from the first loud moment until a pause. '' if nothing was said.
+function record(){return new Promise(done=>{const kept=[],step=2048/mic.sound.sampleRate;let time=0,quiet=0,run=0,on=false,floor=.01,top=0;
+  const end=sound=>{if(mic){mic.take=null;mic.end=null}done(sound)};mic.end=()=>done(null);
+  mic.take=(s,loud)=>{time+=step;kept.push(s);top=Math.max(top,loud);floor=loud<floor?loud*.3+floor*.7:floor*1.002;
+    const voice=loud>Math.max(.006,floor*(on?2:3));run=voice?run+1:0;
+    if(!on){while(kept.length*step>.7)kept.shift();if(run*step>=.12){on=true;quiet=0;hearing('I hear you.')}
+      else if(time>3&&top<.0008)hearing('Nothing at all comes from this microphone. Choose another one here:',true);
+      else if(time>8&&top<.006)hearing('It is very quiet. Speak up, or choose another microphone:',true);
+      if(time>25)end(null);return}
+    quiet=voice?0:quiet+step;if(quiet>1.1||time>90)end(wav(kept,mic.sound.sampleRate))}})}
+// 16000 samples a second is what the listening model was made for.
+function wav(parts,rate){const all=new Float32Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){all.set(p,at);at+=p.length}
+  const n=Math.floor(all.length*16000/rate),v=new DataView(new ArrayBuffer(44+n*2)),put=(i,t)=>[...t].forEach((c,k)=>v.setUint8(i+k,c.charCodeAt(0)));
+  put(0,'RIFF');v.setUint32(4,36+n*2,true);put(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const a=Math.floor(i*rate/16000),b=Math.max(a+1,Math.floor((i+1)*rate/16000));let sum=0;for(let k=a;k<b;k++)sum+=all[k];v.setInt16(44+i*2,Math.max(-1,Math.min(1,sum/(b-a)))*32767,true)}return v.buffer}
+async function hear(sound){const r=await fetch('/api/hear',{method:'POST',headers:{'Content-Type':'audio/wav'},body:sound}),s=await r.json();if(!r.ok)throw Error(s.error);return s.text}
+function end_talk(){talking=false;close_mic();hush();hearing('');talk_label('Talk')}
+async function start_talk(){if(locked)return;if(!navigator.mediaDevices)return add('div','note bad','This browser gives no microphone to this page. Open it in Chrome, Edge or Firefox at the address in the black window.');
+  talking=true;mute=false;talk_label('One moment… (end)');
+  try{await open_mic(localStorage.mic)}catch(e){return no_mic(e)}
+  hearing('Getting his ears ready. The first time this is a download of 670 MB: see Downloads.');watch();
+  await hear(new ArrayBuffer(0));let silent=0;
+  while(talking){if(swap){await swap;swap=null;silent=0;if(!talking)break}talk_label('Listening… (end)');hearing('Listening. Say something.');const sound=await record();if(!talking)break;
+    let words='';if(sound){hearing('Writing it down…');words=await hear(sound)}if(!talking)break;
+    if(!words){if(++silent==3){end_talk();add('div','note','I did not hear any words, so I stopped listening. Click Talk to try again. The bar above the message box moves when a microphone hears you, and next to it you can choose another one.')}continue}
+    silent=0;$('prompt').value=words;talk_label('Working… (end)');hearing('Thinking.');unsaid='';await send();speak('',true);await spoken()}}
 $('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
 // The first thing to see: him, and what he can do.
 function home(){const h=new Date().getHours(),d=el('div');d.id='home';d.innerHTML=octo();

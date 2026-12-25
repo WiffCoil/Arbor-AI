@@ -63,6 +63,13 @@ ADDONS["enlarge"] = {"about": "picture enlarger Real-ESRGAN, 45 MB", "packages":
 ADDONS["finder"] = {"about": "photo finder YOLOX, 70 MB", "packages": ["onnxruntime==1.23.2", "numpy==2.2.6", "pillow==12.3.0"], "files": {
     "yolox_s.onnx": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"},
     "from": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/"}
+EAR = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/c71fb9dd741f3f98f5149db796c59affd29341f3/"
+ADDONS["ear"] = {"about": "listening program sherpa-onnx, 35 MB", "packages": ["sherpa-onnx==2.0.4", "numpy==2.2.6"], "files": {}}
+ADDONS["ear-model"] = {"about": "speech model Parakeet", "packages": [], "files": {}, "large": [
+    ("encoder.int8.onnx", EAR + "encoder.int8.onnx", "928beda4b0aeebed5f577a60d7047a798228073fc3d32782ed3e7526f5760353", 652282309),
+    ("decoder.int8.onnx", EAR + "decoder.int8.onnx", "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41", 7257753),
+    ("joiner.int8.onnx", EAR + "joiner.int8.onnx", "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428", 1739080),
+    ("tokens.txt", EAR + "tokens.txt", "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d", 9384)]}
 # A Python of Spedicus's own. The voices and the photo finder do not exist for Python 3.14 and later, so on a PC with a
 # newer one, the parts that come as Python packages run with this.
 NEWEST = (3, 13)
