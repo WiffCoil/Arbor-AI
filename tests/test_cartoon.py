@@ -144,14 +144,43 @@ class CartoonTests(Base):
         self.assertEqual(cartoon.tinted(book.find("cat"), "soft fur"), book.find("cat"))
 
     def test_what_was_just_seen_is_not_on_the_list(self):
-        form = cartoon.shot_form({"cat": {}}, {"e_does": {"stands"}, "k_camera": {"shake"}})["properties"]
-        self.assertNotIn("stands", form["e_does"]["enum"])
-        self.assertNotIn("shake", form["k_camera"]["enum"])
-        self.assertIn("sits", form["h_thing_does"]["enum"])
+        cast, before = {"cat": {"alive": True}}, {"thing": "cat", "does": "panics", "thing_does": "shakes", "camera": "shake", "place": "kitchen", "night": False, "sizes": {}}
+        left = cartoon.open_to({"say": "You see the cat.", "who": "narrator"}, cast, before)
+        self.assertNotIn("shakes", left["h_thing_does"])
+        self.assertNotIn("shake", left["k_camera"])
+        self.assertIn("sits", left["h_thing_does"])
+        self.assertNotIn("panics", cartoon.open_to({"say": "The cat smiles.", "who": "narrator"}, cast, before)["e_does"])
+        form = cartoon.shot_form(cast, left)  # What is clear already is not asked.
+        self.assertFalse({"d_who", "e_does", "g_thing", "b_place"} & set(form["required"]))
+        self.assertEqual(form["properties"]["h_thing_does"]["enum"], left["h_thing_does"])
 
-    def test_what_the_line_says_is_never_used_up(self):
-        self.assertEqual(cartoon.used_up({"runs", "holds"}, "You run. The soldiers chase the milk."), {"holds"})
-        self.assertEqual(cartoon.used_up({"chases", "sits"}, "The soldiers chase the milk."), {"sits"})
+    def test_what_the_line_says_may_come_twice(self):
+        cast, before = {"cat": {"alive": True}}, {"thing": "cat", "does": "runs", "thing_does": "chases", "camera": "shake", "place": "street", "night": False, "sizes": {}}
+        self.assertEqual(cartoon.open_to({"say": "So you run.", "who": "narrator"}, cast, before)["e_does"], ["runs"])
+        left = cartoon.open_to({"say": "The cat chases you and jumps on a bus.", "who": "narrator"}, cast, before)
+        self.assertEqual((left["h_thing_does"], left["e_does"], left["d_who"]), (["chases", "jumps"], ["runs"], ["you"]))
+
+    def test_who_acts_and_with_what(self):
+        cast = {"sock": {"alive": True}, "pillow": {"alive": False}, "cake": {"alive": False}}
+        left = lambda say, who="narrator": cartoon.open_to({"say": say, "who": who}, cast, None, "sock")
+        for say, does, thing in (("So you throw a pillow at the sock.", "throws", "pillow"), ("So you give it a cake.", "holds", "cake"), ("You hide it under the cake.", "holds", "sock"),
+                                 ("You tie them together and walk out.", "holds", "sock"), ("So you eat the cake.", "eats", "cake"), ("The sock hugs you.", "hugs", "sock")):
+            self.assertEqual((left(say)["e_does"], left(say)["g_thing"], left(say)["h_thing_does"]), ([does], [thing], ["sits"]), say)
+        self.assertEqual(cartoon.doing("You forgot to feed the sock."), "")  # What did not happen is not seen.
+        self.assertFalse({"holds", "throws", "eats", "hugs"} & set(left("The sock laughs.")["e_does"]))  # Nobody holds what acts by itself.
+        self.assertFalse({"swallows", "explodes", "splashes"} & set(left("So you look at the sock.")["h_thing_does"]))  # That would be another story.
+        self.assertNotIn("swallows", left("I want a hug.", "sock")["h_thing_does"])
+        self.assertEqual(cartoon.moves("The sock swallows the pillow and punches you in the face.", "sock"), ["swallows", "hits"])
+        self.assertEqual(cartoon.moves("It cannot run.", "sock"), [])
+        self.assertEqual(cartoon.person_of("Your mom screams."), "mom")
+        self.assertEqual(cartoon.place_of("It is as big as a car."), "")
+
+    def test_a_thing_keeps_its_size(self):
+        film = self.cartoon(lambda request, shape: {**SHOT, "h_thing_does": "sits"})
+        film.trouble = "worm"
+        shots = film.direct([{"say": say, "who": "narrator"} for say in ("A tiny worm looks at you.", "The worm smiles.", "The worm grows.", "It wears a tiny hat.", "The worm is giant.")],
+                            {"worm": {"alive": True}})
+        self.assertEqual([shot["size"] for shot in shots], ["small", "small", "small", "big", "giant"])
 
     def test_the_thing_of_the_line_is_shown(self):
         cast = {"milk": {}, "shoe": {}, "milk puddle": {}, "tissue box": {}}
@@ -209,7 +238,7 @@ class CartoonTests(Base):
         film = self.cartoon(lambda request, shape: {**SHOT, "h_thing_does": "swallows"})
         film.trouble = "worm"
         self.assertEqual([shot["thing_does"] for shot in film.direct([{"say": say, "who": "narrator"} for say in ("The worm looks at you.", "The worm swallows your hat.")],
-                                                                     {"worm": {"alive": True}})], ["jumps", "swallows"])
+                                                                     {"worm": {"alive": True}})], ["sits", "swallows"])
         self.assertEqual([shot["night"] for shot in shots], [True, False, False, False, False])  # It is found in the morning.
 
     def test_what_it_puts_on_stays_on(self):
@@ -233,8 +262,8 @@ class CartoonTests(Base):
     def test_choices_that_cannot_be_drawn_are_put_right(self):
         film, cast = self.cartoon(None), {"worm": {"alive": True, "looks": ""}}
         shot = film.shot({**SHOT, "g_thing": "nothing", "d_who": "nobody", "e_does": "eats", "k_camera": "close on thing", "l_word": "the"},
-                         {"say": "Now a worm looks.", "who": "narrator"}, cast, None)
-        self.assertEqual((shot["who"], shot["does"], shot["camera"], shot["when"]), ("you", "looks closely", "zoom in", ""))
+                         {"say": "What a night.", "who": "narrator"}, cast, None)
+        self.assertEqual((shot["who"], shot["does"], shot["camera"], shot["when"]), ("you", "stands", "zoom in", ""))
         shot = film.shot({**SHOT, "g_thing": "nothing"}, {"say": "Where is my milk?", "who": "worm"}, cast, shot)
         self.assertEqual((shot["thing"], shot["speaker"], shot["alive"]), ("worm", "thing", True))
         self.assertNotEqual(film.shot(SHOT, {"say": "Now a worm.", "who": "narrator"}, cast, shot)["camera"], shot["camera"])

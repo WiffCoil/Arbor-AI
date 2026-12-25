@@ -37,8 +37,8 @@ SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "chec
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 # Words in a line that say where it happens, or when. Without one the story stays where it is.
 HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
-         "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
-         "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
+         "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench playground", "school": "school classroom teacher",
+         "office": "office meeting coworker boss's", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
          "inside the body": "stomach belly brain lungs"}
 # What a thing can put on. From then on it wears it in every picture.
 WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
@@ -101,36 +101,35 @@ rooms, furniture and weather are there already, so leave those out.
 - "looks": what it is made of, from the biggest part to the smallest, each with its color.
 At most four, the most important first."""
 
-DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
-- "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
-- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+DIRECT = f"""You are the director of a cartoon. For one line at a time you choose what is seen. People who cannot hear the voice must understand the \
+story from your pictures alone. So the picture shows exactly what the line says: the one who acts in the line acts in the picture, and does that same thing.
+- "a_picture": in one short sentence, who does what in this line, and with what. Nothing from other lines.
+- "b_place": where it happens: {", ".join(PLACES)}. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought.
 - "c_night": true if it is dark.
-- "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
-- "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
-cries, thinks, looks closely, panics, hugs or is stuck (in a basket). "holds", "eats", "throws" and "hugs" are done with the thing.
-- "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
-- "g_thing": the thing in the picture, or "nothing".
-- "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
-person), swallows (what lies there), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
+- "d_who": the person in the picture: {", ".join(PEOPLE)}. "you" is the hero. "nobody" if the thing does it alone.
+- "e_does": what that person does: {", ".join(ACTS)}. "holds", "eats", "throws" and "hugs" are done with the thing. If the thing acts in this line, \
+the person only reacts to it.
+- "f_feels": their face: {", ".join(FEELINGS)}. How would you feel if this happened to you?
+- "g_thing": the thing that the line is about, or "nothing".
+- "h_thing_does": what the thing does: {", ".join(MOVES)}. It "chases" and "hits" the person, "falls" comes from above, "swallows" is for what lies \
+there. If the person acts in this line, the thing reacts, or it "sits".
 - "i_thing_feels": its face, if it is alive.
-- "j_size": how big the thing is: small, big or giant. "giant" when it is scary or too much.
+- "j_size": how big the thing is: {", ".join(SIZES)}.
 - "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \
 "zoom in" for a surprise, otherwise "push in".
 - "l_word": the one word of the line at which it happens, copied from the line.
 - "m_shout": a sound or a shout in big letters over the picture, such as "CRASH!" or "NO!", at most 8 letters. Usually empty.
-Each picture must differ from the one before in what is done, and in the camera."""
-# The same story as in STORY, directed.
-SHOWN = [("You forgot to feed the cat.", "The cat stares at you, and you see the empty bowl.", "kitchen", False, "you", "stands", "surprised", "cat", "sits", "angry",
-          "big", "zoom in", "cat", ""),
-         ("Then it sits on your face. At three in the morning.", "The cat drops onto you from above in the dark.", "bedroom", True, "you", "sleeps",
-          "tired", "cat", "falls", "calm", "giant", "shake", "face", "THUD"),
-         ("It pushes your cup off the table. And it looks right at you.", "Close up, the cup breaks.", "kitchen", False, "nobody", "stands",
-          "calm", "cup", "breaks", "calm", "big", "close on thing", "cup", "CRASH!"),
-         ("And now there are nine cats. You only have one cat.", "Cats pop up all around you.", "kitchen", False, "you", "panics",
-          "scared", "cat", "multiplies", "angry", "big", "zoom out", "nine", ""),
-         ("You had one job.", "The giant cat speaks to you.", "kitchen", False, "you", "stands", "embarrassed", "cat", "talks", "angry", "giant",
-          "push in", "job", "")]
-
+Some of it is clear from the line already. Then you are told, and you choose the rest so that it fits."""
+# Lines from another cartoon, directed: the thing acts, you act with a thing, you act alone, it speaks, and a line without an action.
+SHOWN = [("The cat jumps on your bed and stares at you.", "The cat jumps onto the bed, and you are scared.", "bedroom", True, "you", "shakes", "scared", "cat",
+          "jumps", "angry", "big", "zoom in", "jumps", ""),
+         ("So you give it a whole fish.", "You hold out a fish.", "kitchen", False, "you", "holds", "proud", "fish", "sits", "calm", "big", "push in", "fish", ""),
+         ("The cat pushes your cup off the table.", "The cup breaks on the floor.", "kitchen", False, "nobody", "stands", "calm", "cup", "breaks", "calm", "big",
+          "close on thing", "cup", "CRASH!"),
+         ("So you run outside in your socks.", "You run, and the cat looks after you.", "street", False, "you", "runs", "scared", "cat", "sits", "happy", "small",
+          "zoom out", "run", ""),
+         ("I want a bigger bowl.", "The cat talks to you, and you feel guilty.", "street", False, "you", "stands", "embarrassed", "cat", "talks", "angry", "big",
+          "push in", "bigger", "")]
 DRAW = """You draw things for a cartoon by sticking simple shapes together, the way a child builds something. Each line is one part:
 name: shape, color, size and form, surface, on OTHER PART at PLACE, behind, turn
 - The first line is the biggest part, and it is not on anything. Every other part is stuck on a part that was named before.
@@ -185,16 +184,16 @@ def rows(shape, least, most):
     return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
 
 
-def shot_form(things, done={}):
-    """What can be chosen for one picture, without what is used up."""
-    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", ACTS), ("h_thing_does", MOVES), ("k_camera", CAMERAS))}
-    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
-                h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
+def shot_form(things, left={}):
+    """What can be chosen for one picture. `left` holds the choices that the line leaves open; what it leaves no choice about is not asked."""
+    fields = {"a_picture": str, "b_place": PLACES, "c_night": bool, "d_who": PEOPLE, "e_does": ACTS, "f_feels": FEELINGS, "g_thing": [*things, "nothing"],
+              "h_thing_does": MOVES, "i_thing_feels": FEELINGS, "j_size": SIZES, "k_camera": CAMERAS, "l_word": str, "m_shout": str}
+    return form(**{k: left.get(k, v) for k, v in fields.items() if len(left.get(k, "ab")) > 1})
 
 
 def place_of(line):
-    """The place that a line names, or ""."""
-    said = set(shorts.bare(line).split())
+    """The place that a line names, or "". Something "as big as a car" is not in a car."""
+    said = set(shorts.bare(re.sub(r"\b(as|like) an? \w+", "", line)).split())
     return next((place for place, hints in HINTS.items() if said & set(hints.split())), "")
 
 
@@ -212,29 +211,133 @@ def worn_out(lines, allowed=""):
     return sorted(word for word, times in count.items() if times > 1 and word not in allowed)
 
 
-# When a line says how something moves, that is what must be seen.
-MOVING = {"swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
-          "explodes": r"explod|bursts?\b", "breaks": r"\bbreaks?\b|shatter|cracks?\b", "jumps": r"\b(jump|hop|leap|climb)s?\b", "chases": r"chas|follows?\b",
-          "runs": r"\b(run|drive|roll|race)s?\b|escap", "spins": r"\b(spin|dance)", "shakes": r"shiver|trembl|shak", "hides": r"\bhid(es?|ing)\b|sneak"}
+# When a line says how something moves, that is what must be seen. In the order of how much there is to see.
+AT_YOU = r"\w*\b[^.!?]{0,40}\b(you|your (head|face|nose|cheek|leg|foot|toe|hand|arm|finger|ear|back|butt|belly)s?)\b"
+MOVING = {"swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "explodes": r"explod|bursts?\b", "multiplies": r"multipl|\bcop(y|ies)\b|\btwins\b",
+          "hits": rf"\b(punch|kick|slap|hit|smack|bit|bump|attack|shoot|poke|push)(?!chair){AT_YOU}", "grows": r"\bgr(o|e)w|swell|inflat|puffs up|gets? (big|huge|giant)",
+          "shrinks": r"shrink|gets? (small|tiny)", "melts": r"\bmelt", "breaks": r"\b(breaks?|cracks?)\b(?! (the|a|an|your|into|out))|shatter",
+          "splashes": r"\b(spray|splash|squirt|sprinkle|leak|drip|pour|spit|water)s\b", "burns": r"\bburns\b|\bfire\b", "chases": r"chas|follows?\b",
+          "jumps": r"\b(jump|hop|leap|climb|bounce)s?\b", "flies in": r"\bfl(y|ies)\b", "falls": r"\bfalls?\b(?! asleep)|drops? |\bcollapse|\blands\b",
+          "runs": r"\b(run|drive|roll|race|crawl|walk|march|slide|rushe|leave|steal)s?\b|escap", "spins": r"\b(spin|dance|twirl)", "shakes": r"shiver|trembl|shak|laugh|giggl|sneez|snor|wiggl|cries|sobs",
+          "hides": r"\bhid(es?|ing)\b|sneak", "floats away": r"\bfloat|drifts", "stinks": r"\bst(ink|ank)|\bsmell|\bburp|\bfart|\brot(s|ten)?\b", "glows": r"\bglow|\bshin(es?|ing)\b",
+          "talks": r"\b(say|scream|shout|whisper|sing|yell|ask|tell|complain|knock)s\b", "sits": r"\b(sit|sleep|lie|wait|stare|look|watche|stay|hang|open)s\b|asleep"}
+# What a thing only does when the line says so: it changes the story. The rest may be its answer to what you do.
+QUIET = ["sits", "shakes", "jumps", "hides", "talks"]
 CLOSE = ("close on face", "close on thing")
 
 
-# The same for "you", when a line says what you do.
+# The same for people. What they do with a thing comes first, then what they do alone.
 DOING = {"is stuck": r"^\W*now you\b.*\b(in|inside|into) (the|a|an|its|your|my)\b.*\b(basket|box|jar|bag|drawer|machine|carton|fridge|cage|bowl|closet|bin|can)\b",
-         "hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
-         "holds": r"\b(grab|hold|pick up|carry)\b", "runs": r"\brun\b", "hides": r"\bhide\b", "sleeps": r"\b(sleep|fall asleep)\b"}
+         "hugs": r"\b(hug|cuddle|kiss)s? (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"\b(throw|toss)s?\b|\bflings?\b", "eats": r"\b(eat|drink|swallow|bite)s?\b",
+         "holds": r"\b(grab|hold|pick up|carry|carries|give|bring|take|pour|feed|put|tie|wrap|offer|show|buy|lift|wash|hand|lock)s?\b|\bhides?(?= (it|them|the|your)\b)", "sleeps": r"\b(sleep|fall asleep|lie down|nap)s?\b",
+         "hides": r"\bhides?\b(?! (it|them|the|your)\b)", "runs": r"\b(run|rushe?|escape|flee)s?\b", "falls": r"\b(fall|trip|slip|faint)s?\b(?! asleep)", "jumps": r"\b(jump|climb|hop)s?\b",
+         "cheers": r"\b(cheer|celebrate|clap|dance|sing)s?\b", "cries": r"\b(cry|cries)\b", "panics": r"\b(panic|scream)s?\b", "points": r"\b(point|push|kick|shove|yell|shout|order)(es|s)?\b",
+         "looks closely": r"\b(look|stare|check|search|find|see|open)s?\b", "thinks": r"\b(think|wonder|decide)s?\b", "walks": r"\b(walk|go|leave|follow|drive)s?\b"}
+WITH = ("holds", "eats", "throws", "hugs")
+ALONE = [act for act in ACTS if act not in (*WITH, "sleeps", "is stuck")]
+START = r"(?:(?:so|then|now|and|but|fine|okay|suddenly|finally|at first|at last),? |\W)*"
+NO = r"\b(not|never|no|nothing|forgot|forget|cannot)\b|n't\b"
+
+
+def said(looks, words):
+    """Which of these the words say, the clearest first."""
+    return [name for name, look in looks.items() if re.search(look, words, re.I)]
+
+
+def person_of(line):
+    """The person a line begins with: whoever that is acts in it."""
+    found = re.match(rf"{START}(?:your |the )?({'|'.join(PEOPLE[:-1])})\b|{START}here is\b", line, re.I)
+    return (found[1] or "you").lower() if found else ""
 
 
 def doing(line):
-    """What "you" do, if the line says so."""
-    about = re.match(r"(so|then|now|and|but|fine|okay)?\W*(you\b|here is)", line, re.I) and not re.search(r"\b(not|never|n't|no)\b", line, re.I)
-    return next((act for act, look in DOING.items() if about and re.search(look, line, re.I)), "")
+    """What a person does, if the line begins with one and says so."""
+    return next(iter(said(DOING, line)), "") if person_of(line) and not re.search(NO, line, re.I) else ""
+
+
+def moves(line, name):
+    """Everything the thing does in this line, if it begins with the thing."""
+    about = re.match(rf"{START}(?:(?:the|your|an?|this) )?(?:(?:tiny|little|big|giant|huge|old|whole) )*(?:{re.escape(name)}|it|they)\b(.*)", line, re.I | re.S) if name else None
+    return [move for move in said(MOVING, about[1]) if move in MOVES] if about and not re.search(NO, about[1].split(" and ")[0], re.I) else []
 
 
 def moving(line, name):
-    """How the thing moves, if the line is about the thing and says so."""
-    about = re.match(rf"(the |your |then |now |and |so |suddenly,? )*({re.escape(name)}|it)\b(.*)", line, re.I) if name else None
-    return next((move for move, look in MOVING.items() if about and move in MOVES and re.search(look, about[3], re.I)), "")
+    """What there is to see of it."""
+    return next(iter(moves(line, name)), "")
+
+
+def taken(line, act, cast, trouble, last):
+    """The thing that a person holds, eats, throws or hugs: "a pillow" in "you throw a pillow at the sock"."""
+    verb = re.search(DOING[act], line, re.I)
+    after = line[verb.end():] if verb and act != "hugs" else line
+    named = sorted((m.start(), -len(name), name) for name in cast if (m := re.search(rf"\b{re.escape(name)}(e?s)?\b", after, re.I)))
+    gift = verb and re.match(r"(give|bring|feed|offer|show|buy|hand|tell)", verb[0], re.I)
+    if act == "hugs" or re.match(r"\W*(it|them|him|her)\b", after, re.I) and not gift:  # "You give it a cake" is about the cake, "you throw it" is not.
+        return trouble if trouble in cast else last if last in cast else named[0][2] if named else ""
+    return named[0][2] if named else ""
+
+
+def at_word(look, line):
+    """The word at which it happens: "throw" in "So you throw a pillow"."""
+    found = re.search(look, line, re.I)
+    return (shorts.bare(found[0]).split() or [""])[0] if found else ""
+
+
+def size_of(name, line, sizes):
+    """How big a thing is by now, or "" if it was not seen yet. It only changes when a line says so."""
+    for size, look in (("giant", "giant|huge|enormous"), ("small", "tiny|small|little")):
+        if name and re.search(rf"\b({look}) (\w+ )?{re.escape(name)}\b|\b(is|are|gets?|becomes?|turns?|grows?)( \w+)? ({look})\b(?! \w)", line, re.I):
+            return size
+    return sizes.get(name, "")
+
+
+def open_to(line, cast, before, trouble=""):
+    """What is left to choose for this line: {field: choices}. Who acts comes first, then what they do, then with what. What the line says is settled,
+    and what would tell another story is not on the list. The rest is free."""
+    say, left, last = line["say"], {}, before["thing"] if before else ""
+    person, act, thing, hits = person_of(say), doing(say), "", []
+    if line["who"] in cast:  # It speaks.
+        thing = line["who"]
+        left = {"h_thing_does": ["talks", "jumps", "shakes"], "e_does": ALONE}
+    elif line["who"] in PEOPLE[:-1]:
+        left = {"d_who": [line["who"]], "e_does": ALONE}
+    elif person:
+        thing = taken(say, act, cast, trouble, last) if act in WITH else ""
+        left = {"d_who": [person], "e_does": [act] if act and (thing or act not in WITH) else ["stands", "points", "walks", "looks closely"] if act else ALONE}
+        thing = thing or meant(say, "", cast, last, trouble) or (trouble if act == "is stuck" and trouble in cast else "")
+        if thing and (left["e_does"][0] in (*WITH, "is stuck") or not cast[thing].get("alive")):
+            left["h_thing_does"] = ["sits"]
+        elif thing:  # What you do to it, it does: you dance with it, or you push it.
+            left["h_thing_does"] = [*QUIET, *(m for m in said(MOVING, say) if m not in (*QUIET, "hits")), *(["falls", "runs"] if re.search(r"\b(push|kick|shove)", say, re.I) else [])]
+    else:
+        thing = meant(say, "", cast, last, trouble)
+        hits = moves(say, thing)[:2]
+        left = {"e_does": ["runs"] if hits[:1] == ["chases"] else ALONE, **({"h_thing_does": hits} if hits else {})}
+        if re.search(r"\bhugs you\b", say, re.I):  # Arms are needed for it, and only people have them.
+            left.update(e_does=["hugs"], h_thing_does=["sits"])
+        if re.search(r"\byour?\b", say, re.I) or "chases" in hits:
+            left["d_who"] = ["you"]
+    if thing:
+        left["g_thing"] = [thing]
+        if not cast[thing].get("alive"):
+            left["i_thing_feels"] = ["calm"]
+        if size := size_of(thing, say, before["sizes"] if before else {}):
+            left["j_size"] = [size]
+        elif not before:
+            left["j_size"] = ["small", "big"]  # So that there is something to grow into.
+    if len(left["e_does"]) == 1 and act != "is stuck" or hits:
+        left["l_word"] = [at_word(r"\bhug\w*" if act == "hugs" else DOING[act] if act else MOVING[hits[0]] if hits else "", say)]
+    if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
+        left["b_place"] = [line["who"] not in cast and place_of(say) or before["place"]]
+        left["c_night"] = [bool(re.search(NIGHT, say, re.I)) or before["night"] and not re.search(DAY, say, re.I)]
+        whole = before["camera"] in CLOSE or before.get("near") or hits or act in (*WITH, "is stuck")  # Both have to be seen.
+        left["k_camera"] = [c for c in CAMERAS if c != before["camera"] and not (whole and c in CLOSE)]
+        for field, seen in (("e_does", before["does"]), ("h_thing_does", before["thing_does"])):  # Only a mere reaction must differ from the last one.
+            if len(left.get(field, ())) > 3 and seen not in ("stands", "sits"):
+                left[field] = [c for c in left[field] if c != seen]
+    elif place_of(say):
+        left["b_place"] = [place_of(say)]
+    return left
 
 
 def put_on(line):
@@ -244,28 +347,24 @@ def put_on(line):
     return [name for name, look in WEARS.items() if re.search(look, line, re.I)]
 
 
-def used_up(choices, line):
-    """What was just seen, except what the line itself says: "You run" needs somebody who runs, also twice in a row."""
-    return {c for c in choices if not re.search(r"\b" + re.escape(re.sub(r"(es|s)$", "", c.split()[0])), line.lower())}
-
-
 NICKNAME = r"\byou (little|big|silly|stupid|old|tiny|dirty|smelly)\b.*"
 
 
 def meant(say, chosen, cast, last, trouble=""):
-    """The thing that a line is about. A small model keeps showing the first one, also when the milk has become a puddle."""
-    if not chosen:
-        return chosen
+    """The thing that a line is about, or what was chosen if the line does not say. A small model keeps showing the first one, also when the milk has
+    become a puddle."""
     if trouble in cast and re.search(NICKNAME, say, re.I):
         return trouble  # "You little monster" is no monster, but the sock that is talked to.
     if re.match(r"((then|and|now|so|but|suddenly|at first),? )*it\b", say.lower()):  # "It chases you" is whatever was there just now.
-        return trouble if trouble in cast else last if last in cast else chosen
-    said = {word.rstrip("s") for word in shorts.bare(say).split()}
-    heard = {name: sum(word.rstrip("s") in said for word in name.split()) for name in cast}
+        return last if last in cast and cast[last].get("alive") or trouble not in cast and last in cast else trouble if trouble in cast else chosen
+    spoken = {word.rstrip("s") for word in shorts.bare(say).split()}
+    heard = {name: sum(word.rstrip("s") in spoken for word in name.split()) for name in cast}
     if heard.get(trouble):
         return trouble  # "The milk pulls the seatbelt through the steering wheel" is about the milk.
-    best = max(heard.values())
-    return chosen if not best or heard[chosen] == best else next(name for name in cast if heard[name] == best)
+    best = max(heard.values(), default=0)
+    if best and not (chosen and heard[chosen] == best):
+        return next(name for name in cast if heard[name] == best)
+    return chosen or (trouble if trouble in cast and re.search(r"\b(it|its|them)\b", say, re.I) else "")
 
 
 def one_of(choices):
@@ -624,89 +723,76 @@ class Cartoon(shorts.Line):
 
     def direct(self, lines, cast):
         """What is seen during each line."""
-        shape, shots, wearing = shot_form(cast), [], []
-        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
+        shots, wearing = [], []
+        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shot_form(cast)["required"], row[1:]))) for row in SHOWN)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
         things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
         role = f"{ROLE}\n\n{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
-            before, done = "\nIt is the first picture, so it must be a shock.", {}
-            if shots:  # A small model likes to repeat itself, so what was just seen is not on its lists this time.
-                last = [made for _, made in shots[-2:]]
-                done = {"e_does": {m["e_does"] for m in last if m["d_who"] != "nobody"}, "h_thing_does": {m["h_thing_does"] for m in last if m["g_thing"] != "nothing"},
-                        "k_camera": {last[-1]["k_camera"]}}
-                done = {k: used_up(used, line["say"]) for k, used in done.items()}
-                before = (f"\nThe picture just before: {last[-1]['a_picture']} It was in the {last[-1]['b_place']}{', in the dark' if last[-1]['c_night'] else ''}.\n"
-                          f"Now something else happens. Used up for now: {', '.join(sorted(set().union(*done.values()))) or 'nothing'}.")
+            before = shots[-1] if shots else None
+            if before and re.search(r"\bleft\b.*\ball night", lines[number - 2]["say"], re.I):
+                before = {**before, "night": False}  # What was out all night is found in the morning.
+            left = open_to(line, cast, before, self.trouble)
+            clear = {field: choices[0] for field, choices in left.items() if len(choices) == 1}
+            few = "".join(f"\n{field} is one of: {', '.join(choices)}." for field, choices in sorted(left.items()) if len(choices) > 1)
+            earlier = f"The picture just before: {before['picture']}" if before else "It is the first picture, so it must be a shock."
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
-            speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
-            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
-            seen = shots[-1][0] if shots else None
-            if seen and re.search(r"\bleft\b.*\ball night", lines[number - 2]["say"], re.I):
-                seen = {**seen, "night": False}  # What was out all night is found in the morning.
-            shot = self.shot(made, line, cast, seen)
+            made = self.ask(role, f"{earlier}\n\nLine {number}: {line['say']}{speaks}\nClear already: {json.dumps(dict(sorted(clear.items())))}{few}", shot_form(cast, left))
+            shot = self.shot({**made, **clear}, line, cast, before)
             wearing = list(dict.fromkeys([*wearing, *put_on(line["say"])]))
-            shots.append(({**shot, "wears": wearing if shot["thing"] == self.trouble else []}, made))
-        return [shot for shot, _ in shots]
+            shots.append({**shot, "wears": wearing if shot["thing"] == self.trouble else []})
+        return shots
 
     def shot(self, made, line, cast, before):
-        """A choice that was made, put right where it cannot be drawn or where it repeats the last one."""
-        thing = meant(line["say"], made["g_thing"] if made["g_thing"] in cast else "", cast, before["thing"] if before else "", self.trouble)
-        spoken = shorts.bare(line["say"]).split()
-        when = next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), "")
+        """A choice that was made, as the stage wants it, and put right where it cannot be drawn."""
+        say, left = line["say"], open_to(line, cast, before, self.trouble)
+        made = {field: value if value in left.get(field, [value]) else left[field][0] for field, value in made.items()}
+        thing = made["g_thing"] if made["g_thing"] in cast else ""
+        spoken = shorts.bare(say).split()
         shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
-        shot = {"place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"], "thing": thing,
-                "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"], "when": when,
+        shot = {"picture": made["a_picture"], "place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"],
+                "thing": thing, "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"],
+                "when": next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), ""),
                 "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
                 "speaker": "thing" if line["who"] in cast else line["who"]}
+        if thing and moving(say, thing) and (word := at_word(MOVING.get(shot["thing_does"], "$"), say)):
+            shot["when"] = word
+        # "The sock uses the book as a ramp" needs both, and so does "You throw a pillow at it".
         shot["also"] = next((name for name in cast if name not in (thing, self.trouble) and not cast[name]["alive"]
-                             and re.search(rf"\b{re.escape(name)}\b", re.sub(NICKNAME, "", line["say"], flags=re.I), re.I)), "")  # "The sock uses the book as a ramp" needs both.
-        if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
-            shot["place"] = before["place"]
-            shot["night"] = True if re.search(NIGHT, line["say"], re.I) else False if re.search(DAY, line["say"], re.I) else before["night"]
-        shot["place"] = place_of(line["say"]) or shot["place"]
-        if shot["who"] != "nobody" and shot["thing"] and (act := doing(line["say"])):
-            shot["does"] = act
-            if act in ("hugs", "holds", "eats", "throws"):  # It has to fit into two arms, and both have to be seen.
-                shot.update(thing_does="sits", size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
-            if act == "is stuck":  # The end of many stories: you sit where the thing was, and it looks at you.
-                shot.update(thing_does="sits", size="big", camera="zoom out", feels="embarrassed", thing_feels="happy", also="")
-            if act == "hugs":
-                shot.update(feels="happy", thing_feels="happy")
+                             and re.search(rf"\b{re.escape(name)}\b", re.sub(NICKNAME, "", say, flags=re.I), re.I)), "")
+        if thing != self.trouble and self.trouble in cast and shot["does"] in WITH and re.search(rf"\b(it|{re.escape(self.trouble)})\b", say, re.I):
+            shot["also"] = self.trouble
+        sizes = before["sizes"] if before else {}
+        if thing:
+            shot["size"] = size_of(thing, say, sizes) or shot["size"]
+            step = {"grows": 1, "shrinks": -1}.get(shot["thing_does"], 0)
+            shot["sizes"] = {**sizes, thing: SIZES[max(0, min(len(SIZES) - 1, SIZES.index(shot["size"]) + step))]}
+        else:
+            shot.update(sizes=sizes, thing_does="sits")
+        if shot["does"] in WITH:  # It has to fit into two arms, and both have to be seen.
+            shot.update(thing_does="sits", size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
+        if shot["does"] == "is stuck":  # The end of many stories: you sit where the thing was, and it looks at you.
+            shot.update(thing_does="sits", size="big", camera="zoom out", feels="embarrassed", thing_feels="happy", also="")
+        if shot["does"] == "hugs" and person_of(say):
+            shot.update(feels="happy", thing_feels="happy")
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
-            if re.search(heard, line["say"].lower()) and not re.search(r"\byou (laugh|smil|cry)", line["say"].lower()):
+            if re.search(heard, say.lower()) and not re.search(r"\byou (laugh|smil|cry)", say.lower()):
                 shot["thing_feels"] = feels
-        if line["who"] in cast:
-            shot.update(thing=line["who"], alive=True)
-        elif line["who"] in PEOPLE[:-1]:
-            shot["who"] = line["who"]
-            if shot["does"] == "sleeps":
-                shot["does"] = "points"
-        if not shot["thing"] and shot["who"] == "nobody":
+        if not thing and shot["who"] == "nobody":
             shot["who"] = "you"
-        if not shot["thing"] and (shot["does"] in ("holds", "eats", "throws") or shot["camera"] == "close on thing"):
-            shot["does"], shot["camera"] = "looks closely" if shot["does"] in ("holds", "eats", "throws") else shot["does"], "zoom in"
+        if not thing and (shot["does"] in WITH or shot["camera"] == "close on thing"):
+            shot["does"], shot["camera"] = "looks closely" if shot["does"] in WITH else shot["does"], "zoom in"
         if shot["who"] == "nobody" and shot["camera"] == "close on face":
             shot["camera"] = "close on thing"
-        shot["thing_does"] = moving(line["say"], shot["thing"]) or shot["thing_does"]
-        if shot["thing_does"] == "swallows" and not re.search(MOVING["swallows"], line["say"], re.I):
-            shot["thing_does"] = "jumps"  # Nothing is eaten that the line does not mention.
-        if shot["camera"] == "close on face" and shot["thing"] and moving(line["say"], shot["thing"]):
-            shot["camera"] = "zoom out"  # Something happens here, so all of it must be seen.
         if shot["thing_does"] == "hits" and shot["who"] != "nobody":
             shot.update(camera="shake", size="big")  # Who is hit has to be seen as well.
         if set(shorts.bare(shot["also"]).split()) & set(HINTS.get(shot["place"], "").split()):
             shot["also"] = ""  # The place shows it already.
-        if before and shot["camera"] in CLOSE and (before["camera"] in CLOSE or before.get("near")):
-            shot["camera"] = "push in" if before["camera"] != "push in" else "zoom out"
         shot["near"] = bool(before) and before["camera"] in CLOSE  # After a close picture come two that show the whole place.
         if before and shot["camera"] == before["camera"]:
-            shot["camera"] = next(c for c in ("push in", "zoom in", "zoom out", "shake") if c != before["camera"] and c != "shake")
-        if before and all(shot[k] == before[k] for k in ("does", "thing_does", "thing", "who")):
-            if shot["thing"] and shot["who"] != "nobody":
-                shot["camera"] = "zoom out" if before["camera"] != "zoom out" else "zoom in"
+            shot["camera"] = next(c for c in ("push in", "zoom in", "zoom out") if c != before["camera"])
         return shot
 
     # The tools it works with
