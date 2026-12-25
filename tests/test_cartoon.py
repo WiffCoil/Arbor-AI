@@ -181,6 +181,7 @@ class CartoonTests(Base):
         shots = film.direct([{"say": say, "who": "narrator"} for say in ("A tiny worm looks at you.", "The worm smiles.", "The worm grows.", "It wears a tiny hat.", "The worm is giant.")],
                             {"worm": {"alive": True}})
         self.assertEqual([shot["size"] for shot in shots], ["small", "small", "small", "big", "giant"])
+        self.assertEqual([shot["shout"] for shot in shots], ["NO WAY!", "", "NO WAY!", "", "NO WAY!"])
 
     def test_the_thing_of_the_line_is_shown(self):
         cast = {"milk": {}, "shoe": {}, "milk puddle": {}, "tissue box": {}}

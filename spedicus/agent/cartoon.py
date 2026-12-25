@@ -335,6 +335,8 @@ def open_to(line, cast, before, trouble=""):
         for field, seen in (("e_does", before["does"]), ("h_thing_does", before["thing_does"])):  # Only a mere reaction must differ from the last one.
             if len(left.get(field, ())) > 3 and seen not in ("stands", "sits"):
                 left[field] = [c for c in left[field] if c != seen]
+        if before.get("shout"):
+            left["m_shout"] = [""]  # Big letters over every picture are only noise.
     elif place_of(say):
         left["b_place"] = [place_of(say)]
     return left
