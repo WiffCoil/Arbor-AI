@@ -34,14 +34,13 @@ def main(addon, job, out):
     sys.path.insert(0, addon)
     import espeakng_loader
     import numpy as np
-    from kokoro_onnx import EspeakConfig, Kokoro
+    from kokoro_onnx import Kokoro
     job = json.loads(Path(job).read_text(encoding="utf-8"))
-    # espeak-ng does not find its data on Windows if there is an accent in the path, or if the path is long.
-    # From inside the folder, the path is only a short name.
-    sounds = Path(espeakng_loader.get_data_path())
-    os.chdir(sounds.parent)
-    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"),
-                    EspeakConfig(data_path=sounds.name))
+    # On Windows, espeak-ng cannot read a path with an accent in it, such as the folder of somebody called José.
+    # It then looks at this setting, and from inside the folder no path is needed.
+    os.chdir(Path(espeakng_loader.get_data_path()).parent)
+    os.environ["ESPEAK_DATA_PATH"] = "."
+    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
     voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
     cast = []
     for name, pitch in job.get("cast") or [(job["voice"], 1)] * len(job["lines"]):
