@@ -20,13 +20,15 @@ ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
 TRIES, MOST_PARTS = 3, 16
 PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "laundry room", "park", "school", "office", "shop", "space", "sea",
-          "inside the body", "nowhere"]
+          "inside the body", "nowhere", "forest", "beach", "farm", "restaurant", "hospital", "garden", "bus", "roof", "hallway"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
-        "thinks", "looks closely", "panics", "hugs", "is stuck"]
+        "thinks", "looks closely", "panics", "hugs", "is stuck", "pushes", "pulls", "locks the door", "knocks", "gives", "climbs", "laughs", "digs",
+        "calls", "sits down"]
 FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
 MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "swallows", "melts", "hides", "multiplies",
-         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
+         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows", "climbs on", "opens the door", "knocks at the door",
+         "grabs", "hides behind", "follows", "sits in your chair", "waves"]
 CAMERAS = ["push in", "zoom in", "zoom out", "shake", "close on face", "close on thing"]
 SIZES = ["small", "big", "giant"]
 COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark grey": "#7d8aa5", "black": "#2b2840", "red": "#e8432e", "dark red": "#b52a18",
@@ -37,9 +39,12 @@ SURFACES = ["furry", "feathered", "scaly", "spotted", "striped", "wooden", "chec
 KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 # Words in a line that say where it happens, or when. Without one the story stays where it is.
 HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
-         "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench playground", "school": "school classroom teacher",
-         "office": "office meeting coworker boss's", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
-         "inside the body": "stomach belly brain lungs"}
+         "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park bench playground", "school": "school classroom teacher",
+         "office": "office meeting coworker", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean boat island",
+         "inside the body": "stomach belly brain lungs",
+         "forest": "forest woods jungle", "beach": "beach sand sandcastle shore", "farm": "farm barn farmer tractor", "restaurant": "restaurant waiter cafe",
+         "hospital": "hospital doctor nurse ambulance", "garden": "garden backyard yard flowerbed", "bus": "passenger passengers", "roof": "roof rooftop chimney",
+         "hallway": "hallway doormat doorbell"}
 # What a thing can put on. From then on it wears it in every picture.
 WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
 NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
@@ -49,8 +54,12 @@ VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), 
 # What is heard when something happens.
 SOUNDS = {"falls": "thud", "flies in": "whoosh", "grows": "pop", "shrinks": "stop", "shakes": "shake", "spins": "spin", "floats away": "swim",
           "chases": "whoosh", "hits": "thud", "melts": "stop", "hides": "pop", "multiplies": "pop", "explodes": "boom", "burns": "whoosh",
-          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding"}
-ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak"}
+          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding",
+          "climbs on": "pop", "opens the door": "creak", "knocks at the door": "thud", "grabs": "snap", "hides behind": "pop", "follows": "shake",
+          "sits in your chair": "creak", "waves": "ding"}
+ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak",
+              "pushes": "creak", "pulls": "creak", "locks the door": "snap", "knocks": "thud", "gives": "ding", "climbs": "creak", "digs": "shake",
+              "sits down": "pop"}
 
 ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
 
@@ -101,18 +110,27 @@ rooms, furniture and weather are there already, so leave those out.
 - "looks": what it is made of, from the biggest part to the smallest, each with its color.
 At most four, the most important first."""
 
+# What some choices look like. The stage has only one picture for each.
+MEANS = {"car": "sitting in it", "bus": "sitting in it", "sea": "under water", "hallway": "at the front door", "hides": "behind a box", "pulls": "with a rope", "climbs": "a ladder",
+         "calls": "on the phone", "is stuck": "in a basket", "falls": "from above", "chases": "the person", "hits": "the person", "swallows": "what lies there",
+         "climbs on": "your head, or another thing", "hides behind": "your back"}
+
+
+def explained(choices, leave=()):
+    return ", ".join(f"{c} ({MEANS[c]})" if c in MEANS and c not in leave else c for c in choices)
+
+
 DIRECT = f"""You are the director of a cartoon. For one line at a time you choose what is seen. People who cannot hear the voice must understand the \
 story from your pictures alone. So the picture shows exactly what the line says: the one who acts in the line acts in the picture, and does that same thing.
 - "a_picture": in one short sentence, who does what in this line, and with what. Nothing from other lines.
-- "b_place": where it happens: {", ".join(PLACES)}. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought.
+- "b_place": where it happens: {explained(PLACES)}. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought.
 - "c_night": true if it is dark.
 - "d_who": the person in the picture: {", ".join(PEOPLE)}. "you" is the hero. "nobody" if the thing does it alone.
-- "e_does": what that person does: {", ".join(ACTS)}. "holds", "eats", "throws" and "hugs" are done with the thing. If the thing acts in this line, \
+- "e_does": what that person does: {explained(ACTS, ["falls"])}. "holds", "eats", "throws" and "hugs" are done with the thing. If the thing acts in this line, \
 the person only reacts to it.
 - "f_feels": their face: {", ".join(FEELINGS)}. How would you feel if this happened to you?
 - "g_thing": the thing that the line is about, or "nothing".
-- "h_thing_does": what the thing does: {", ".join(MOVES)}. It "chases" and "hits" the person, "falls" comes from above, "swallows" is for what lies \
-there. If the person acts in this line, the thing reacts, or it "sits".
+- "h_thing_does": what the thing does: {explained(MOVES, ["hides"])}. If the person acts in this line, the thing reacts, or it "sits".
 - "i_thing_feels": its face, if it is alive.
 - "j_size": how big the thing is: {", ".join(SIZES)}.
 - "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \
@@ -213,14 +231,18 @@ def worn_out(lines, allowed=""):
 
 # When a line says how something moves, that is what must be seen. In the order of how much there is to see.
 AT_YOU = r"\w*\b[^.!?]{0,40}\b(you|your (head|face|nose|cheek|leg|foot|toe|hand|arm|finger|ear|back|butt|belly)s?)\b"
-MOVING = {"swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "explodes": r"explod|bursts?\b", "multiplies": r"multipl|\bcop(y|ies)\b|\btwins\b",
+MOVING = {"climbs on": r"\b(climb|jump|sit|hop|crawl|sleep|lie)s?\b[^.!?]{0,20}\b(on|onto|on top of) (you\b|your (head|face|shoulder|back|lap|belly|chest))|asleep on (top of )?you\b",
+          "sits in your chair": r"\bsits? [^.!?]{0,15}\b(chair|sofa|couch|table|seat|desk)\b", "hides behind": r"\b(hides?|sneaks?|sneaking)\b[^.!?]{0,8} behind\b",
+          "knocks at the door": r"\bknocks?\b(?! (over|down|the|your|you))|\brings?\b.*\bbell\b", "opens the door": r"\b(open|kick|push|break|unlock)s?\b[^.!?]{0,15}\bdoor\b|\b(comes?|walks?) (in|back|home)\b|\benters\b",
+          "swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "explodes": r"explod|bursts?\b", "multiplies": r"multipl|\bcop(y|ies)\b|\btwins\b",
           "hits": rf"\b(punch|kick|slap|hit|smack|bit|bump|attack|shoot|poke|push)(?!chair){AT_YOU}", "grows": r"\bgr(o|e)w|swell|inflat|puffs up|gets? (big|huge|giant)",
           "shrinks": r"shrink|gets? (small|tiny)", "melts": r"\bmelt", "breaks": r"\b(breaks?|cracks?)\b(?! (the|a|an|your|into|out))|shatter",
-          "splashes": r"\b(spray|splash|squirt|sprinkle|leak|drip|pour|spit|water)s\b", "burns": r"\bburns\b|\bfire\b", "chases": r"chas|follows?\b",
+          "splashes": r"\b(spray|splash|squirt|sprinkle|leak|drip|pour|spit|water)s\b", "burns": r"\bburns\b|\bfire\b", "chases": r"\bchases?\b", "follows": r"\bfollows?\b",
           "jumps": r"\b(jump|hop|leap|climb|bounce)s?\b", "flies in": r"\bfl(y|ies)\b", "falls": r"\bfalls?\b(?! asleep)|drops? |\bcollapse|\blands\b",
-          "runs": r"\b(run|drive|roll|race|crawl|walk|march|slide|rushe|leave|steal)s?\b|escap", "spins": r"\b(spin|dance|twirl)", "shakes": r"shiver|trembl|shak|laugh|giggl|sneez|snor|wiggl|cries|sobs",
+          "grabs": r"\b(grab|steal|snatche|take|catche|pull|hold)s\b", "waves": r"\bwaves?\b|\bsays? (hi|hello|goodbye|bye)\b",
+          "runs": r"\b(run|drive|roll|race|crawl|walk|march|slide|rushe|leave)s?\b|escap", "spins": r"\b(spin|dance|twirl)", "shakes": r"shiver|trembl|shak|laugh|giggl|sneez|snor|wiggl|cries|sobs",
           "hides": r"\bhid(es?|ing)\b|sneak", "floats away": r"\bfloat|drifts", "stinks": r"\bst(ink|ank)|\bsmell|\bburp|\bfart|\brot(s|ten)?\b", "glows": r"\bglow|\bshin(es?|ing)\b",
-          "talks": r"\b(say|scream|shout|whisper|sing|yell|ask|tell|complain|knock)s\b", "sits": r"\b(sit|sleep|lie|wait|stare|look|watche|stay|hang|open)s\b|asleep"}
+          "talks": r"\b(say|scream|shout|whisper|sing|yell|ask|tell|complain)s\b", "sits": r"\b(sit|sleep|lie|wait|stare|look|watche|stay|hang)s\b|asleep"}
 # What a thing only does when the line says so: it changes the story. The rest may be its answer to what you do.
 QUIET = ["sits", "shakes", "jumps", "hides", "talks"]
 CLOSE = ("close on face", "close on thing")
@@ -229,12 +251,18 @@ CLOSE = ("close on face", "close on thing")
 # The same for people. What they do with a thing comes first, then what they do alone.
 DOING = {"is stuck": r"^\W*now you\b.*\b(in|inside|into) (the|a|an|its|your|my)\b.*\b(basket|box|jar|bag|drawer|machine|carton|fridge|cage|bowl|closet|bin|can)\b",
          "hugs": r"\b(hug|cuddle|kiss)s? (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"\b(throw|toss)s?\b|\bflings?\b", "eats": r"\b(eat|drink|swallow|bite)s?\b",
-         "holds": r"\b(grab|hold|pick up|carry|carries|give|bring|take|pour|feed|put|tie|wrap|offer|show|buy|lift|wash|hand|lock)s?\b|\bhides?(?= (it|them|the|your)\b)", "sleeps": r"\b(sleep|fall asleep|lie down|nap)s?\b",
-         "hides": r"\bhides?\b(?! (it|them|the|your)\b)", "runs": r"\b(run|rushe?|escape|flee)s?\b", "falls": r"\b(fall|trip|slip|faint)s?\b(?! asleep)", "jumps": r"\b(jump|climb|hop)s?\b",
-         "cheers": r"\b(cheer|celebrate|clap|dance|sing)s?\b", "cries": r"\b(cry|cries)\b", "panics": r"\b(panic|scream)s?\b", "points": r"\b(point|push|kick|shove|yell|shout|order)(es|s)?\b",
+         "gives": r"\b(give|bring|offer|show|hand|buy|feed|serve|pour)s?\b",
+         "holds": r"\b(grab|hold|pick up|carry|carries|take|put|tie|wrap|lift|wash)s?\b|\bhides?(?= (it|them|the|your)\b)", "sleeps": r"\b(sleep|fall asleep|lie down|nap)s?\b",
+         "hides": r"\bhides?\b(?! (it|them|the|your)\b)", "runs": r"\b(run|rushe?|escape|flee)s?\b", "falls": r"\b(fall|trip|slip|faint)s?\b(?! asleep)", "jumps": r"\b(jump|hop)s?\b", "pushes": r"\b(push|shove|kick)(es|s)?\b",
+         "pulls": r"\b(pull|drag|tug)s?\b", "locks the door": r"\block(s|ed)?\b|\b(close|shut|slam)s? the door\b", "knocks": r"\bknocks?\b", "climbs": r"\bclimbs?\b", "digs": r"\b(dig|burie|bury)s?\b",
+         "calls": r"\b(call|phone)s?\b", "laughs": r"\b(laugh|giggle)s?\b", "sits down": r"\bsits?\b",
+         "cheers": r"\b(cheer|celebrate|clap|dance|sing)s?\b", "cries": r"\b(cry|cries)\b", "panics": r"\b(panic|scream)s?\b", "points": r"\b(point|tell|yell|shout|say|order)s?\b",
          "looks closely": r"\b(look|stare|check|search|find|see|open)s?\b", "thinks": r"\b(think|wonder|decide)s?\b", "walks": r"\b(walk|go|leave|follow|drive)s?\b"}
 WITH = ("holds", "eats", "throws", "hugs")
-ALONE = [act for act in ACTS if act not in (*WITH, "sleeps", "is stuck")]
+# How somebody takes what a thing does. With both hands full they could not, and then the stage would leave out what the thing does.
+ANSWERS = ["stands", "runs", "jumps", "falls", "points", "shakes", "cheers", "cries", "thinks", "looks closely", "panics", "laughs"]
+ALONE = [*ANSWERS, "walks", "hides", "sits down", "calls"]
+BUSY = ("pushes", "pulls", "locks the door", "knocks", "climbs", "digs", "sleeps", "hides")
 START = r"(?:(?:so|then|now|and|but|fine|okay|suddenly|finally|at first|at last),? |\W)*"
 NO = r"\b(not|never|no|nothing|forgot|forget|cannot)\b|n't\b"
 
@@ -271,8 +299,7 @@ def taken(line, act, cast, trouble, last):
     verb = re.search(DOING[act], line, re.I)
     after = line[verb.end():] if verb and act != "hugs" else line
     named = sorted((m.start(), -len(name), name) for name in cast if (m := re.search(rf"\b{re.escape(name)}(e?s)?\b", after, re.I)))
-    gift = verb and re.match(r"(give|bring|feed|offer|show|buy|hand|tell)", verb[0], re.I)
-    if act == "hugs" or re.match(r"\W*(it|them|him|her)\b", after, re.I) and not gift:  # "You give it a cake" is about the cake, "you throw it" is not.
+    if act == "hugs" or re.match(r"\W*(it|them|him|her)\b", after, re.I):
         return trouble if trouble in cast else last if last in cast else named[0][2] if named else ""
     return named[0][2] if named else ""
 
@@ -298,24 +325,29 @@ def open_to(line, cast, before, trouble=""):
     person, act, thing, hits = person_of(say), doing(say), "", []
     if line["who"] in cast:  # It speaks.
         thing = line["who"]
-        left = {"h_thing_does": ["talks", "jumps", "shakes"], "e_does": ALONE}
+        left = {"h_thing_does": ["talks", "jumps", "shakes", "waves"], "e_does": ANSWERS}
     elif line["who"] in PEOPLE[:-1]:
         left = {"d_who": [line["who"]], "e_does": ALONE}
     elif person:
-        thing = taken(say, act, cast, trouble, last) if act in WITH else ""
+        if act == "gives":  # "You give it a cake": it is seen, and the cake comes along as the second thing.
+            to = [name for name in (trouble, last) if name in cast and cast[name].get("alive") and re.search(rf"\b(it|them|him|her|{re.escape(name)})\b", say, re.I)]
+            thing = to[0] if to else taken(say, act, cast, trouble, last)
+        elif act in WITH:
+            thing = taken(say, act, cast, trouble, last)
+        # What is held cannot always be drawn. Then at least who does something is seen.
         left = {"d_who": [person], "e_does": [act] if act and (thing or act not in WITH) else ["stands", "points", "walks", "looks closely"] if act else ALONE}
         thing = thing or meant(say, "", cast, last, trouble) or (trouble if act == "is stuck" and trouble in cast else "")
-        if thing and (left["e_does"][0] in (*WITH, "is stuck") or not cast[thing].get("alive")):
+        if thing and (left["e_does"][0] in (*WITH, "gives", "is stuck") or not cast[thing].get("alive")):
             left["h_thing_does"] = ["sits"]
-        elif thing:  # What you do to it, it does: you dance with it, or you push it.
-            left["h_thing_does"] = [*QUIET, *(m for m in said(MOVING, say) if m not in (*QUIET, "hits")), *(["falls", "runs"] if re.search(r"\b(push|kick|shove)", say, re.I) else [])]
+        elif thing:  # What you do to it, it does: you dance with it.
+            left["h_thing_does"] = ["sits", "shakes", "talks"] if act in BUSY else [*QUIET, *(m for m in said(MOVING, say) if m in ("spins", "falls", "runs"))]
     else:
         thing = meant(say, "", cast, last, trouble)
         hits = moves(say, thing)[:2]
-        left = {"e_does": ["runs"] if hits[:1] == ["chases"] else ALONE, **({"h_thing_does": hits} if hits else {})}
+        left = {"e_does": {"chases": ["runs"], "follows": ["walks"]}.get("".join(hits[:1]), ANSWERS), **({"h_thing_does": hits} if hits else {})}
         if re.search(r"\bhugs you\b", say, re.I):  # Arms are needed for it, and only people have them.
             left.update(e_does=["hugs"], h_thing_does=["sits"])
-        if re.search(r"\byour?\b", say, re.I) or "chases" in hits:
+        if re.search(r"\byour?\b", say, re.I) or {"chases", "follows"} & set(hits):
             left["d_who"] = ["you"]
     if thing:
         left["g_thing"] = [thing]
@@ -330,7 +362,7 @@ def open_to(line, cast, before, trouble=""):
     if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
         left["b_place"] = [line["who"] not in cast and place_of(say) or before["place"]]
         left["c_night"] = [bool(re.search(NIGHT, say, re.I)) or before["night"] and not re.search(DAY, say, re.I)]
-        whole = before["camera"] in CLOSE or before.get("near") or hits or act in (*WITH, "is stuck")  # Both have to be seen.
+        whole = before["camera"] in CLOSE or before.get("near") or hits or act in (*WITH, *BUSY, "gives", "is stuck")  # Both have to be seen.
         left["k_camera"] = [c for c in CAMERAS if c != before["camera"] and not (whole and c in CLOSE)]
         for field, seen in (("e_does", before["does"]), ("h_thing_does", before["thing_does"])):  # Only a mere reaction must differ from the last one.
             if len(left.get(field, ())) > 3 and seen not in ("stands", "sits"):

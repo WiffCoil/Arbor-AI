@@ -163,7 +163,7 @@ class CartoonTests(Base):
     def test_who_acts_and_with_what(self):
         cast = {"sock": {"alive": True}, "pillow": {"alive": False}, "cake": {"alive": False}}
         left = lambda say, who="narrator": cartoon.open_to({"say": say, "who": who}, cast, None, "sock")
-        for say, does, thing in (("So you throw a pillow at the sock.", "throws", "pillow"), ("So you give it a cake.", "holds", "cake"), ("You hide it under the cake.", "holds", "sock"),
+        for say, does, thing in (("So you throw a pillow at the sock.", "throws", "pillow"), ("So you give it a cake.", "gives", "sock"), ("So you give mom the cake.", "gives", "cake"), ("You hide it under the cake.", "holds", "sock"),
                                  ("You tie them together and walk out.", "holds", "sock"), ("So you eat the cake.", "eats", "cake"), ("The sock hugs you.", "hugs", "sock")):
             self.assertEqual((left(say)["e_does"], left(say)["g_thing"], left(say)["h_thing_does"]), ([does], [thing], ["sits"]), say)
         self.assertEqual(cartoon.doing("You forgot to feed the sock."), "")  # What did not happen is not seen.
@@ -172,6 +172,16 @@ class CartoonTests(Base):
         self.assertNotIn("swallows", left("I want a hug.", "sock")["h_thing_does"])
         self.assertEqual(cartoon.moves("The sock swallows the pillow and punches you in the face.", "sock"), ["swallows", "hits"])
         self.assertEqual(cartoon.moves("It cannot run.", "sock"), [])
+        for say, move in (("The sock climbs on your head.", "climbs on"), ("It sits down in your chair.", "sits in your chair"), ("It knocks on your bedroom door.", "knocks at the door"),
+                          ("The sock kicks the door open.", "opens the door"), ("It follows you home.", "follows"), ("It steals the cake.", "grabs"), ("It hides behind you.", "hides behind"),
+                          ("It waves at you.", "waves"), ("It climbs out of the box.", "jumps"), ("It opens the box.", "")):
+            self.assertEqual(cartoon.moving(say, "sock"), move, say)
+        for say, act in (("So you push it out.", "pushes"), ("You pull the sock.", "pulls"), ("You lock the door.", "locks the door"), ("You knock.", "knocks"), ("You climb a tree.", "climbs"),
+                         ("Your mom laughs.", "laughs"), ("You dig a hole.", "digs"), ("You call the police.", "calls"), ("So you sit down.", "sits down"), ("You hide it.", "holds")):
+            self.assertEqual(cartoon.doing(say), act, say)
+        self.assertLessEqual({*cartoon.DOING, *cartoon.ALONE, *cartoon.BUSY}, set(cartoon.ACTS))
+        self.assertFalse({*cartoon.BUSY, "gives"} & set(left("The sock waves at you.")["e_does"]))  # The stage would leave out the waving.
+        self.assertEqual(cartoon.open_to({"say": "So you give it a cake.", "who": "narrator"}, cast, None, "sock")["h_thing_does"], ["sits"])
         self.assertEqual(cartoon.person_of("Your mom screams."), "mom")
         self.assertEqual(cartoon.place_of("It is as big as a car."), "")
 
@@ -311,10 +321,13 @@ class CartoonTests(Base):
                 self.assertRegex(text, rf"\b{choice}\b")
 
     def test_the_stage_knows_everything_that_can_be_chosen(self):
-        play = (STAGE / "play.js").read_text(encoding="utf-8")
+        play = "".join((STAGE / name).read_text(encoding="utf-8") for name in ("rooms.js", "play.js"))
         self.assertIn("PLACES.car=", play)
         for name in {*cartoon.PLACES, *cartoon.FEELINGS} - {"car"}:
             self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
+        self.assertLessEqual(set(cartoon.HINTS), set(cartoon.PLACES))
+        self.assertLessEqual(set(cartoon.SOUNDS), set(cartoon.MOVES))
+        self.assertLessEqual(set(cartoon.ACT_SOUNDS), set(cartoon.ACTS))
         quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
         for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS} - quiet:
             self.assertIn(f"'{name}'" if " " in name or f"'{name}'" in play else f"{name}:", play, name)
