@@ -110,15 +110,15 @@ function person(who) {
   head.add(S(ball(.3, skin, {id: I.skin, at: [0, .27, 0], size: [1, 1.05, .94]})), S(ball(.034, skin, {at: [0, .215, .287]})));
   parts.eyes = [-1, 1].map(s => { const e = group(ball(.085, '#ffffff', {id: 240, size: [.86, 1.15, .5]})), d = group(ball(.043, '#241a1a', {id: 241, size: [1, 1.2, .5]}), ball(.013, '#ffffff', {id: 242, noline: 1, at: [.016, .024, .024]})), lid = mesh(new THREE.SphereGeometry(.093, 20, 12, 0, TAU_, 0, 1.57), skin, {id: 243, size: [.9, 1.2, .56]});
     e.position.set(s * .115, .29, .235); d.position.set(-s * .008, -.005, .037); e.add(d, lid); e.dot = d; e.lid = lid; head.add(e, S(ball(.07, skin, {at: [s * .295, .24, 0], size: [.6, 1, .8]}))); return e; });
-  parts.brows = [-1, 1].map(s => { const b = pill(.016, .09, hair, {id: 244, at: [s * .12, .44, .262]}); head.add(b); return b; });
+  parts.brows = [-1, 1].map(s => { const b = pill(.016, .09, hair, {id: 244, at: [s * .12, .44, .284]}); head.add(b); return b; });
   const mouths = parts.mouths = {smile: mesh(new THREE.CircleGeometry(.065, 24, Math.PI, Math.PI), '#7a2430', {both: 1}), o: mesh(new THREE.CircleGeometry(.04, 20), '#7a2430', {both: 1, size: [1, 1.25, 1]}), scream: mesh(new THREE.CircleGeometry(.075, 24), '#7a2430', {both: 1, size: [1, 1.15, 1]}),
     flat: pill(.009, .08, '#4a2020', {turn: [0, 0, 1.57]}), down: ring(.05, .009, '#4a2020', {arc: Math.PI}), grit: box(.13, .055, .02, '#ffffff', {r: .008})};
   for (const [k, m] of Object.entries(mouths)) { m.position.set(0, k == 'down' ? .125 : k == 'smile' ? .165 : .145, .29); m.rotation.x = .16; head.add(m); }
   for (const s of [-1, 1]) for (const k of ['tear', 'blush']) { const m = k == 'tear' ? ball(.026, '#7fd0ff', {at: [s * .13, .17, .275], size: [1, 1.5, 1]}) : mesh(new THREE.CircleGeometry(.045, 16), '#f0826f', {noline: 1, at: [s * .19, .19, .245], turn: [0, s * .75, 0]}); (parts[k] ||= []).push(m); head.add(m); }
   parts.sweat = ball(.03, '#8fd8ff', {at: [.24, .43, .19], size: [1, 1.6, 1]}); head.add(parts.sweat);
   head.add(mesh(new THREE.SphereGeometry(.325, 30, 18, 0, TAU_, 0, 1.5), hair, {id: I.hair, at: [0, .29, -.035], turn: [-.42, 0, 0], both: 1}));
-  if (!q.hat || q.hat == 'crown') for (let i = 0; i < 6; i++) head.add(cone(.085, .22, hair, {id: I.hair, at: [-.2 + i * .08, .535 - Math.abs(i - 2.5) * .025, .16], turn: [1.95, 0, .5 - i * .2]}));
-  if (q.style == 'long') head.add(lathe([[0, .1], [.3, .05], [.33, -.25], [.26, -.42], [0, -.42]], hair, {id: I.hair, at: [0, .3, -.1], size: [1, 1, .75]}));
+  if (!q.hat || q.hat == 'crown') for (let i = 0; i < 6; i++) head.add(cone(.085, .17, hair, {id: I.hair, at: [-.2 + i * .08, .555 - Math.abs(i - 2.5) * .025, .15], turn: [1.95, 0, .5 - i * .2]}));
+  if (q.style == 'long') head.add(...[-1, 1].map(s => pill(.075, .34, hair, {id: I.hair, at: [s * .285, .16, .04], turn: [0, 0, s * .06]})), lathe([[0, .1], [.3, .05], [.33, -.25], [.26, -.42], [0, -.42]], hair, {id: I.hair, at: [0, .3, -.1], size: [1, 1, .75]}));
   if (q.style == 'bun') head.add(ball(.14, hair, {id: I.hair, at: [0, .62, -.1]}));
   if (q.beard) head.add(mesh(new THREE.SphereGeometry(.31, 24, 14, 0, TAU_, 2.0, 1.2), hair, {id: I.hair, at: [0, .27, .01], turn: [.12, 0, 0]}));
   if (q.glasses) for (const s of [-1, 1]) head.add(ring(.1, .012, '#2c2a33', {at: [s * .118, .29, .29]}));
@@ -142,6 +142,7 @@ function person(who) {
     parts.brows.forEach((b, i) => { const s = i ? 1 : -1; b.position.y = .44 + (f.up || 0); b.rotation.set(0, 0, Math.PI / 2 + s * (f.brow || 0)); });
     for (const [k, m] of Object.entries(parts.mouths)) m.visible = k == f.mouth; parts.tear.forEach((m, i) => { m.visible = !!f.tear; m.position.y = .2 - (T * .6 + i * .4) % 1 * .16; }); parts.blush.forEach(m => m.visible = !!f.blush); parts.sweat.visible = !!f.sweat; parts.sweat.position.y = .45 - (T * .8 % 1) * .12;
     const green = TOON.mat(f.skin ? '#b9cf8e' : skin); parts.skins.forEach(m => m.material = green); };
+  head.traverse(m => { if (m.isMesh && m.userData.id != I.skin) m.castShadow = false; });  // Hair and hats would keep the face dark.
   return Object.assign(p, {hips, chest, head, tall: q.tall || 1});
 }
 
@@ -182,7 +183,7 @@ function beast(kind) {
 const BIRDS = {chicken: ['#fbf6ec', '#e84a3a', 1], rooster: ['#c9622e', '#e84a3a', 1], bird: ['#4a9be0', '#f7f3ea', 0], eagle: ['#6a4630', '#fbf6ec', 0], duck: ['#f7d548', '#f7d548', 0], owl: ['#a0764e', '#e8d2aa', 0], penguin: ['#2f3440', '#ffffff', 0], parrot: ['#e23f35', '#3a7fe0', 0], dove: ['#f7f7fb', '#fff', 0], swan: ['#ffffff', '#fff', 0], turkey: ['#7a4c34', '#d8392b', 1], flamingo: ['#ff9fb4', '#ffc4d0', 0], crow: ['#2c2c36', '#3a3a46', 0], goose: ['#ffffff', '#fff', 0], chick: ['#ffe05a', '#ffe05a', 0], raven: ['#26262e', '#3a3a46', 0]};
 BIRDS['baby chick'] = BIRDS['hatching chick'] = BIRDS.chick;
 function bird(kind) { const [c, b, comb] = BIRDS[kind], tall = kind == 'flamingo' ? .55 : .14, p = group(), body = group(), head = group(); body.position.y = tall + .2; p.add(body);
-  body.add(ball(.22, c, {id: 251, size: [.9, .95, 1.2]}), ball(.18, b, {id: 249, at: [0, -.03, .07], size: [.86, .9, 1.05]})); head.position.set(0, kind == 'flamingo' || kind == 'swan' || kind == 'goose' ? .46 : .26, .16); body.add(head, tube([[0, .08, .12], [0, .2, .2], [0, head.position.y, .16]], .07, c, {id: 251}));
+  body.add(ball(.22, c, {id: 251, size: [.9, .95, 1.2]}), ball(.18, comb ? c : b, {id: 249, at: [0, -.03, .07], size: [.86, .9, 1.05]})); head.position.set(0, kind == 'flamingo' || kind == 'swan' || kind == 'goose' ? .46 : .26, .16); body.add(head, tube([[0, .08, .12], [0, .2, .2], [0, head.position.y, .16]], .07, c, {id: 251}));
   head.add(ball(.14, kind == 'eagle' ? b : c, {id: 251}), cone(.05, .14, '#f5a02c', {at: [0, -.02, .18], turn: [1.6, 0, 0]})); if (comb) for (let i = 0; i < 3; i++) head.add(ball(.04, '#e23f35', {id: 236, at: [0, .15, .05 - i * .05]})); p.eyes = face4(head, .09, .04, .038, .07);
   const wings = [-1, 1].map(s => { const g = group(ball(.16, c, {id: 250, at: [s * .05, -.1, -.03], size: [.3, 1, 1.35]})); g.position.set(s * .17, .1, 0); body.add(g); return g; }); body.add(cone(.1, .26, c, {id: 233, at: [0, .06, -.28], turn: [-1.9, 0, 0], size: [1, 1, .45]}));
   for (const s of [-1, 1]) p.add(can(.014, .014, tall + .08, '#f08a24', {at: [s * .08, tall / 2 + .03, 0]}), box(.09, .02, .13, '#f08a24', {at: [s * .08, .012, .03]}));
@@ -190,7 +191,7 @@ function bird(kind) { const [c, b, comb] = BIRDS[kind], tall = kind == 'flamingo
 const FISH = {fish: '#3f9be0', 'tropical fish': '#ffb52e', shark: '#7d8ea3', whale: '#4a78b8', dolphin: '#7fa6cf', blowfish: '#f3c04a'};
 FISH['spouting whale'] = FISH.whale;
 function fish(kind) { const c = FISH[kind], p = group(), body = group(), long = /shark|whale|dolphin/.test(kind) ? 1.9 : 1.45, tail = group(mesh(new THREE.ConeGeometry(.17, .26, 4), c, {id: 233, at: [0, 0, -.1], turn: [1.57, 0, 0], size: [.25, 1, 1.25]})); body.position.y = .3; p.add(body); tail.position.z = -.24 * long;
-  body.add(ball(.24, c, {id: 251, size: [.72, .92, long]}), ball(.2, '#f4f7fa', {id: 249, at: [0, -.055, .03], size: [.74, .82, long]}), cone(.1, .24, c, {id: 250, at: [0, .26, -.02], turn: [-.5, 0, 0], size: [.25, 1, 1]}), tail); for (const s of [-1, 1]) body.add(cone(.07, .22, c, {id: 250, at: [s * .2, -.08, .08], turn: [-.6, 0, s * 2.1], size: [1, 1, .3]})); p.eyes = face4(body, .24 * long * .72, .06, .045, .11); if (kind == 'shark') body.add(...Array.from({length: 7}, (_, i) => cone(.02, .05, '#ffffff', {at: [-.09 + i * .03, -.09, .34 * long * .8 - Math.abs(i - 3) * .012], turn: [3.14, 0, 0]})));
+  body.add(ball(.24, c, {id: 251, size: [.72, .92, long]}), ball(.2, '#f4f7fa', {id: 249, at: [0, -.055, .03], size: [.74, .82, long]}), cone(.1, .24, c, {id: 250, at: [0, .26, -.02], turn: [-.5, 0, 0], size: [.25, 1, 1]}), tail); for (const s of [-1, 1]) body.add(cone(.07, .22, c, {id: 250, at: [s * .2, -.08, .08], turn: [-.6, 0, s * 2.1], size: [1, 1, .3]})); p.eyes = face4(body, .24 * long * .72, .06, .045, .11); if (kind == 'shark') body.add(...Array.from({length: 7}, (_, i) => cone(.02, .05, '#ffffff', {at: [-.075 + i * .025, -.075, .205 * long * 1.03 - Math.abs(i - 3) * Math.abs(i - 3) * .007], turn: [3.14, 0, 0], light: 1})));
   p.act = (T, going) => { tail.rotation.y = Math.sin(T * (going ? 13 : 5)) * .6; body.rotation.y = Math.sin(T * (going ? 13 : 5) + 1) * .08; body.position.y = .3 + Math.sin(T * 2) * .02; }; return Object.assign(p, {high: .62, size: long > 1.5 ? 1.6 : .9, beast: true, swims: true}); }
 
 // A picture of anything, blown up like a cushion, so that it can stand among solid things.

@@ -20,7 +20,7 @@ WIDE, HIGH, RATE = 1080, 1920, 30
 FOOTNOTE = re.compile(r"\[(?:\d+|[a-z]|note \d+|citation needed)\]")
 NOTICE = re.compile(r"^(Find sources:|This (article|section) (needs|may|does|has|possibly))|redirects here|\(disambiguation\)")
 GAP = 0.32  # Seconds of quiet after each line.
-MOST = 90  # Seconds a video may last.
+MOST = 150  # Seconds a video may last.
 SPEED = 0.95  # Of the voice. 1 is as it was recorded, and the first videos at 1.08 were hard to follow.
 PACE = 2.25  # Words that are spoken in a second.
 ROUNDS = 3  # How often it looks for more to tell when too little held up.
@@ -157,8 +157,8 @@ def groups(times, most=3, letters=16):
     return out
 
 
-def captions(lines, spoken):
-    """Subtitles in which the word being said lights up, in the ASS format."""
+def captions(lines, spoken, most=3):
+    """Subtitles of `most` words at a time in which the word being said lights up, in the ASS format."""
     def clock(seconds):
         hundredths = round(seconds * 100)
         return f"{hundredths // 360000}:{hundredths // 6000 % 60:02}:{hundredths // 100 % 60:02}.{hundredths % 100:02}"
@@ -173,7 +173,7 @@ def captions(lines, spoken):
            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
     start = 0
     for line, voice in zip(lines, spoken):
-        for group in groups(word_times(line, start, voice["lasts"], voice["pauses"])):
+        for group in groups(word_times(line, start, voice["lasts"], voice["pauses"]), most):
             for number, (_, begin, _) in enumerate(group):
                 end = group[number + 1][1] if number + 1 < len(group) else group[-1][2]
                 words = [re.sub(r"[{}\\]", "", w).upper() for w, _, _ in group]
@@ -354,7 +354,7 @@ class Line:
             before = sentence
         used, lines, end, tried, main = set(), [], None, 0, self.sources[0][1] if self.sources else ""
         listed = "\n".join(f"- {k}" for k, _ in known[:40])
-        question = " ".join(self.ask(ROLE, f"A short video will be about: {topic}\n\nThese facts are known:\n{listed}\n\nWhich one question "
+        self.question = question = " ".join(self.ask(ROLE, f"A short video will be about: {topic}\n\nThese facts are known:\n{listed}\n\nWhich one question "
                                      "should the video answer from start to end? Take one that a curious person would ask, that begins with How or "
                                      "Why, and that at least five of these facts help to answer.", ASKS)["question"].split())[:160]
         for turn in range(ROUNDS):

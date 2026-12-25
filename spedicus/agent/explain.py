@@ -1,7 +1,8 @@
-"""Films a true script on the cartoon stage: people act out each line, with real artwork as their props.
+"""Films a true script on the solid stage: people act out each line in 3D places, with things that can be cut open to see how they work.
 
-The words come from shorts.py, which checks them against sources. The stage, the camera and the sounds are those of cartoon.py.
-Things are not drawn by the model here, as in a cartoon, because everybody has to recognize them at once.
+The words come from shorts.py, which checks them against sources. The steps and the sounds are those of cartoon.py. The places, things
+and people are built in stage/world.js, things.js and solid.js, and act.js moves them. A thing that is not among them is an emoji that is
+blown up like a cushion.
 """
 import base64
 import json
@@ -17,6 +18,12 @@ PEOPLE = [*cartoon.PEOPLE[:-1], *WORKERS, "nobody"]
 SILLY = {"chases", "hits", "talks", "swallows", "climbs on", "opens the door", "knocks at the door", "grabs", "hides behind", "follows",
          "sits in your chair", "waves", "stinks"}
 MOVES = [m for m in cartoon.MOVES if m not in SILLY]
+CUT = "is cut open"
+MOVES.append(CUT)
+PLACES = [*cartoon.PLACES, "under the ground", "inside a machine"]
+HINTS = {"under the ground": "underground soil root roots burrow burrows tunnel tunnels dirt buried", "inside a machine": "gear gears piston pistons turbine generator motor",
+         **cartoon.HINTS}
+INSIDE = re.compile(r"\b(inside|within|contains?|made (up )?of|full of|hidden|filled)\b", re.I)
 ACTS = [a for a in cartoon.ACTS if a not in ("hugs", "is stuck", "locks the door", "hides", "cries")]
 LABEL = re.compile(r"\$?\d[\d,.]*\d ?%?|\$?\d ?%?")
 
@@ -25,7 +32,7 @@ DIRECT = """You are the director. A voice tells the lines, and for one line at a
 - "a_picture": in one short sentence, what we see somebody do or what we see happen. It has to show exactly what the line says, so that someone \
 without sound understands it too.
 - "b_place": where that is: forest, farm, garden, beach, sea (under water), space, street, park, shop, kitchen, restaurant, office, school, hospital, \
-roof, bedroom, living room, inside the body or another one of the list. A hot far country is forest or farm, a factory is office. Stay where the story is, until \
+roof, bedroom, living room, inside the body, under the ground (the earth is cut open), inside a machine or another one of the list. A hot far country is forest or farm, a factory is office. Stay where the story is, until \
 it goes somewhere else. "nowhere" is a bright background, for a number or an idea.
 - "c_night": true if it is dark.
 - "d_who": who does it: farmer, worker, scientist, cook, king, you (who is watching), mom, dad, grandma, kid, friend, boss or nobody. "nobody" if only the thing matters.
@@ -33,7 +40,7 @@ it goes somewhere else. "nowhere" is a bright background, for a number or an ide
 - "f_feels": their face.
 - "g_thing": the thing that the line is about.
 - "h_thing_does": what happens to the thing: falls (from above), flies in, grows, shrinks, shakes, spins, floats away, melts, multiplies, explodes, \
-burns, splashes, jumps, runs, breaks or glows. "sits" only if nothing happens to it.
+burns, splashes, jumps, runs, breaks, glows or is cut open (to see what is inside or how it works). "sits" only if nothing happens to it.
 - "i_thing_feels": calm.
 - "j_size": how big the thing is: small, big or giant.
 - "k_camera": "close on thing" to look at it, "close on face" for a feeling, "zoom out" to show how many or how big, "zoom in" for a surprise, \
@@ -49,19 +56,69 @@ THINGS = """You choose the props for a short film. For each line, give 1 or 2 em
 food, tool, machine or stuff itself. If the line says "it", show what "it" is. Show the same thing with the same emoji in every line. No faces, people, \
 hands, arrows, signs or symbols."""
 PROPS = cartoon.form(lines={"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2}})
+OPENING = """This is the script of a short video that answers: {question}
+{lines}
+
+Write one line that comes before all of these and makes everybody listen. It talks to "you" and puts you right in the middle of it. In 9 to 17 everyday words, \
+begin with "If you" or "When you", and end with the surprising or bad thing that then happens. These are such lines from other videos:
+- If a mother rabbit leaves her babies in an open field, a fox finds them before sunrise.
+- If you break a thermometer, the worst thing you can do is sweep it up.
+- If you stick three blades on a pole and wait for wind, you get enough power for a house.
+It may only say what the script says."""
+CLOSING = """A short video answered this question: {question}
+Turn the question into the last sentence of the video. Begin with "And that's how" or "And that's why". Use the words of the question and add nothing."""
+COVER = """These words are written big on the first picture of a short video that answers: {question}
+It begins: {first}
+Give them in two lines of 1 to 3 short words each, such as "NEVER" and "VACUUM IT", or "WHY RABBITS" and "HIDE BABIES". Use words of the question or the line."""
+AS_SAID = set("and that is s how why what the a an do does did it its you your so of to in on for with can when they their".split())
 PERSON = re.compile("[\U0001f466-\U0001f487\U0001f600-\U0001f64f\U0001f90c-\U0001f91f\U0001f9d0-\U0001f9df\u261d\u2190-\u21ff\u2700-\u27bf]")
 
 
 class Film(cartoon.Cartoon):
     """One film. The steps before the camera are those of any other short video."""
-    role, rules, shown, people, acts, moves = ROLE, DIRECT, FILMS["making"]["lines"], PEOPLE, ACTS, MOVES
-    ending = cartoon.ENDING
+    role, rules, shown, people, acts, moves, places = ROLE, DIRECT, FILMS["making"]["lines"], PEOPLE, ACTS, MOVES, PLACES
+    ending, solid, together, question, cover = cartoon.ENDING, True, 2, "", None
 
     def script(self, topic, seconds, words=""):
         kind = self.ask(ROLE, f"A short film will be about: {topic}\n\nWhat kind of story is that?", KIND)["kind"]
         self.shown = next(f["lines"] for f in FILMS.values() if f["kind"] == kind)
         self.like = "\n".join(row[0] for row in self.shown)
-        return super().script(topic, seconds, words)
+        script = super().script(topic, seconds, words)
+        if not words and self.question and len(script["lines"]) > 2:
+            self.frame(script)
+        self.cover = self.covered(self.question or script["title"], script["lines"][0]["say"])
+        return script
+
+    def frame(self, script):
+        """An opening that puts the listener in the middle of it, and an end that closes the circle. Both only say what is known."""
+        self.box.tell("3. Writing the beginning and the end.")
+        lines, known = script["lines"], " ".join(proof["copied"] for _, proof in self.checked)
+        listed, wrong = "\n".join(f"- {l['say']}" for l in lines), ""
+        for _ in range(3):
+            self._go_on()
+            say = " ".join(self.ask(ROLE, OPENING.format(question=self.question, lines=listed) + wrong, shorts.LINE, steady=not wrong)["say"].split())
+            if re.match(r"(If|When) ", say) and re.search(r"[.!]$", say) and 7 <= len(say.split()) <= 20 and not any(shorts.repeats(say, l["say"]) for l in lines[1:]):
+                proof = self.confirm(say, known)
+                if proof["ok"]:
+                    if shorts.repeats(say, lines[0]["say"]):  # It says the same, but better.
+                        lines.pop(0)
+                    lines.insert(0, {"say": say, "show": lines[0].get("show", ""), "ok": True})
+                    self.checked.insert(0, (say, proof))
+                    break
+            wrong = f"\nThis was wrong, so write another one: {say}"
+        end = " ".join(self.ask(ROLE, CLOSING.format(question=self.question), shorts.LINE)["say"].split())
+        asked = {shorts.stem(w) for w in shorts.bare(self.question).split()}
+        if re.match(r"And that(['\u2019]s| is) (how|why) ", end) and end.endswith(".") and all(
+                w in AS_SAID or shorts.stem(w) in asked for w in shorts.bare(end.replace("\u2019", "'")).split()):
+            lines.append({"say": end, "show": lines[-1].get("show", ""), "ok": True})
+
+    def covered(self, question, first):
+        """The two short lines on the first picture, made of words that the film says anyway, or None."""
+        made = self.ask(ROLE, COVER.format(question=question, first=first), cartoon.form(a_top=str, b_bottom=str))
+        cover = [" ".join(re.sub(r"[^\w '%$-]", "", made[k]).split()).upper() for k in ("a_top", "b_bottom")]
+        said = {shorts.stem(w) for w in shorts.bare(f"{question} {first}").split()}
+        fits = all(c and len(c) <= 18 for c in cover) and all(w in AS_SAID or w in ("never", "not", "this") or shorts.stem(w) in said for w in shorts.bare(" ".join(cover)).split())
+        return cover if fits else None
 
     def props(self, lines):
         """{name: {"alive", "looks"}} and their pictures in self.drawn. Only what could be fetched is in it."""
@@ -91,16 +148,26 @@ class Film(cartoon.Cartoon):
         shot = super().shot(made, line, cast, before)
         if mine and shot["thing"] not in mine:
             shot["thing"] = mine[0]
-        shot["place"] = cartoon.place_of(line["say"]) or made["b_place"]
+        shot["place"] = cartoon.place_of(line["say"], HINTS) or made["b_place"]
         shot["also"] = next((name for name in mine if name != shot["thing"]), "") if shot["who"] == "nobody" else ""
         number = LABEL.search(line["say"])  # A number is easier to keep in mind when it can be read as well.
         shot["shout"] = number[0].strip() if number and len(number[0]) <= 8 else ""
         if shot["thing_does"] in SILLY:
             shot["thing_does"] = "sits"
+        if shot["thing"] and INSIDE.search(line["say"]):
+            shot["thing_does"], shot["size"] = CUT, "giant" if shot["who"] == "nobody" else "big"
+        if shot["thing_does"] == CUT and shot["does"] in ("holds", "eats", "throws", "gives"):
+            shot["does"] = "points"
+        # What is seen gets its name written beside it the first time, if the line says that name.
+        name = shorts.bare(line.get("show", ""))
+        named = name and not shot["shout"] and name not in self.named and len(name) <= 18 and all(
+            shorts.stem(w) in {shorts.stem(s) for s in shorts.bare(line["say"]).split()} for w in name.split())
+        shot["label"] = name if named else ""
+        self.named.add(name)
         return shot
 
     def make(self, topic, seconds, words, place, voice, look="animated", music="auto", channel=""):
-        self.drawn, self.trouble, self.music, self.topic = {}, "", music, topic
+        self.drawn, self.trouble, self.music, self.topic, self.named = {}, "", music, topic, set()
         self.known(voice, music)
         for part in ("stage", "video", "voice"):  # First, so that hours of writing are not lost because a part cannot be fetched.
             self._addon(part)
@@ -110,6 +177,8 @@ class Film(cartoon.Cartoon):
         if not cast:
             self.notes.append("The artwork could not be reached, so there are only people in it.")
         shots = self.direct(lines, cast)
+        if self.cover:
+            shots[0]["cover"] = self.cover
         shots.append(self.goodbye(channel))
         lines.append({"say": self.ending, "who": "narrator"})
         spoken = self.speak(lines, voice)

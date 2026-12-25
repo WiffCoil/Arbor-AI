@@ -77,10 +77,10 @@ SPECS = [
     _spec("make_short", "Make a finished vertical video for TikTok, Reels or Shorts, with a voiceover, captions "
           "and pictures. It does everything from research to editing, and takes several minutes.", ["topic"],
           topic=("string", "What it is about, as specific as possible."),
-          seconds=("integer", "Length, 15 to 90. Default 30."),
+          seconds=("integer", "Length, 15 to 150. Default 45."),
           script=("string", "Only if the user gave the exact words to say: those words, unchanged."),
           pictures=("string", "Only if the user has their own: a folder, or one picture or video clip."),
-          look=("string", "animated (default): people act it out in a cartoon. icons: simple moving pictures. photos: real photos."),
+          look=("string", "animated (default): people act it out in a 3D cartoon that also shows things cut open. icons: simple moving pictures. photos: real photos."),
           voice=("string", "Default heart. Women: heart, bella, nicole, emma. Men: michael, fenrir, puck, george."),
           music=("string", "auto (default), calm, curious, upbeat, tense, or the user's own music file. effects: sound "
                  "effects without music. none: only the voice.")),
@@ -361,7 +361,7 @@ class Toolbox:
         return text, (f"\n[Pages {first} to {last} of {book['total']}. Continue with first_page={last + 1}]"
                       if last < book["total"] else "")
 
-    def make_short(self, topic, seconds=30, script="", pictures="", voice="heart", look="animated", music="auto"):
+    def make_short(self, topic, seconds=45, script="", pictures="", voice="heart", look="animated", music="auto"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             maker = explain.Film if look == "animated" and not pictures.strip() else shorts.Line
             line = maker(self, self.asker, self.judge, temp)
