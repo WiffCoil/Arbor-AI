@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from spedicus.agent import addons, paint
+from spedicus.agent import addons, transfers, paint
 from spedicus.agent.tools import Toolbox
 
 DATA = bytes(range(256)) * 9000
@@ -102,6 +102,8 @@ class PaintTests(unittest.TestCase):
             folder = addons.get(self.base, "test", stop, tell=news.append)
             self.assertEqual((folder / "a.bin").read_bytes(), DATA)
             self.assertEqual(Shop.asked, [None, f"bytes={1 << 20}-"])
+            seen = transfers.view()[0]
+            self.assertEqual((seen["title"], seen["have"], seen["total"], seen["state"]), ("Test model, file 1 of 1", len(DATA), len(DATA), "done"))
             self.assertEqual(addons.get(self.base, "test", stop, online=False), folder)
             wanted["large"] = [("a.bin", address, "0" * 64, len(DATA))]
             with self.assertRaisesRegex(addons.AddonError, "thrown away"):

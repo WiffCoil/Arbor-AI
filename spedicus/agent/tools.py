@@ -389,7 +389,7 @@ class Toolbox:
                 raise ValueError("Not posted, because these facts could not be confirmed. Show them to the user and ask "
                                  "whether to post it anyway:\n" + ("\n".join(bad) or "All of them: no source could be reached."))
         title, text = youtube.read_post(path.parent)
-        address = self.youtube.post(path, title, text, visibility, self.stopping, self.tell)
+        address = self.youtube.post(path, title, text, visibility, self.stopping)
         self.wished.pop(path)
         with open(record, "a", encoding="utf-8") as file:
             file.write(f"YouTube, {visibility}, {datetime.datetime.now():%Y-%m-%d %H:%M}: {address}\n")

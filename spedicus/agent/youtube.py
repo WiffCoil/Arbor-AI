@@ -15,6 +15,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
+from .transfers import Transfer
+
 SIGN_IN = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
@@ -137,7 +139,7 @@ class YouTube:
         problem.again = status >= 500
         return problem
 
-    def post(self, video, title, description, who, stopping, tell):
+    def post(self, video, title, description, who, stopping):
         """Upload a video. Returns its address."""
         saved = self._load()
         if not saved.get("refresh"):
@@ -151,7 +153,7 @@ class YouTube:
             **allowed, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/*",
             "X-Upload-Content-Length": str(size)})
         address, done, failed = headers["Location"], 0, 0
-        with open(video, "rb") as file:
+        with Transfer("YouTube: " + title, video.name, size, "up") as shown, open(video, "rb") as file:
             while True:
                 if stopping.is_set():
                     raise PostError("Stopped by the user. Nothing was posted.")
@@ -173,4 +175,4 @@ class YouTube:
                     return "https://youtu.be/" + json.loads(body)["id"]
                 arrived = re.search(r"-(\d+)$", headers.get("Range") or "")
                 done = int(arrived[1]) + 1 if arrived else 0
-                tell(f"Uploading to YouTube: {100 * done // size}%")
+                shown.at(done)

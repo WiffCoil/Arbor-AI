@@ -10,10 +10,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from . import transfers
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
 from .savefile import MAX_BYTES, SaveError
+from .transfers import Transfer
 from .update import UpdateError, Updates
 from .world import World
 from .youtube import PostError
@@ -128,6 +130,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     self._send(404, {"error": "Not found"})
             elif url.path == "/api/update":
                 self._send(200, updates.state())
+            elif url.path == "/api/transfers":
+                self._send(200, transfers.view())
             elif url.path == "/api/graphics" and graphics:
                 self._send(200, self._card())
             elif url.path == "/api/save":
@@ -323,13 +327,14 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 file.unlink(missing_ok=True)
                 self._send(400, {"error": str(exc)})
 
-        def _receive(self, out, size):
+        def _receive(self, out, size, arrived=lambda count: None):
             while size:
                 piece = self.rfile.read(min(size, 1 << 18))
                 if not piece:
                     raise OSError("The file did not arrive completely.")
                 out.write(piece)
                 size -= len(piece)
+                arrived(len(piece))
 
         def _world(self, data, text):
             """What the owner does in Spedicus's world."""
@@ -391,8 +396,12 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 return self._send(409, {"error": "Spedicus is still working. Add the file when it is done."})
             target = agent.toolbox.free_name(name)
             try:
-                with open(target, "xb") as out:
-                    self._receive(out, size)
+                if agent.toolbox.private:  # Its name is not kept either.
+                    with open(target, "xb") as out:
+                        self._receive(out, size)
+                else:
+                    with Transfer("File you added", target.name, size, "up", own=True) as shown, open(target, "xb") as out:
+                        self._receive(out, size, shown.add)
             except OSError as exc:
                 target.unlink(missing_ok=True)
                 return self._send(500, {"error": f"Could not save the file: {exc}"})

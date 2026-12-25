@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from .llm import ModelError
+from .transfers import Transfer
 
 BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
 NEEDS = {BIG: 8, SMALL: 5}  # GB on the card, with the picture part and room to work. Rounded up.
@@ -241,8 +242,13 @@ class Graphics:
 
     def _fetch(self, level, model, desk):
         try:
-            for item in self.own.pull(model):
-                if item.get("total"):
+            with Transfer("Model that Spedicus thinks with", model) as shown:
+                parts = {}  # A model comes in several files.
+                for item in self.own.pull(model):
+                    if not item.get("total"):
+                        continue
+                    parts[item.get("digest")] = item.get("completed", 0), item["total"]
+                    shown.at(*(sum(n) for n in zip(*parts.values())))
                     self.doing = f"Downloading {model}: {item.get('completed', 0) / 1e9:.1f} of {item['total'] / 1e9:.1f} GB"
             self._use(level, desk)
         except (ModelError, OSError) as exc:
