@@ -80,10 +80,10 @@ class LikenessTests(Base):
             paint.paint(self.box, "nude, on a beach", "square", b"PIC")
 
     def test_he_goes_online_when_told_to(self):
-        for text in ("look online for a picture of Levi", "Search the internet for that", "google it", "can you look that up", "use the internet"):
-            self.assertTrue(web.WANTED.search(text), text)
-        for text in ("write a poem", "clean up the folder", "what is an online shop"):
-            self.assertFalse(web.WANTED.search(text), text)
+        for text in ("look online for a picture of Levi", "Search the internet for that", "google it", "can you look that up", "can you use the internet to find a picture of levi", "use the internet"):
+            self.assertTrue(web.wanted(text), text)
+        for text in ("write a poem", "clean up the folder", "what is an online shop", "can you use the internet?", "So can you access the internet now"):
+            self.assertFalse(web.wanted(text), text)
         self.box.online = True
         with mock.patch.object(web, "search", lambda q: ("Bing", [("T", "https://t.test", "S")])):
             model = FakeModel([{"content": "I cannot go online."}], [call("web_search", query="levi")], [{"content": "Found it."}])
@@ -106,7 +106,7 @@ class LikenessTests(Base):
             return work / "p.png", work, True
         answers = [{"a_shows": "Asuna", "b_title": "Sword Art Online", "c_name": "Asuna Yuuki"}, {"a_shows": "a cat", "b_title": "none", "c_name": "None."},
                    {"a_shows": "a tower", "b_title": "none", "c_name": "Pikachu"}, {"a_shows": "Asuna", "b_title": "none", "c_name": "Asuna"}]
-        self.box.asked, self.box.asker = "make asuna", lambda *a: answers.pop(0)
+        self.box.asked, self.box.asker = "make asuna", lambda role, request, shape: {"a_scene": "Asuna with a sword"} if "a_scene" in shape["required"] else answers.pop(0)
         with mock.patch.object(paint, "paint", paints), mock.patch.object(likeness, "find", lambda box, *what: asked.append(what) or (b"PIC", "Asuna", "https://x.test", "long hair")):
             self.assertIn("https://x.test", self.ok("make_picture", prompt="Asuna with a sword"))
             self.ok("make_picture", prompt="a fluffy cat")
@@ -116,6 +116,15 @@ class LikenessTests(Base):
                 self.assertIn("words alone", self.ok("make_picture", prompt="Asuna with a sword"))
             self.box.online = False
             self.ok("make_picture", prompt="Asuna with a sword")  # Offline it does not even ask.
+
+    def test_wrong_guesses_about_the_look_do_not_reach_the_painter(self):
+        self.box.asked = "make asuna drink tea"
+        self.box.asker = lambda role, request, shape: {"a_scene": "Asuna drinks tea in a garden, anime style"} if "a_scene" in shape["required"] else {}
+        self.assertEqual(likeness.scene(self.box, "Asuna", "long brown hair", "Asuna with blue hair drinks tea in a garden"), "Asuna drinks tea in a garden, anime style")
+        self.assertEqual(likeness.scene(self.box, "Asuna", "long brown hair", 'A poster, "LEVEL UP"'), 'Asuna drinks tea in a garden, anime style It has the words "LEVEL UP" on it.')
+        self.assertEqual(likeness.scene(self.box, "Asuna", "", "with blue hair"), "with blue hair")  # Nothing is known that is better.
+        self.box.asker = mock.Mock(side_effect=RuntimeError("no answer"))
+        self.assertEqual(likeness.scene(self.box, "Asuna", "brown hair", "with a cup"), "with a cup")
 
     def test_a_picture_from_the_internet_is_saved_and_shown(self):
         self.box.specs = self.box.specs + [s for s in tools.WEB_SPECS if s not in self.box.specs]

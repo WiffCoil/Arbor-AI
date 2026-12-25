@@ -38,6 +38,13 @@ The person who wants it said: "{}"
 - "c_name": the name of that one character, person, building, place or product, as it stands in an encyclopedia. \
 Write "none" for any cat, any knight or anything else without a name."""
 
+SCENE = {"type": "object", "additionalProperties": False, "required": ["a_scene"], "properties": {"a_scene": {"type": "string", "maxLength": 500}}}
+AGAIN = """A painter will paint {0} and has a real picture of {0} to look at: {1}
+Somebody who does not know how {0} looks described the new picture like this: "{2}"
+The person who wants it said: "{3}"
+Write the description again in "a_scene", in one to three sentences. Keep what {0} does, the place, the light, the style and any words in quotes. \
+Leave out everything about hair, eyes, face, clothes, colors and form of {0}, except a change that the person asked for."""
+
 
 class LikenessError(Exception):
     pass
@@ -52,6 +59,20 @@ def named(box, prompt):
     if not words(name) & words(f"{prompt} {box.asked}"):  # Not something that it made up.
         return "", ""
     return name, title
+
+
+def scene(box, name, looks, prompt):
+    """The description of a new picture without wrong guesses about how somebody looks, which the painter would mix with the real look."""
+    if not looks or not box.asker:
+        return prompt
+    try:
+        new = box.asker("You correct the description of a picture.", AGAIN.format(name, looks, prompt.replace('"', "'"), " ".join(box.asked.split())[:600]), SCENE)["a_scene"].strip()
+    except RuntimeError:  # No usable answer.
+        return prompt
+    if len(new) <= 10:
+        return prompt
+    lost = [text for text in re.findall(r'"([^"]+)"', prompt) if text.lower() not in new.lower()]
+    return new + "".join(f' It has the words "{text}" on it.' for text in lost)
 
 
 def words(text):

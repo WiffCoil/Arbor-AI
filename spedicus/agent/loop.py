@@ -324,7 +324,7 @@ class Agent:
         """What to tell the model if it says something about itself or its work that is not so."""
         if self.toolbox.online and not cut_off and DENIES.search(text):
             return CONNECTED
-        if not looked and self.toolbox.online and web.WANTED.search(self.toolbox.asked):
+        if not looked and self.toolbox.online and web.wanted(self.toolbox.asked):
             return LOOK_ONLINE
         if not looked and self.toolbox.online and UNSURE.search(text):
             return FIND_OUT

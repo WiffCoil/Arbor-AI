@@ -23,6 +23,9 @@ BING = "https://www.bing.com/search?format=rss&q="  # Meant for programs, unlike
 WANTED = re.compile(r"\b(look|search|find|check|use|using|browse|get|see|go|from|with|read)\b[^.?!\n]{0,60}\b(online|internet|the web|google|wikipedia)\b"
                     r"|\bgoogle (it|this|that|him|her|them|for|what|who|how)\b|\blook (\S+ ){1,5}up\b|\blook up\b|\bsearch (it|this|that) up\b", re.I)
 
+# "Can you use the internet?" only asks whether he can.
+WHETHER = re.compile(r"^\W*(?:so |and |but |hey |ok(?:ay)? )*(?:can|could|do|are) you\b[^.?!\n]{0,30}\b(?:use|access|have|connected|get|go|browse|search)\b[^.?!\n]{0,20}\b(?:online|internet|web)\b(?: access)?(?: now| yet)?\W*$", re.I)
+
 
 class WebError(Exception):
     wait = None  # Seconds the site asked us to wait, if it did.
@@ -254,3 +257,7 @@ def search(query, limit=6):
                        "Do not search or study again now. Tell the user, and mark anything you "
                        "answer from memory as unchecked.") from exc
     return f"Wikipedia only (DuckDuckGo: {problem})", _from_wikipedia(hits)[:limit]
+
+
+def wanted(text):
+    return bool(WANTED.search(text)) and not WHETHER.match(text)

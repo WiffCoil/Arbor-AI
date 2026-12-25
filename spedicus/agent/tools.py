@@ -403,9 +403,9 @@ class Toolbox:
                 missed = f"\nTell the user: it was drawn from words alone, because no picture to draw from was used. {exc}"
         if like:
             # Its name means nothing to the picture model. What it sees and reads does.
-            prompt = f"The same {'character' if look_up_from.strip() else 'subject'} as in the reference picture{f' ({looks})' if looks else ''}, in a new picture: {prompt}"
+            prompt = f"The same {'character' if look_up_from.strip() else 'subject'} as in the reference picture{f' ({looks})' if looks else ''}, in a new picture: {likeness.scene(self, look_up.strip(), looks, prompt)}"
             source = f"\nDrawn after a picture of {title} from {page or 'the internet'}. Tell the user that."
-        elif first and self.online and web.WANTED.search(self.asked):
+        elif first and self.online and web.wanted(self.asked):
             raise ValueError("The user wants you to look online first. Call make_picture again, with who or what it shows in look_up "
                              "and what that is from in look_up_from.")
         made, work, card = paint.paint(self, prompt, shape, like)
