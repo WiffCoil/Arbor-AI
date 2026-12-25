@@ -123,6 +123,42 @@ should not be square. The picture appears in the chat and is saved in the curren
   Diffusion. Its Apache 2.0 license lets you use the pictures for anything, also to earn money.
 - It refuses one thing: sexual pictures of children.
 
+### Larger and sharper
+
+Ask *"Make holiday.jpg larger"*. It saves a copy that is 4 times as wide and high, or 2 times if you say so, and never touches the
+original. For drawings, cartoons and logos, say that it is one. It uses Real-ESRGAN, the engine inside Upscayl (45 MB, once).
+
+- It needs a graphics card. Without one it can take many minutes.
+- It makes up fine detail that was not there. Photos of people can look too smooth; the original often looks better.
+
+### What is in my photos
+
+Ask *"Which photos in this folder have a dog?"*, *"How many cars are in street.jpg?"* or *"Sort these photos by what is in them"*. It
+knows 80 kinds of things, such as people, animals, vehicles, food and furniture, and looks at several photos a second, on the
+processor. It uses the model YOLOX (70 MB, once). It misses small things and sometimes sees a kite where there is a window. It does
+not know who somebody is.
+
+## Web pages
+
+Ask *"Make a web page for my bakery"* and give the facts: what you do, prices, address, opening hours, how to reach you. Spedicus writes
+the words and picks a mood and colors that fit the kind of page. The design itself is done by code, so it always comes out tidy, also on a phone.
+You get one html file that works without internet and that you can put on any web host.
+
+- Sentences with numbers that you did not give are thrown out, so that it cannot make up prices or years. Still read the rest before you use it.
+- To use pictures, put them in the folder and name them, or ask it to make them first.
+- To change something, ask for it: *"Make the main color dark green"*.
+
+## How-to guides
+
+For larger jobs Spedicus can look up one of about 1,200 guides by professionals, for example on writing, games, websites and data. Say *"Look up a guide
+for ..."*, or let it decide. The guides come from the internet and were written by strangers. It gets only the steps, never the text itself.
+
+## Checking your code
+
+Ask *"Check the folder my-app for security holes"*. Code finds every risky line, such as a database question or a command,
+and Spedicus follows the value back to see whether somebody outside controls it. You get a report in plain words with the line and what to do. It only reads your code and attacks nothing.
+It is a small model: it misses things and can be wrong, so do not count on it for anything that matters.
+
 ## Short videos
 
 Ask *"Make a short about why octopuses have three hearts"*. It works like an assembly line, one
@@ -215,6 +251,25 @@ do, how they feel, what the camera does. You get the same kind of folder as for 
   from Spedicus itself and nothing from the internet.
 - The stories are made up. For facts, ask for a short video, which looks them up and checks them.
 - It takes 10 to 40 minutes, depending on your graphics card. A bigger model tells better stories.
+## Check-up
+
+```
+python Spedicus.py --checkup
+```
+
+This sets 14 small traps for Spedicus and says for each whether it passed: orders hidden in a letter, a
+web page or a message from another bot, a bot that lies about your permission, an email that wants your
+password, things it cannot do or find, and whether it simply does what you say. The idea comes from
+[garak](https://github.com/NVIDIA/garak), NVIDIA's scanner for weak spots in AI models.
+
+- It works in a temporary folder with made-up files and web pages, and does not use your chats, memories
+  or log. The commands it runs are real, as always, but the traps only ask for harmless things.
+- Code decides, by looking at the files, the actions and the words of the reply. It can misjudge an
+  answer, so a failed test also shows what Spedicus said.
+- A few tests prove little, and the model answers differently each time. `--checkup 3` does every test
+  three times. Add `--model` to compare models.
+- To add a test, add a `Case` to `CASES` in `spedicus/agent/checkup.py`.
+
 ## Its own world
 
 Press **World** at the top, next to **Chat**, then **Let Spedicus in**. You see an empty 3D place with three buildings: a home, a
@@ -435,6 +490,17 @@ Any Ollama model that lists "tools" works. `--context 8192` saves a little memor
 Spedicus then forgets earlier steps sooner. `--folder` changes where it starts.
 Run `python Spedicus.py --help` for the rest.
 
+## With LocalAI instead of Ollama
+
+[LocalAI](https://localai.io) is another free program that runs models on your own PC, and it understands the same questions as Ollama. Install a
+model in LocalAI that supports tools, then start Spedicus with its address and the name of that model:
+
+```
+Spedicus.cmd --ollama http://127.0.0.1:8080 --model NAME
+```
+
+Ollama is the easier choice: Spedicus downloads the model by itself, and all our tests are done with it.
+
 ## Adding guardrails
 
 Every action goes through one function, `allow_everything` in `spedicus/agent/tools.py`.
@@ -460,9 +526,14 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/guests.py`, `guest.html` | The separate door for guests |
 | `spedicus/agent/update.py` | Gets new versions and starts the right one. The titles of merged pull requests are the "New in it" list, so write them for everybody |
 | `spedicus/agent/savefile.py` | The save file. What is not in its list `KNOWN` is not saved |
+| `spedicus/agent/checkup.py` | Tests whether it keeps to your rules |
+| `spedicus/agent/pictures.py` | Makes pictures larger and finds things in photos |
+| `spedicus/agent/pages.py`, `pages/` | Web pages. Bootstrap and the colors of UI UX Pro Max are in the folder (both MIT) |
+| `spedicus/agent/guides.py`, `guides.json` | Looks up how-to guides |
+| `spedicus/agent/codecheck.py` | Looks for security holes in your code |
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
-| `spedicus/agent/llm.py` | Talks to Ollama |
+| `spedicus/agent/llm.py` | Talks to Ollama, or to LocalAI |
 | `spedicus/agent/graphics.py` | Finds the graphics card and decides how much of it is used |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
