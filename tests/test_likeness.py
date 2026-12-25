@@ -202,6 +202,13 @@ class LikenessTests(Base):
         self.assertEqual((page, looks, len(asked)), ("p2", "a black pot", 2))  # The fridge was not even looked at.
         self.assertIn("It squeezes gas.", asked[0])
 
+    def test_a_bird_is_no_machine_even_if_both_are_called_crane(self):
+        self.box.judge = lambda picture, question, shape: {"a_real_person": False, "b_looks": "x", "c_several": False, "d_shows": "crane",
+                                                           "c_kind": "animal" if b"/0" in picture else "building or place"}
+        pages = [("Crane", "https://pictures.example/0", "bird"), ("Crane", "https://pictures.example/1", "machine")]
+        with mock.patch.object(likeness, "_wikipedia", lambda *what: iter(pages)), mock.patch.object(likeness.web, "download", lambda address, kinds: address.encode()):
+            self.assertEqual([likeness.find(self.box, "crane", character=False, thing="crane", kind=kind)[2] for kind in ("object or tool", "animal")], ["machine", "bird"])
+
     def test_another_search_answers_if_the_first_does_not(self):
         feed = "<rss><item><title>Levi &amp;amp; co</title><link>https://a.test/?a=1&amp;b=2</link><description>Who &lt;b&gt;he&lt;/b&gt; is</description></item></rss>"
         with mock.patch.object(web, "fetch", lambda url: (url, "text/xml", feed if "bing" in url else "anomaly")):

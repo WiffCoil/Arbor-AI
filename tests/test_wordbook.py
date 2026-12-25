@@ -22,7 +22,7 @@ class WordbookTests(Base):
         self.asked.append(request)
         return {"a_number": self.number} if shape is wordbook.SAME else {"a_number": 1, "b_means": f"It is {len(self.asked)}.", "c_looks": "gray", "e_search": "compressor of a fridge", "f_part_of": "a fridge", "d_kind": "gas, liquid or powder" if "gas\"" in request else self.kind}
 
-    def find(self, box, name, source="", draw=True, character=True, thing="", means="", within=""):
+    def find(self, box, name, source="", draw=True, character=True, thing="", means="", within="", kind=""):
         self.looked.append((name, source))
         return b"SEEN", name, "https://wiki.test/compressor", "a black steel pot with two copper pipes"
 
