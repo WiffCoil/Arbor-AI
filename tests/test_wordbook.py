@@ -20,7 +20,11 @@ class WordbookTests(Base):
 
     def ask(self, role, request, shape, **more):
         self.asked.append(request)
-        return {"a_number": self.number} if shape is wordbook.SAME else {"a_number": 1, "b_means": f"It is {len(self.asked)}.", "c_looks": "gray", "e_search": "compressor of a fridge", "f_part_of": "a fridge", "d_kind": "gas, liquid or powder" if "gas\"" in request else self.kind}
+        if shape is wordbook.SAME:
+            return {"a_number": self.number}
+        if shape is wordbook.MEANING:
+            return {"a_number": 1, "b_means": f"It is {len(self.asked)}."}
+        return {"a_kind": "gas, liquid or powder" if '"hot gas"' in request else self.kind, "b_search": "compressor of a fridge", "c_part_of": "a fridge"}
 
     def find(self, box, name, source="", draw=True, character=True, thing="", means="", within="", kind=""):
         self.looked.append((name, source))
@@ -40,7 +44,7 @@ class WordbookTests(Base):
         self.assertEqual(self.looked[0][0], "compressor of a fridge")
         self.assertEqual(entry["within"], "fridge")
         self.assertEqual(wordbook.Book(self.box).learn("compressor", "fridges")["means"], entry["means"])  # Also after a restart.
-        self.assertEqual((len(self.asked), len(self.looked)), (1, 1))
+        self.assertEqual((len(self.asked), len(self.looked)), (2, 1))
 
     def test_he_draws_his_own_from_what_he_saw(self):
         file = self.book.drawing(self.book.learn("compressor", "fridges"))
@@ -68,7 +72,7 @@ class WordbookTests(Base):
         with mock.patch.object(wordbook.likeness, "find", side_effect=wordbook.likeness.LikenessError("none")):
             self.assertEqual(self.book.learn("compressor", "fridges")["seen"], "")
         self.assertTrue(self.book.learn("compressor", "fridges")["seen"])
-        self.assertEqual((len(self.asked), len(self.looked), len(self.book.words())), (1, 1, 1))  # What it means was known.
+        self.assertEqual((len(self.asked), len(self.looked), len(self.book.words())), (2, 1, 1))  # What it means was known.
 
     def test_offline_it_only_opens_the_book(self):
         self.book.learn("compressor", "fridges")

@@ -437,7 +437,8 @@ class Toolbox:
         entry = wordbook.Book(self).learn(what, about)
         if not entry:
             raise ValueError(f"Nothing could be found out about {what}. " + ("" if self.online else "Spedicus was started offline."))
-        return (f"{FROM_WEB}{entry['word']}: {entry['means']}\nIt looks like this: {entry['looks']}\nThis is kept, so next time you know it."
+        return (f"{FROM_WEB}{entry['word']}: {entry['means']}" + (f"\nIt looks like this: {entry['looks']}" if entry["looks"] else "")
+                + "\nThis is kept, so next time you know it."
                 + (f"\nThe picture was on {entry['page']}." if entry["page"] else ""))
 
     def enlarge_picture(self, path, times=4, kind="photo"):
