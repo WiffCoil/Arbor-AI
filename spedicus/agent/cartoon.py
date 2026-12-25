@@ -72,8 +72,8 @@ or the one person who says exactly these words.
 Everything is something that really could happen, only it goes further and further. People are you, mom, dad, grandma, a kid, a friend or your boss, and at most \
 two of them. Nobody new comes in at the end. Things do not talk, no magic, no blood, no body parts that come off, no lesson.
 
-This is such a cartoon. The idea was: {idea}
-{example}"""
+These are two such cartoons.
+{examples}"""
 # The steps of a story, in the order in which they are made up. The end comes early, so that the middle can lead to it.
 STEPS = {
     "a_want": "what \"you\" want in this story, and why it matters",
@@ -87,7 +87,8 @@ STEPS = {
     "i_gets_big": "what that leads to: ten times as much of the trouble as before",
     "j_no_way_out": "why you cannot do the same again, and what you do instead",
     "k_answer": "what the other person does or says now, that nobody expected"}
-TOLD = ("you told your grandma that you can fix anything", {
+# Two that end in different ways. After a single one, every story he made up ended like it.
+TOLD = [("you told your grandma that you can fix anything", {
     "a_want": "You want grandma to go on believing it, because you do not want to look stupid.", "b_thing": "flour",
     "c_ending": "She brings them all back the same day. And every one is covered in flour.",
     "d_at_once": "Grandma believes it and brings you her broken toaster.", "e_you_try": "You take it apart on the kitchen table.",
@@ -99,7 +100,20 @@ TOLD = ("you told your grandma that you can fix anything", {
                 "You plug it in anyway. Bang. Every light in the house goes out.", "So you run to the shop, and you buy her the same toaster, but new.",
                 "It looks far too clean. So you rub some flour on it.", "Grandma is so proud that she tells the whole street.",
                 "And the next morning, eleven people are at your door. With eleven broken toasters.", "You can't buy eleven toasters. So you ask grandma for help.",
-                ("grandma", "Give them to me. I can fix anything."), "She brings them all back the same day. And every one is covered in flour."]})
+                ("grandma", "Give them to me. I can fix anything."), "She brings them all back the same day. And every one is covered in flour."]}),
+    ("you never wash the dishes", {
+    "a_want": "You want mom to think that you are tidy, because you promised it.", "b_thing": "flower pot",
+    "c_ending": "Then grandma opens her handbag. And she takes out her own flower pot.",
+    "d_at_once": "There is no clean plate left in the house.", "e_you_try": "You eat out of a flower pot, because that is quicker than washing up.",
+    "f_goes_wrong": "Mom calls, and she will be there in ten minutes.", "g_you_hide_it": "You push all the dirty plates into the washing machine.",
+    "h_seems_to_work": "The kitchen looks perfect, and mom is proud of you.", "i_gets_big": "So she invites the whole family for dinner, tonight.",
+    "j_no_way_out": "You cannot open the washing machine in front of them, so you bring twelve flower pots.", "k_answer": "Nobody says a word, but grandma smiles.",
+    "l_lines": ["You never wash the dishes. You always say you'll do it tomorrow.", "So now there isn't one clean plate left in the house.",
+                "Washing up takes too long. So you eat your spaghetti out of a flower pot.", "Then your phone rings. It's mom. She'll be there in ten minutes.",
+                "You can't wash all that in ten minutes. So you push every plate into the washing machine.", "The kitchen looks perfect. Mom is so proud that she hugs you.",
+                ("mom", "I'm calling the whole family. We're all having dinner here tonight."), "An hour later, twelve people sit at your table. Even grandma came.",
+                "The plates are still in the washing machine, and everybody is looking at you.", "So you bring them their spaghetti. In twelve flower pots.",
+                "Nobody says a word. Only grandma smiles.", "Then she opens her handbag. And she takes out her own flower pot."]})]
 COMMON = set("""with from your you're into that this they them then there have has had over under back down what when will would could just like more very
 you does doesn't don't didn't it's its the and but now out all off for are was were not one two gets get goes comes your you're""".split())
 
@@ -443,15 +457,17 @@ class Cartoon(shorts.Line):
         count = max(7, min(16, round(seconds * shorts.PACE / 8.5)))
         text, row = {"type": "string", "maxLength": 130}, {"type": "object", "required": ["who", "say"], "properties": {
             "who": {"type": "string", "maxLength": 16}, "say": {"type": "string", "maxLength": 120}}}
-        old, told = TOLD
-        lines = [{"who": l[0], "say": l[1]} if isinstance(l, tuple) else {"who": "narrator", "say": l} for l in told["l_lines"]]
+        shown, used = [], []
+        for old, told in TOLD:
+            lines = [{"who": l[0], "say": l[1]} if isinstance(l, tuple) else {"who": "narrator", "say": l} for l in told["l_lines"]]
+            used += [l["say"] for l in lines]
+            shown.append(f"The idea was: {old}\n{json.dumps({**told, 'l_lines': lines}, indent=0)}")
         plan = "\n".join(f'- "{field}": {about}.' for field, about in STEPS.items())
-        role = f"{ROLE}\n\n{STORY.format(plan=plan, idea=old, example=json.dumps({**told, 'l_lines': lines}, indent=0))}{self.kept_wishes}"
-        used = [l["say"] for l in lines]
+        role = f"{ROLE}\n\n{STORY.format(plan=plan, examples=chr(10).join(shown))}{self.kept_wishes}"
         fault, best = "", None
         for go in range(TRIES):
             self._go_on()
-            made = self.ask(role, f"That one is used up. Now another cartoon, with other things, another thing that goes wrong and another ending. The idea: {idea}\nWrite {count} lines.{fault}",
+            made = self.ask(role, f"Those two are used up. Now another cartoon, with other things, another thing that goes wrong and another ending. The idea: {idea}\nWrite {count} lines.{fault}",
                             form(**{**dict.fromkeys(STEPS, text), "b_thing": {"type": "string", "maxLength": 30}}, l_lines=rows(row, count - 2, count + 2)), steady=False)
             lines, wrong = self.tidy(made, used)
             if best is None or len(wrong) < len(best[1]):
