@@ -38,7 +38,7 @@ The shop was dark. She knocked anyway, until a window opened above her.
 "I only need one packet."
 "I'd give you ten if I had them."
 When she came home, the kitchen was quiet, and that was wrong. The oven always hummed. She put her hand on the door. It was cold, because nobody had been there to feed it."""
-AT_ONCE = 700  # Words that fit into one answer.
+AT_ONCE = 1000  # Words that fit into one answer.
 TRIES, MOST_RULES = 3, 8
 # What he goes through when he practises: what it is about, what to look up, and something to try it on.
 LESSONS = [
@@ -191,7 +191,7 @@ class Teller:
         """In one go if it is short: written piece by piece, a small model tells the last piece all over again. A long one does
         not fit into one answer, so there every part sees what is written already, and which part of the outline is its own."""
         base = f"{before}The story: {idea}\nWhat happens in it:\n{outline}\n" + (f"True details that you may use:\n{details}\n" if details else "")
-        how = ("Make scenes of it, moment by moment: what they do with their hands, what they see and hear, what they say to each other, and why. Do not copy the sentences above. Past tense, short "
+        how = ("Make scenes of it, moment by moment: what they do with their hands, what they see and hear, what they say to each other, and why. What is broken, lost or faded stays so. Do not copy the sentences above. Past tense, short "
                f"and plain sentences. {SCENE}\n\n")
         if words <= AT_ONCE:
             self.box.tell("3. Writing it.")

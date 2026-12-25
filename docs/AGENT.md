@@ -284,7 +284,7 @@ just start writing, because then a small model forgets where it began:
 2. He tells what happens in a few sentences, as one tells it to a friend: who wants what and why, what goes wrong because of what they do, and how it
    ends. He does that three times and takes the one in which the sentences and the end have the most to do with what came before. That is counted,
    so it finds loose stories, not dull ones.
-3. He writes it out in scenes: up to 700 words in one go, a longer one in parts, each with everything before it in front of him. What he says twice is
+3. He writes it out in scenes: up to 1,000 words in one go, a longer one in parts, each with everything before it in front of him. What he says twice is
    left out.
 4. He reads it like a stranger. If it does not say what somebody wants or why something goes wrong, or somebody turns up out of nowhere, he
    writes that place again.
