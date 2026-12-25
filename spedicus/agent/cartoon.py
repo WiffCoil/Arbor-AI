@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import addons, shorts, sound
 from .library import words
+from .stories import SHAPES, VISITORS
 
 ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
@@ -54,39 +55,12 @@ ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoo
 
 ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
 
-STORY = """You write a short cartoon, one line at a time. A voice says the lines, and every line gets its own moving picture.
-One thing makes trouble for "you", because it WANTS something. You try to stop it, and it gets around every try.
+STORY = """You write a short cartoon. A voice says the lines, and every line gets its own moving picture.
 - Everything happens BECAUSE of the line before. No new creature, person or thing joins in without a reason.
-- Every line is something that a camera can film: somebody does something, or something moves, breaks or grows.
-- 4 to 12 short spoken words. Tell it to "you", as if it happens right now. Never explain a feeling.
+- Every line is something that a camera can film: somebody does something, or something moves, breaks or grows. Never explain a feeling.
+- The words name real things that can be seen: a door, a lamp, a sleeve, a spoon. What happens is silly, but anybody can picture it at once.
+- 4 to 12 short spoken words. Tell it to "you", as if it happens right now.
 - Cartoon things may do what people do: ring a doorbell, wear a hat, call your mom."""
-# One worked example: the idea, the trouble, what it wants, line 1, and every other line with the reason why it follows.
-TOLD = ("you forgot to feed the cat", "cat", "its dinner", "You forgot to feed the cat.", [
-    ("It is hungry, so it wakes you up.", "It sits on your face. At three in the morning."),
-    ("It sits on your face, so you cover your face.", "You hide under the blanket."),
-    ("You are under the blanket, so it gets under there first.", "The cat is already in there."),
-    ("The blanket did not help, so you put a door between you.", "So you lock it out of the bedroom."),
-    ("It is outside now, so it uses the doorbell.", "It rings the doorbell. All night."),
-    ("It wants its dinner and you forgot.", "You had one job."),
-    ("It wants dinner, so you look for cat food.", "You run for the cat food. The bag is empty."),
-    ("There is no food, so it waits at the table.", "So it sits down at the table. With a knife and a fork."),
-    ("The only food left is yours.", "You give it your own dinner."),
-    ("It has the dinner now, but cats are picky.", "It sniffs once. And it walks away."),
-    ("It began with a hungry cat. Now you are the hungry one.", "Now you are hungry. And you sit on its face.")])
-TRY = 'Begin with "You" or "So you".'
-# What each line after the first is for. The third and fourth are left out of a short cartoon.
-BEATS = ["The first thing the {trouble} does to get {wants}. You notice it.",
-         f"You do something simple and sensible against that. {TRY}",
-         "How the {trouble} gets around exactly what you just did. Use the same place or object again.",
-         f"You try something bigger. {TRY}",
-         "How the {trouble} gets around exactly that too. Sillier than before: it does what a person would do.",
-         "What the {trouble} says to you now, out loud, in at most 8 words. It is about {wants}.",
-         f"Your last, desperate try to get rid of it. The biggest one. You do not give in yet. {TRY}",
-         "The craziest thing of all: what comes out of exactly that last try. It is far too big, too many or too much.",
-         'You give the {trouble} what it wants: {wants}. Begin with "Fine." or "So you".',
-         "The {trouble} has {wants} now. It behaves as if that was always so, and there is no room left for you.",
-         'The very last line turns the beginning around. It began with: "{first}" Now the same thing happens to you. Begin with "Now you".']
-SPEAKS = 5
 # What a thing may want. Each is easy to understand, funny for a thing, and something that you can give it at the end.
 WANTS = ["an apology", "a hug", "to sleep in your bed", "your dinner", "to go home", "to be your best friend", "a birthday party", "to wear your clothes",
          "to watch TV with you", "your job", "a holiday", "your phone", "to meet your mom", "a bath", "to drive your car", "to go to school"]
@@ -292,7 +266,7 @@ EMPTY = re.compile(r"\b(chaos|lesson|reminder|journey|adventure|nightmare|disast
 def line_fault(say, first=False, others=()):
     """What is wrong with one line of a story, or ""."""
     count = len(say.split())
-    if count > 15:
+    if count > 14:
         return f"It has {count} words. Say it in at most 12."
     if count < 2 and first:
         return "It is too short to understand."
@@ -308,10 +282,10 @@ def line_fault(say, first=False, others=()):
 
 
 def copied(say, others):
-    """Whether a line, or a sentence in it, is mostly one of the others."""
+    """Whether a line, or a longer sentence in it, is mostly one of the others."""
     for part in [say, *re.split(r"[.!?]+", say)]:
         said = set(shorts.bare(part).split())
-        if len(said) > 2 and any(len(said & set(shorts.bare(other).split())) >= 0.75 * len(said) for other in others):
+        if len(said) > (2 if part == say else 4) and any(len(said & set(shorts.bare(other).split())) >= 0.75 * len(said) for other in others):
             return True
     return False
 
@@ -428,80 +402,151 @@ class Sketchbook:
 class Cartoon(shorts.Line):
     """Makes one cartoon. The voice, the music, the captions and the checks come from the assembly line."""
 
-    book, drawn, ending, kept_wishes, trouble, wants = None, None, ENDING, "", "", ""
+    book, drawn, ending, kept_wishes, trouble, wants, shape = None, None, ENDING, "", "", "", ""
 
     # 1. The story
 
     def story(self, idea, seconds):
-        """Line by line: the one thing that makes trouble, what it wants, and what follows from what."""
+        """First the shape, then a plan with the ending, then every line towards that ending. Then he reads it through."""
         self.box.tell("1. Making up the story.")
-        old, trouble, wants, first, rest = TOLD
-        shown = "\n".join(f"{n}. (because: {why}) {say}" for n, (why, say) in enumerate(rest, 2))
+        base = f"{ROLE}\n\n{STORY}{self.kept_wishes}"
+        first, name = self.begin(base, idea)
+        when, asks, beats, old, told = SHAPES[name]
+        beats = [(key.strip('*"'), what, '"' in key) for key, what in beats if seconds >= 30 or "*" not in key]
+        told = [say for (key, _), say in zip(SHAPES[name][2], told) if seconds >= 30 or "*" not in key]
+        fields = [f"{n:02}_{key}" for n, (key, *_) in enumerate(beats, 1)]
         # What stays the same goes into the role, so that the model has to read it only once.
-        role = (f"{ROLE}\n\n{STORY}{self.kept_wishes}\n\nAn example. Idea: {old}\nThe trouble: {trouble}. It wants: {wants}.\n1. {first}\n{shown}\n\n"
-                "That example is used up: never take its lines or its jokes. Now a new cartoon.")
-        used = [first, *(say for _, say in rest)]
-        plan, fault = {}, ""
-        offered = random.Random(idea).sample(WANTS, 6)  # Another idea gets other wishes to choose from, so that the films differ.
-        for go in range(TRIES):
-            self._go_on()
-            plan = self.ask(role, f"Idea: {idea}\nFill in:\n- \"a_first\": line 1, the idea itself happening to \"you\". Begin with You or Your, at most 9 words.\n"
-                                  "- \"b_trouble\": the one thing that makes the trouble. One or two plain words from the idea.\n- \"c_wants\": what it wants from you. Choose "
-                                  f"the funniest that fits: {'; '.join(offered)}.{fault}", form(a_first=str, b_trouble=str, c_wants=offered), steady=False)
-            known = {one(w) for w in shorts.bare(f"{idea} {plan['a_first']}").split()}
-            if fault := line_fault(plan["a_first"], True):
-                fault = f"\nYour last line 1 was \"{plan['a_first']}\". {fault}"
-            elif not known & {one(w) for w in shorts.bare(plan["b_trouble"]).split() if w not in COMMON}:
-                fault = f"\nThere is no {plan['b_trouble']} in the idea. The trouble is a thing that the idea names, even if it is not alive: it comes to life."
-            else:
-                break
-        trouble, wants = re.sub(r"^(the|a|an|your|my) ", "", plan["b_trouble"].strip(" .").lower()) or "it", plan["c_wants"].strip(" .")
-        self.trouble, self.wants = trouble, wants
-        lines = [{"say": " ".join(plan["a_first"].split()).strip('"'), "who": "narrator"}]
-        beats = [(n, beat) for n, beat in enumerate(BEATS) if seconds >= 30 or n not in (3, 4)]
-        for number, beat in beats:
-            self.box.tell(f"1. Writing line {len(lines) + 1} of {len(beats) + 1}.")
-            say, why = self.next_line(role, idea, trouble, wants, [l["say"] for l in lines], beat, used, number == SPEAKS)
-            if say:
-                lines.append({"say": say, "who": trouble if number == SPEAKS else "narrator", "why": why})
+        role = (f"{base}\n\nThis time the shape of the story is: {name}. What each line is for:\n"
+                + "\n".join(f"{field}: {what}." for field, (_, what, _) in zip(fields, beats))
+                + f"\n\nAn example. Idea: {old['idea']}\n" + "\n".join(f"The {part}: {old[part]}" for part in asks) + "\n"
+                + json.dumps(dict(zip(fields, told)), indent=0) + "\n\nThat example is used up: never take its lines, its things or its jokes. Now a new cartoon.")
+        plan = self.plan(role, idea, first, name)
+        self.shape, self.trouble, self.wants = name, plan["thing"], plan["goal"]
+        request = f"Idea: {idea}\n" + "\n".join(f"The {part}: {plan[part]}" for part in asks) + f"\n{fields[0]}: {first}\n\n"
+        self.box.tell(f"1. Writing the {len(fields)} lines.")
+        made = self.ask(role, f"{request}Now write the lines {fields[1]} to {fields[-1]}. Each one is caused by the line before it, and has 4 to 12 words.",
+                        form(**dict.fromkeys(fields[1:], str)), steady=False)
+        says = [first, *(self.clean(made[field]) for field in fields[1:])]
+        self.box.tell("1. Reading it through.")
+        says = self.mend(role, request, fields, beats, says, told)
+        says = self.read_through(role, request, fields, beats, says, told)
+        says = self.end(role, request, fields, says, told, plan)
+        visitor = plan.get("visitor", plan["thing"])
+        lines = [{"say": say, "who": visitor if speaks else "narrator"} for say, (_, _, speaks) in zip(says, beats) if say]
         if len(lines) < 6:
             raise shorts.ShortError("The story did not work out. Try again, or describe the idea in more words.")
         return self.proofread(lines)
 
-    def proofread(self, lines):
-        """Slips of grammar are heard at once when a voice reads them. Only small corrections count, so that the story stays the same."""
-        told = "\n".join(f"{n}. {line['say']}" for n, line in enumerate(lines, 1))
-        made = self.ask("You correct the grammar and spelling of short lines. You change as few words as you can, and you copy a line that is correct already.",
-                        f"{told}\n\nFill in every line, corrected, without its number. \"line_01\" is line 1, and so on.",
-                        form(**{f"line_{n:02}": str for n in range(1, len(lines) + 1)}))
-        corrected = []
-        for n, line in enumerate(lines, 1):
-            say = re.sub(r"^\d+\. *", "", " ".join(made[f"line_{n:02}"].split()).strip('"'))
-            near = difflib.SequenceMatcher(None, shorts.bare(line["say"]).split(), shorts.bare(say).split()).ratio()
-            corrected.append({**line, "say": say} if near >= 0.7 and not line_fault(say, n == 1) else line)
-        return corrected
-
-    def next_line(self, role, idea, trouble, wants, before, beat, used, speaks=False):
-        """The next line, with the reason for it first: a small model that has to say why does not jump to something else."""
-        told, fault, best = "\n".join(f"{n}. {say}" for n, say in enumerate(before, 1)), "", ""
-        task, worn = beat.format(trouble=trouble, wants=wants, first=before[0]), worn_out(before, f"{trouble} {wants}")
-        if worn:
-            task += f" Worn out, so do not use these words again: {', '.join(worn)}."
+    def begin(self, base, idea):
+        """Line 1, and the shape that fits the idea."""
+        shapes, fault = "\n".join(f"- {name}: {about[0]}" for name, about in SHAPES.items()), ""
         for go in range(TRIES):
             self._go_on()
-            made = self.ask(role, f"Idea: {idea}\nThe trouble: {trouble}. It wants: {wants}.\n{told}\n\nNow line {len(before) + 1}. {task}\n- \"a_because\": in at most 12 "
-                                  f"words, why this comes from line {len(before)}: \"{before[-1]}\"\n- \"b_say\": the line itself.{fault}",
-                            form(a_because=str, b_say=str), steady=False)
-            say = re.sub(r"^[\w ]{2,20}:\s+", "", " ".join(made["b_say"].split())).strip('"')
-            wrong = (line_fault(say, False, before) or (copied(say, used) and "That is taken from the example. Make up your own.")
-                     or (not speaks and re.search(r"\b(I|I'm|I'll|my|me)\b", say) and f'This line is told to "you". Call the {trouble} "it", not "I".')
-                     or (len(again := [w for w in worn if re.search(rf"\b{re.escape(w)}s?\b", say, re.I)]) > 0 and f"Do not use {', '.join(again)} again. Let something else happen.")
-                     or (copied(say, before) and "That is almost the same as a line before. Something new has to happen."))
+            made = self.ask(base, f"Idea: {idea}\n\nThe shapes that a story can have:\n{shapes}\n\nFill in:\n- \"a_first\": line 1, the idea itself happening to \"you\". "
+                                  f"Begin with You or Your, at most 9 words.\n- \"b_shape\": the shape that fits this idea best.{fault}",
+                            form(a_first=str, b_shape=list(SHAPES)))
+            first = self.clean(made["a_first"])
+            if not (wrong := line_fault(first, True)):
+                break
+            fault = f"\nYour last line 1 was \"{first}\". {wrong}"
+        return first, made["b_shape"]
+
+    def plan(self, role, idea, first, name):
+        """What comes back all the time, and how it ends: who knows the end writes towards it."""
+        _, asks, _, old, told = SHAPES[name]
+        offered = {"visitor": VISITORS, **({"goal": random.Random(idea).sample(WANTS, 6)} if name == "it wants something" else {})}  # Another idea, other wishes.
+        kinds, fault = {f"{'abcd'[n]}_{part}": offered.get(part, str) for n, part in enumerate(asks)}, ""
+        for go in range(TRIES):
+            self._go_on()
+            made = self.ask(role, f"Idea: {idea}\nLine 1: {first}\n\nMake the plan first. Fill in short words:\n"
+                            + "\n".join(f"- \"{field}\": {asks[field[2:]]}." + (f" Choose one of: {'; '.join(kind)}." if isinstance(kind, list) else "") for field, kind in kinds.items()) + fault, form(**kinds), steady=False)
+            plan = {field[2:]: self.clean(value) for field, value in made.items()}
+            plan["thing"] = re.sub(r"^(the|a|an|your|my) ", "", plan["thing"].strip(" .").lower())
+            known = {one(w) for w in shorts.bare(f"{idea} {first}").split()}
+            wrong = (len(plan["thing"].split()) > 3 and "The thing is one or two plain words."
+                     or name == "it wants something" and not known & {one(w) for w in shorts.bare(plan["thing"]).split() if w not in COMMON}
+                     and f"There is no {plan['thing']} in the idea. Take a thing that the idea names, even if it is not alive: it comes to life."
+                     or plan["thing"] == old["thing"] and "That thing is taken from the example. Take one that fits this idea."
+                     or not re.match(r"Now\b.*\byou", plan["ending"]) and 'The ending begins with "Now", and it says what happens to "you".'
+                     or line_fault(plan["ending"]) or copied(plan["ending"], told) and "That ending is taken from the example. Make up your own.")
             if not wrong:
-                return say, made["a_because"]
-            best = best or (say if re.search(r"\w", say) and len(say.split()) <= 15 and not copied(say, [*used, *before]) else "")
-            fault = f"\nYour last try was \"{say}\". {wrong}"
-        return best, ""
+                break
+            fault = f"\nYour last plan was {json.dumps(plan)}. {wrong}"
+        return plan
+
+    def clean(self, say):
+        return re.sub(r"^[\w ]{2,20}:\s+", "", " ".join(say.split())).strip('" ')
+
+    def fault_of(self, say, others, told, speaks):
+        """What code can see is wrong with a line, next to the others and the example, or ""."""
+        plain = re.sub(r"[\"“].*?[\"”]|(?<!\w)'.*?'(?!\w)", "", say)  # What somebody says inside a line may have an "I".
+        return (line_fault(say, False, others) or copied(say, told) and "That is taken from the example. Make up your own."
+                or not speaks and re.search(r"\b(I|I'm|I'll|my|me)\b", plain) and 'This line is told to "you". Do not say "I".'
+                or copied(say, others) and "That is almost the same as another line. Something new has to happen." or "")
+
+    def mend(self, role, request, fields, beats, says, told):
+        """Lines with a fault that code can see are written again, with the whole story around them. What stays wrong is left out."""
+        for at in range(1, len(says) - 1):  # The last line is written later.
+            for go in range(TRIES):
+                others = [s for n, s in enumerate(says) if s and n != at]
+                if not (wrong := self.fault_of(says[at], others, told, beats[at][2])):
+                    break
+                says[at] = self.again(role, request, fields, beats, says, at, wrong, told) or says[at] if go < TRIES - 1 else ""
+        return says
+
+    def read_through(self, role, request, fields, beats, says, told):
+        """He reads his story like a stranger would. The line that fits worst is written once more."""
+        kept = [n for n, say in enumerate(says[:-1]) if say]
+        self._go_on()
+        made = self.ask("You read a short cartoon story carefully, like a strict teacher.", "\n".join(f"{n}. {says[at]}" for n, at in enumerate(kept, 1))
+                        + "\n\nIn a good story each line is caused by the line before it. Which one line fits worst: it has nothing to do with the line before, or nobody can "
+                          "picture it? \"a_line\" is its number, \"b_why\" says why in at most 12 words.",
+                        form(a_line=[str(n) for n in range(2, len(kept) + 1)], b_why=str))
+        at = kept[int(made["a_line"]) - 1]
+        says[at] = self.again(role, request, fields, beats, says, at, made["b_why"], told) or says[at]
+        return says
+
+    def again(self, role, request, fields, beats, says, at, wrong, told):
+        """One line of the story, written once more: the first of two new tries that has no fault, or ""."""
+        story = "\n".join(f"{field}: {'...' if n == at else say}" for n, (field, say) in enumerate(zip(fields, says)) if n and (say or n == at))
+        before, after = next(s for s in reversed(says[:at]) if s), next((s for s in says[at + 1:-1] if s), "")
+        self._go_on()
+        made = self.ask(role, f"{request}{story}\n\nOnly {fields[at]} is missing: {beats[at][1]}. The last try was \"{says[at]}\" {wrong}\nWrite {fields[at]} in two new ways, "
+                              f"both different from the last try. It is caused by \"{before}\"" + (f" and it leads to \"{after}\"" if after else "") + ".",
+                        form(a_one=str, b_two=str), steady=False)
+        others = [s for s in says if s]
+        return next((say for say in map(self.clean, made.values()) if not self.fault_of(say, others, told, beats[at][2])), "")
+
+    def end(self, role, request, fields, says, told, plan):
+        """The last line matters most, so there are several to choose from, now that everything before it is known."""
+        story = "\n".join(f"{field}: {say}" for field, say in zip(fields[1:-1], says[1:-1]))
+        self._go_on()
+        made = self.ask(role, f"{request}{story}\n\nOnly the last line is missing. It began with \"{says[0]}\" The last line turns exactly that around: \"you\" are where "
+                              f"the {plan['thing']} was, or somebody does to you what you did. Write three different last lines. Each begins with \"Now\", says \"you\", and "
+                              "can be filmed. Then choose the funniest one that follows from the line before it.",
+                        form(a_one=str, b_two=str, c_three=str, d_best=["one", "two", "three"]), steady=False)
+        offered = {"one": made["a_one"], "two": made["b_two"], "three": made["c_three"]}
+        for say in (offered.pop(made["d_best"]), *offered.values(), says[-1], plan["ending"]):
+            say = self.clean(say)
+            if say.startswith("Now") and re.search(r"\byou", say) and not (line_fault(say, False, says[:-1]) or copied(say, [*told, *says[:-1]])):
+                return [*says[:-1], say]
+        return says
+
+    def proofread(self, lines):
+        """Slips of grammar are heard at once when a voice reads them. One is looked for at a time, and only a small correction counts."""
+        lines = list(lines)
+        for _ in range(2):
+            told = "\n".join(f"{n}. {line['say']}" for n, line in enumerate(lines, 1))
+            made = self.ask("You correct the grammar of short spoken lines.", f"{told}\n\nIs there a line with wrong grammar, such as a wrong verb? \"a_line\" is its number, "
+                            "or \"none\". \"b_correct\" is that line corrected, or empty.", form(a_line=["none", *map(str, range(1, len(lines) + 1))], b_correct=str))
+            if made["a_line"] == "none":
+                break
+            at, say = int(made["a_line"]) - 1, re.sub(r"^\d+\. *", "", self.clean(made["b_correct"]))
+            near = difflib.SequenceMatcher(None, shorts.bare(lines[at]["say"]).split(), shorts.bare(say).split()).ratio()
+            if near < 0.7 or near == 1 or line_fault(say, at == 0):
+                break
+            lines[at] = {**lines[at], "say": say}
+        return lines
 
     # 2. What has to be drawn
 
