@@ -47,7 +47,7 @@ HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge f
          "hallway": "hallway doormat doorbell"}
 # What a thing can put on. From then on it wears it in every picture.
 WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
-NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
+NIGHT, DAY = r"\b((good|to|mid)?night|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|(next|every|good) (day|morning)|breakfast)\b"
 # Who speaks how: a voice, and how much higher or lower than usual.
 VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), "grandma": ("emma", 0.95), "kid": ("sarah", 1.22),
           "friend": ("eric", 1.0), "boss": ("onyx", 1.0), "thing": ("lily", 1.25)}
@@ -139,7 +139,7 @@ the person only reacts to it.
 - "m_shout": a sound or a shout in big letters over the picture, such as "CRASH!" or "NO!", at most 8 letters. Usually empty.
 Some of it is clear from the line already. Then you are told, and you choose the rest so that it fits."""
 # Lines from another cartoon, directed: the thing acts, you act with a thing, you act alone, it speaks, and a line without an action.
-SHOWN = [("The cat jumps on your bed and stares at you.", "The cat jumps onto the bed, and you are scared.", "bedroom", True, "you", "shakes", "scared", "cat",
+SHOWN = [("The cat jumps on your bed and stares at you.", "The cat jumps onto the bed, and you jump up.", "bedroom", True, "you", "jumps", "surprised", "cat",
           "jumps", "angry", "big", "zoom in", "jumps", ""),
          ("So you give it a whole fish.", "You hold out a fish.", "kitchen", False, "you", "holds", "proud", "fish", "sits", "calm", "big", "push in", "fish", ""),
          ("The cat pushes your cup off the table.", "The cup breaks on the floor.", "kitchen", False, "nobody", "stands", "calm", "cup", "breaks", "calm", "big",
@@ -231,7 +231,7 @@ def worn_out(lines, allowed=""):
 
 # When a line says how something moves, that is what must be seen. In the order of how much there is to see.
 AT_YOU = r"\w*\b[^.!?]{0,40}\b(you|your (head|face|nose|cheek|leg|foot|toe|hand|arm|finger|ear|back|butt|belly)s?)\b"
-MOVING = {"climbs on": r"\b(climb|jump|sit|hop|crawl|sleep|lie)s?\b[^.!?]{0,20}\b(on|onto|on top of) (you\b|your (head|face|shoulder|back|lap|belly|chest))|asleep on (top of )?you\b",
+MOVING = {"climbs on": r"\b(climb|jump|sit|hop|crawl|sleep|lie)s?\b[^.!?]{0,20}\b(on|onto|on top of) (you\b|your (head|face|shoulder|back|lap|belly|chest))|asleep on (top of )?you\b|\bcovers? you\b",
           "sits in your chair": r"\bsits? [^.!?]{0,15}\b(chair|sofa|couch|table|seat|desk)\b", "hides behind": r"\b(hides?|sneaks?|sneaking)\b[^.!?]{0,8} behind\b",
           "knocks at the door": r"\bknocks?\b(?! (over|down|the|your|you))|\brings?\b.*\bbell\b", "opens the door": r"\b(open|kick|push|break|unlock)s?\b[^.!?]{0,15}\bdoor\b|\b(comes?|walks?) (in|back|home)\b|\benters\b",
           "swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "explodes": r"explod|bursts?\b", "multiplies": r"multipl|\bcop(y|ies)\b|\btwins\b",
@@ -340,14 +340,16 @@ def open_to(line, cast, before, trouble=""):
         thing = thing or meant(say, "", cast, last, trouble) or (trouble if act == "is stuck" and trouble in cast else "")
         if thing and (left["e_does"][0] in (*WITH, "gives", "is stuck") or not cast[thing].get("alive")):
             left["h_thing_does"] = ["sits"]
-        elif thing:  # What you do to it, it does: you dance with it.
+        else:  # What you do to it, it does: you dance with it.
             left["h_thing_does"] = ["sits", "shakes", "talks"] if act in BUSY else [*QUIET, *(m for m in said(MOVING, say) if m in ("spins", "falls", "runs"))]
     else:
         thing = meant(say, "", cast, last, trouble)
         hits = moves(say, thing)[:2]
-        left = {"e_does": {"chases": ["runs"], "follows": ["walks"]}.get("".join(hits[:1]), ANSWERS), **({"h_thing_does": hits} if hits else {})}
+        left = {"e_does": {"chases": ["runs"], "follows": ["walks"]}.get("".join(hits[:1]), ANSWERS), "h_thing_does": hits or MOVES}
         if re.search(r"\bhugs you\b", say, re.I):  # Arms are needed for it, and only people have them.
             left.update(e_does=["hugs"], h_thing_does=["sits"])
+        if hits[:1] == ["sits"] and re.search(r"\b(sleep|lie)s? (in|on) your bed\b", say, re.I):
+            left["e_does"] = ["sleeps"]  # That is how the stage shows a bed with both in it.
         if re.search(r"\byour?\b", say, re.I) or {"chases", "follows"} & set(hits):
             left["d_who"] = ["you"]
     if thing:
@@ -785,6 +787,8 @@ class Cartoon(shorts.Line):
         say, left = line["say"], open_to(line, cast, before, self.trouble)
         made = {field: value if value in left.get(field, [value]) else left[field][0] for field, value in made.items()}
         thing = made["g_thing"] if made["g_thing"] in cast else ""
+        if thing and not cast[thing]["alive"] and person_of(say):
+            made["h_thing_does"] = "sits"  # Bread does not jump by itself.
         spoken = shorts.bare(say).split()
         shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
         shot = {"place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"],
