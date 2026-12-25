@@ -6,6 +6,7 @@ the same voice: a [voice, pitch] for each line, where 1.2 sounds smaller and 0.9
 lasts and where the pauses in it are.
 """
 import json
+import os
 import sys
 import wave
 from pathlib import Path
@@ -29,11 +30,18 @@ def pauses(sound, rate, np):
 
 
 def main(addon, job, out):
+    addon, job, out = (str(Path(p).resolve()) for p in (addon, job, out))
     sys.path.insert(0, addon)
+    import espeakng_loader
     import numpy as np
-    from kokoro_onnx import Kokoro
+    from kokoro_onnx import EspeakConfig, Kokoro
     job = json.loads(Path(job).read_text(encoding="utf-8"))
-    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
+    # espeak-ng does not find its data on Windows if there is an accent in the path, or if the path is long.
+    # From inside the folder, the path is only a short name.
+    sounds = Path(espeakng_loader.get_data_path())
+    os.chdir(sounds.parent)
+    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"),
+                    EspeakConfig(data_path=sounds.name))
     voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
     cast = []
     for name, pitch in job.get("cast") or [(job["voice"], 1)] * len(job["lines"]):
