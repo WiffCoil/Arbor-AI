@@ -76,9 +76,8 @@ class ExplainTests(Base):
                         "e_post": "Made up.", "f_hashtags": ["a"] * 3}
             if shape is shorts.LINE:
                 return {"say": again, "show": "beans"}
-            line = request.split("next line is: ")[1].split("\n")[0]
-            return {"a_claims": line, "b_copied": "Farmers dry the beans in the sun for seven days." if "seven" in line else "", "c_false": "nothing" if line in fine else "it is not so",
-                    "d_true": "yes" if line in fine else "no"}
+            line = request.split('Sentence: "')[1].split('"\n')[0]
+            return {"a_how": line if line in fine else "it is not so", "b_true": "yes" if line in fine else "no"}
         film.ask = ask
         return film, film.tell("chocolate", 25, film.sources), asked
 
@@ -98,9 +97,13 @@ class ExplainTests(Base):
     def test_a_number_that_no_source_gives_is_not_told(self):
         film = self.film()
         film.question = "How hot is the sun?"
-        film.ask = lambda *args: {"a_claims": "It is hot.", "b_copied": "It is 900 degrees hot.", "c_false": "nothing", "d_true": "yes"}
+        film.ask = lambda *args: {"a_how": "It is hot.", "b_true": "yes"}
         self.assertEqual(film.holds("It gets 900 degrees hot."), (None, "No source gives this number. Say it without a number."))
         self.assertEqual(film.holds("It gets very hot.")[0]["where"], explain.COMMON)
+        film.whole = [("Wind", "The wind pushes the big blades of the turbine around.")]
+        self.assertEqual(film.holds("The wind pushes the blades.")[0]["where"], "Wind")
+        film.ask = lambda *args: {"a_how": "The wind pushes the blades.", "b_true": "no"}
+        self.assertEqual(film.holds("The blades push the wind."), (None, "The wind pushes the blades."))  # The same words, the wrong way round.
 
     def test_a_story_that_does_not_hold_up_is_not_told(self):
         with mock.patch.object(shorts.Line, "tell", lambda self, *args: "from the sources alone"):

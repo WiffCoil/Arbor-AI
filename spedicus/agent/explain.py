@@ -82,15 +82,11 @@ And as it falls down the other side, it pulls everything else along with it.
 It pulls until some air gets in. That's the gurgle that you hear.
 Then the tank fills up again, and a float shuts off the water.
 And that's how a toilet empties itself with nothing but falling water."""
-TRUTH = """A film explains step by step: {question}
-{before}The next line is: {say}
-{notes}
-Is something in this line false? Other lines tell the rest, so what it leaves out does not matter, and a simple way to say it is fine.
-- "a_claims": what this line claims, and nothing else, in your own words.
-- "b_copied": the sentence of the sources that says so, copied word for word, or "" if none does.
-- "c_false": the words of the line that are false and what is true instead, or "nothing". Look at which part does it, what causes what, and the order.
-- "d_true": yes if nothing in it is false, no if something is, unsure if you do not know."""
-COUNTED = re.compile(r"\d|\b(hundred|thousand|[mb]illion|percent|half|twice|times)", re.I)
+TRUTH = """{notes}{before}Sentence: "{say}"
+- "a_how": how this really goes, as an encyclopedia for children would say it, in one short sentence.
+- "b_true": is the sentence true, too? yes if it says the same in other or simpler words, or something else that is also true. \
+no if it says the opposite or something made up."""  # Asked for mistakes first, a small model finds some in everything.
+COUNTED = re.compile(r"\d+|\b(?:hundred|thousand|[mb]illion|percent)", re.I)
 COVER = """These words are written big on the first picture of a short video that answers: {question}
 It begins: {first}
 Give them in two lines of 1 to 3 short words each, such as "NEVER" and "VACUUM IT", or "WHY RABBITS" and "HIDE BABIES". Use words of the question or the line."""
@@ -127,10 +123,10 @@ class Film(cartoon.Cartoon):
         picks whatever is odd in the sources and tells things that have nothing to do with each other."""
         self.box.tell("2. Writing the story.")
         count = max(5, round(seconds * shorts.PACE / 12.5))
-        row = {"type": "object", "required": ["say", "show"], "properties": {"say": {"type": "string"}, "show": {"type": "string"}}}
-        text = {"type": "string"}
+        row = {"type": "object", "required": ["say", "show"], "properties": {"say": {"type": "string", "maxLength": 130}, "show": {"type": "string", "maxLength": 40}}}
+        text = {"type": "string", "maxLength": 110}  # Without an end, a small model sometimes writes one note forever.
         made = self.ask(ROLE, f"{STORY.format(example=EXAMPLE)}\n\nNow a film about: {topic}\nWrite {count} lines.", cartoon.form(
-            a_question=str, b_steps=cartoon.rows(text, 4, 9), c_lines=cartoon.rows(row, max(4, count - 1), count + 2), d_title=str, e_post=str, f_hashtags=cartoon.rows(text, 3, 5)))
+            a_question=text, b_steps=cartoon.rows(text, 4, 9), c_lines=cartoon.rows(row, max(4, count - 1), count + 2), d_title=text, e_post={"type": "string", "maxLength": 260}, f_hashtags=cartoon.rows(text, 3, 5)))
         self.question, lines, checked = " ".join(made["a_question"].split())[:160], [], []
         for number, line in enumerate(made["c_lines"], 1):
             self._go_on()
@@ -143,7 +139,7 @@ class Film(cartoon.Cartoon):
             proof, why = self.holds(say, before)
             if not proof:  # Once more, now that it is known what was wrong.
                 again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {before}\n" if before else "") +
-                                          f"Then it says: {say}\nThat is not right: {why}\nWrite that line again so that it is true and still follows on. One spoken sentence of "
+                                          f"Then it says: {say}\nThat is not right. This is: {why}\nWrite that line again so that it is true and still follows on. One spoken sentence of "
                                           "7 to 16 everyday words.", shorts.LINE)["say"].split())
                 if not any(shorts.repeats(again, l["say"]) for l in lines):
                     say, proof = again, self.holds(again, before)[0]
@@ -165,7 +161,7 @@ class Film(cartoon.Cartoon):
             self.notes.append(f"{len(common)} of {len(checked)} lines are common knowledge that no source I read says in these words. facts.txt shows which.")
         return script
 
-    def near(self, say, most=6):
+    def near(self, say, most=4):
         """The sentences of the sources that have most to do with this line, in their own order. Words that are rare in the sources count for more."""
         known = [(name, s) for name, text in self.whole or self.sources for s in shorts.split_script(text) if 30 <= len(s) <= 420 and s[0].isalnum()]
         stems = [{shorts.stem(w) for w in shorts.words(s)} for _, s in known]
@@ -175,19 +171,19 @@ class Film(cartoon.Cartoon):
         return "\n".join(known[n][1] for n in sorted(best))
 
     def holds(self, say, before=""):
-        """(what the line rests on, "") or (None, what is wrong with it)."""
+        """(what the line rests on, "") or (None, how it really is)."""
         notes = self.near(say)
-        found = self.ask("You check what is said in films, line by line. You are exact and fair.", TRUTH.format(
-            question=self.question, say=say, before=f"It just said: {before}\n" if before else "", notes=f"\nWhat sources say:\n{notes}\n" if notes else ""),
-            cartoon.form(a_claims=str, b_copied=str, c_false=str, d_true=["yes", "no", "unsure"]))
-        if found["d_true"] != "yes":
-            return None, found["c_false"]
-        copied = shorts.quote(found["b_copied"], notes)
-        if copied and not shorts.new_words(say, copied, copied):
-            return {"ok": True, "copied": copied, "where": next((name for name, text in self.whole or self.sources if copied[:60] in text), "The sources")}, ""
-        if COUNTED.search(say):  # A number is quickly made up, so one that no source gives is not told.
+        found = self.ask("You check the sentences of a science show for children.", TRUTH.format(
+            say=say, before=f'They just said: "{before}"\n' if before else "", notes=f"What sources say:\n{notes}\n\n" if notes else ""),
+            cartoon.form(a_how={"type": "string", "maxLength": 160}, b_true=["yes", "no"]))
+        if found["b_true"] == "no":
+            return None, found["a_how"]
+        for sentence in notes.split("\n") if notes else ():
+            if not shorts.new_words(say, sentence, sentence):  # A source says it in nearly the same words.
+                return {"ok": True, "copied": sentence, "where": next((name for name, text in self.whole or self.sources if sentence[:60] in text), "The sources")}, ""
+        if any(n not in shorts.bare(notes).split() for n in COUNTED.findall(say.lower())):  # A number is quickly made up.
             return None, "No source gives this number. Say it without a number."
-        return {"ok": True, "copied": found["a_claims"], "where": COMMON}, ""
+        return {"ok": True, "copied": found["a_how"], "where": COMMON}, ""
 
     def report(self):
         text = shorts.Line.report(self)
