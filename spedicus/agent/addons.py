@@ -4,10 +4,13 @@ Each goes into its own folder in Spedicus's data folder, never into the
 user's Python, and is used by a separate short-lived program (the
 *_worker.py files). Deleting the addons folder removes them all.
 """
+import atexit
 import hashlib
 import http.client
+import os
 import shutil
 import platform
+import signal
 import subprocess
 import sys
 import tarfile
@@ -101,24 +104,42 @@ def _python(folder):
     return own / ("python.exe" if WINDOWS else "bin/python3")
 
 
+def end(process):
+    """End a program and everything it started. The browsers that draw a film would otherwise go on by themselves."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait(timeout=10)
+
+
+running = set()  # What still runs when Spedicus itself is closed ends with it.
+atexit.register(lambda: [end(process) for process in list(running)])
+
+
 def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
     """Run a program to its end, or until the user presses Stop. Returns what it printed,
     or with `both` also its messages. One that is not `watched` may use a lot of memory."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as problems:
         process = subprocess.Popen([str(a) for a in argv], stdin=subprocess.DEVNULL, stdout=out, stderr=out if both else problems, cwd=folder,
-                                   creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
+                                   **{"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True})
+        running.add(process)
         if watched:
             guard.started.add(process.pid)
-        deadline = time.monotonic() + timeout
-        while process.poll() is None:
-            late = time.monotonic() > deadline
-            if stopping.is_set() or late:
-                process.kill()
-                process.wait()
-                guard.started.discard(process.pid)
-                raise AddonError("Took too long." if late else "Stopped by the user.")
-            time.sleep(0.05)
-        guard.started.discard(process.pid)
+        try:
+            deadline = time.monotonic() + timeout
+            while process.poll() is None:
+                late = time.monotonic() > deadline
+                if stopping.is_set() or late:
+                    end(process)
+                    raise AddonError("Took too long." if late else "Stopped by the user.")
+                time.sleep(0.05)
+        finally:
+            running.discard(process)
+            guard.started.discard(process.pid)
         out.seek(0), problems.seek(0)
         if process.returncode:
             raise AddonError((out if both else problems).read().decode("utf-8", "replace").strip()[-600:] or "It failed without saying why.")

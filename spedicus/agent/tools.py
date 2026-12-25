@@ -6,7 +6,6 @@ import os
 import re
 import secrets
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -663,7 +662,7 @@ class Toolbox:
                 elif time.monotonic() > deadline:
                     ended = f"Stopped after {timeout} seconds."
                 if ended:
-                    self._kill(process)
+                    addons.end(process)
                     break
                 time.sleep(0.05)
             guard.started.discard(process.pid)
@@ -672,19 +671,6 @@ class Toolbox:
         if ended or process.returncode:
             raise RuntimeError(f"{ended or f'Exit code {process.returncode}'}\n{text}".strip())
         return text or "(done, no output)"
-
-    @staticmethod
-    def _kill(process):
-        """End a command and everything it started."""
-        if WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
-                           capture_output=True, check=False)
-        else:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        process.wait(timeout=10)
 
     def math(self, question):
         answer = solve(question)
