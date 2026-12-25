@@ -27,6 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: too-new
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-python@v5
+        id: voices
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Start it the way people do
@@ -38,6 +46,29 @@ jobs:
           (echo N&echo.) | cmd /c Spedicus.cmd > out.txt 2>&1
           type out.txt
           findstr /c:"python.org/downloads" out.txt
+      - name: Prefer a Python that the voices work with
+        shell: cmd
+        env:
+          TOO_NEW: ${{ steps.too-new.outputs.python-path }}
+          VOICES: ${{ steps.voices.outputs.python-path }}
+        run: |
+          mkdir "%RUNNER_TEMP%\start here" "%RUNNER_TEMP%\local\Programs\Python"
+          copy Spedicus.cmd "%RUNNER_TEMP%\start here"
+          cd /d "%RUNNER_TEMP%\start here"
+          echo import sys; print("RAN", sys.version)> Spedicus.py
+          for %%P in ("%TOO_NEW%") do set "PATH=%%~dpP;C:\Windows\System32"
+          set "LOCALAPPDATA=C:\nowhere"
+          cmd /c Spedicus.cmd > only-new.txt 2>&1
+          type only-new.txt
+          findstr /c:"RAN 3.14" only-new.txt || exit /b 1
+          findstr /c:"install Python 3.13" only-new.txt || exit /b 1
+          for %%P in ("%VOICES%") do mklink /J "%RUNNER_TEMP%\local\Programs\Python\Python313" "%%~dpP."
+          set "LOCALAPPDATA=%RUNNER_TEMP%\local"
+          cmd /c Spedicus.cmd > both.txt 2>&1
+          type both.txt
+          findstr /c:"RAN 3.13" both.txt || exit /b 1
+          findstr /c:"install Python 3.13" both.txt && exit /b 1
+          exit /b 0
       - name: Check the names of the programs it installs
         continue-on-error: true
         shell: pwsh

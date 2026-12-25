@@ -143,7 +143,8 @@ folder.
   for only sound effects, or for only the voice. You can also name a music file of your own; use
   only music that you may post.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
-- The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. Python 3.10 to 3.13 is needed.
+- The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. The voices
+  need Python 3.10 to 3.13. `Spedicus.cmd` picks one of those if your PC has it, also when a newer Python is there too.
 - Watch each video before you post it. The check is strict, but a small model can still miss a mistake,
   and it only knows what its sources say.
 
