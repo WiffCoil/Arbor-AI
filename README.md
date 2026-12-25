@@ -27,6 +27,7 @@ card it found, whether it is used, and lets you choose how much of it Spedicus m
 or delete anything you can. Small models also make mistakes. Keep backups of files you care about.
 
 - [Guide](docs/AGENT.md): what it can do, making it faster, voice, guests
+- [Stories](docs/AGENT.md#stories): it plans, writes and mends stories that hang together, and can practise
 - [Cartoons](docs/AGENT.md#cartoons): it writes, draws and films a funny short cartoon from one sentence
 - [How it learns](docs/LEARNING.md)
 - [Task board](docs/ROADMAP.md)
