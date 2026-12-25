@@ -12,6 +12,18 @@ import voice_worker
 # Seconds of silence after a sentence, by how it ends. People take a breath, and longer after a thought that trails off.
 BREATHS = {"…": 0.5, "?": 0.38, "!": 0.3, ".": 0.32, ",": 0.12, ":": 0.25}
 
+# The little sounds that people make, which would be read as "hem" or spelled out as "M, H, M": how they are written, how they sound.
+SOUNDS = [(r"h+m+", "hmmm"), (r"m+h+m+", "mmˈhm"), (r"m{2,}", "hmmm"), (r"a+w{2,}", "ˈɔː"), (r"p+f{2,}t?", "pʃː")]
+
+
+def human(text, phonemize):
+    """The sounds of a sentence, with those of people in it."""
+    found = ""
+    for part in re.split(r"(\b(?:" + "|".join(how for how, _ in SOUNDS) + r")\b)", text, flags=re.I):
+        sound = next((sound for how, sound in SOUNDS if re.fullmatch(how, part, re.I)), None)
+        found += sound or (re.match(r"\s*", part)[0] + phonemize(part).strip() + re.search(r"\s*$", part)[0] if re.search(r"\w", part) else part)
+    return found
+
 
 def sentences(text):
     """[(sentence, how much faster than usual, silence after it)]"""
@@ -42,7 +54,8 @@ def speak(kokoro, job, np):
     british = next(iter(mix)).startswith("b")
     style = sum(kokoro.get_voice_style(name) * share for name, share in mix.items())
     for text, pace, breath in sentences(job["text"]):
-        sound, rate = kokoro.create(text, voice=style, speed=job["speed"] * pace / job["pitch"], lang="en-gb" if british else "en-us")
+        sounds = human(text, lambda part: kokoro.tokenizer.phonemize(part, "en-gb" if british else "en-us"))
+        sound, rate = kokoro.create(sounds, voice=style, speed=job["speed"] * pace / job["pitch"], is_phonemes=True)
         if job["pitch"] != 1:  # Played faster it is higher; it was spoken slower to make up for that.
             sound = np.interp(np.arange(0, len(sound) - 1, job["pitch"]), np.arange(len(sound)), sound)
         loud = np.flatnonzero(np.abs(sound) > 0.01)
