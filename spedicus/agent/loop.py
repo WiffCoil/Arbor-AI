@@ -21,7 +21,7 @@ AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it 
          "Find the mistake in it, then do it a different way.]")
 # Tools that change nothing. A claim to have changed something needs another one to have worked.
 HARMLESS = LOOKING | {"math", "web_search", "read_page", "look_at"}
-ONLINE_TOOLS = {"web_search", "read_page", "study", "find_guide", "find_picture", "make_picture", "make_short", "make_cartoon", "run_command", "run_python"}
+ONLINE_TOOLS = {"web_search", "read_page", "study", "find_guide", "find_picture", "make_picture", "make_short", "make_cartoon", "write_story", "practise_writing", "run_command", "run_python"}
 CLAIM = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written|"
                    r"deleted|removed|moved|renamed|edited|updated|changed|fixed|copied|sorted|organi[sz]ed|added)\b"
                    r"[^.!?\n]{0,80}?(?:\bfiles?\b|\bfolders?\b|\bscripts?\b|\blibrary\b|[\w-]\.[a-z]\w{1,4}\b)", re.I)
@@ -33,7 +33,7 @@ MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* 
 MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
-LONG = {"study", "find_picture", "look_at", "make_short", "make_cartoon", "make_picture", "enlarge_picture", "find_things", "make_page", "find_guide", "check_code", "post_video"}  # Tools that say how they are getting on.
+LONG = {"study", "find_picture", "look_at", "make_short", "make_cartoon", "make_picture", "write_story", "mend_story", "practise_writing", "enlarge_picture", "find_things", "make_page", "find_guide", "check_code", "post_video"}  # Tools that say how they are getting on.
 LOOK_ONLINE = ("[Automatic check, not from the user: the user asked you to use the internet, and you have not done that. You are connected. "
                "Use web_search and then read_page now, or make_picture with look_up for a picture. If that is not what they meant, just say your answer again.]")
 UNSURE = re.compile(r"\b(I (do not|don['\u2019]t|didn['\u2019]t) (actually |really )?(know|have (any |specific |enough |reliable |current |up-to-date )*(information|knowledge|details|data))|I['\u2019]?m not (sure|certain|familiar|aware)|"
@@ -487,6 +487,10 @@ class Agent:
                         file = {"path": str(self.toolbox.made.pop(0))}
                         self.shown.append({"role": "file", **file})
                         yield {"type": "file", **file}
+                    while self.toolbox.said:
+                        told = self.toolbox.said.pop(0)
+                        self.shown.append({"role": "assistant", "text": told})
+                        yield {"type": "text", "text": told + "\n\n"}
                 trouble = trouble or not worked
                 cut_off = cut_off or not worked and name in ONLINE_TOOLS
                 looked = looked or name in ONLINE_TOOLS  # Also if it failed: then it can say so.

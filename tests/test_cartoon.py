@@ -1,7 +1,6 @@
 import json
 import re
 import unittest
-import wave
 from pathlib import Path
 from unittest import mock
 
@@ -12,15 +11,11 @@ STAGE = Path(cartoon.__file__).with_name("stage")
 STORY = {"lines": [{"say": "You left the milk out.", "who": "narrator"}, {"say": "It grows a tiny lid.", "who": "narrator"},
                    {"say": "Now a worm looks at you.", "who": "narrator"}, {"say": "The worm screams, 'Where is my milk?'", "who": "worm"},
                    {"say": "You hide in the fridge.", "who": "narrator"}, {"say": "The fridge burps.", "who": "narrator"}]}
-PLAN = {"a_first": "You left the milk out all night.", "b_trouble": "Milk", "c_wants": "to go home."}
-SAID = ["It climbs on your bed.", "You put a lid on it.", "It drinks the lid.", "So you build a wall of bricks.", "It wears a hat and knocks.", "I am cold out here.",
-        "You throw everything into the sea.", "Now the whole ocean is white.", "Fine. You open the fridge.", "It locks the door from inside.", "You eat your cereal dry."]
-
-
-def tell():
-    """A model that knows this story."""
-    says = list(SAID)
-    return lambda request, shape: PLAN if "a_first" in shape["properties"] else {"a_because": "", "b_say": says.pop(0)}
+SAID = ["You told your boss that you love camping.", "So he gives you his tent and the whole weekend.", "You have never slept outside. So you put it up in the kitchen.",
+        "The tent is bigger than the kitchen. It pushes the fridge into the hall.", "You take a photo in it, and you send it to your boss.",
+        "He sees the sink behind you. So he comes to help.", "Now he sleeps in your tent. And you sleep in the sink."]
+TALE = {**dict.fromkeys(cartoon.STEPS, "It happens."), "b_thing": "tent",
+         "l_lines": [{"who": "narrator", "say": say} for say in SAID]}
 
 
 CAST = {"things": [{"alive": False, "looks": "white carton", "name": "milk carton"}, {"alive": False, "looks": "long and pink", "name": "Worm"},
@@ -54,32 +49,35 @@ class CartoonTests(Base):
 
     def test_what_is_wrong_with_a_line_is_said(self):
         for say, first, part in (("Milk is out.", True, "happen to"), ("Do you like milk?", True, "question"), ("This is pure chaos.", False, "filmed"),
-                                 ("word " * 17, False, "17 words"), ("It pops!", False, "already")):
+                                 ("word " * 19, False, "19 words"), ("It pops!", False, "already")):
             self.assertIn(part, cartoon.line_fault(say, first, ["It pops"]))
         self.assertEqual(cartoon.line_fault("You left the milk out.", True), "")
 
-    def test_every_line_follows_from_the_one_before(self):
-        film = self.cartoon(tell())
-        lines = film.story("milk", 40)
-        self.assertEqual([l["say"] for l in lines], [PLAN["a_first"], *SAID])
-        self.assertEqual([l["who"] for l in lines if l["who"] != "narrator"], ["milk"])
-        self.assertIn(f'why this comes from line 3: "{SAID[1]}"', self.asked[3])
-        self.assertIn("to go home", self.asked[1])
-        self.assertEqual(cartoon.worn_out(["It drinks the glass.", "The milk fills your glass."], "milk"), ["glass"])
-        self.assertEqual(len(self.cartoon(tell()).story("milk", 20)), len(lines) - 2)
+    def test_the_story_is_written_in_one_piece(self):
+        film = self.cartoon(lambda request, shape: {**TALE, "l_lines": [*TALE["l_lines"][:-1], {"who": "The Boss!", "say": '"Nice sink."'}, {**TALE["l_lines"][-1], "who": "boss"}]})
+        lines = film.story("you said that you love camping", 40)
+        self.assertEqual([l["say"] for l in lines], [*SAID[:-1], "Nice sink.", SAID[-1]])
+        self.assertEqual([l["who"] for l in lines[-2:]], ["boss", "narrator"])  # He does not say himself that he sleeps in your tent.
+        self.assertEqual(len(self.asked), 1)  # The end is known before the first line, so nothing has to be patched.
+        self.assertIn("Write 11 lines", self.asked[0])
+        self.assertIn("covered in flour", self.roles[0])
 
-    def test_a_line_that_is_not_good_is_written_again(self):
-        plans = [{**PLAN, "a_first": "Milk can spoil."}, {**PLAN, "b_trouble": "The dog"}, PLAN]
-        says = ["It feels like chaos.", "It rings the doorbell. All night.", "Milk is out.", "I drink my glass."]
-        film = self.cartoon(lambda request, shape: plans.pop(0) if "a_first" in shape["properties"] else {"a_because": "", "b_say": says.pop(0) if says else "It hops."})
-        lines = film.story("milk", 40)
-        self.assertEqual(lines[0]["say"], PLAN["a_first"])
-        self.assertIn("happen to", self.asked[1])
-        self.assertIn("no The dog in the idea", self.asked[2])
-        self.assertIn("filmed", self.asked[4])
-        self.assertIn("taken from the example", self.asked[5])
-        self.assertIn('not "I"', self.asked[7])
-        self.assertEqual(lines[1]["say"], "Milk is out.")
+    def test_a_story_that_does_not_hold_together_is_written_again(self):
+        def with_lines(*says):
+            return {**TALE, "l_lines": [{"who": "narrator", "say": say} for say in says]}
+        tries = [with_lines(*SAID[:-1], "Grandma laughs at you."), with_lines("Camping is hard.", *SAID[1:]), TALE]
+        film = self.cartoon(lambda request, shape: tries.pop(0))
+        self.assertEqual([l["say"] for l in film.story("camping", 40)], SAID)
+        self.assertIn("The tent has to be seen in the middle, and again in the last line.", self.asked[1])
+        self.assertIn("grandma comes out of nowhere", self.asked[1])
+        self.assertIn("happen to", self.asked[2])
+
+    def test_the_best_try_is_taken_when_none_is_perfect(self):
+        worse = {**TALE, "l_lines": [{"who": "narrator", "say": say} for say in ("It is chaos.", *SAID[1:-1], "This is a lesson.")]}
+        tries = [worse, {**TALE, "b_thing": "spoon"}, worse]
+        self.assertEqual([l["say"] for l in self.cartoon(lambda request, shape: tries.pop(0)).story("camping", 40)], SAID)
+        with self.assertRaises(shorts.ShortError):
+            self.cartoon(lambda request, shape: {**TALE, "l_lines": TALE["l_lines"][:1] * 7}).story("camping", 40)
 
     def test_copies_are_noticed(self):
         self.assertTrue(cartoon.copied("The milk sips. At three in the morning.", ["It sits on your face. At three in the morning."]))
@@ -241,11 +239,11 @@ class CartoonTests(Base):
 
     def test_a_whole_film(self):
         """Everything but the model, the voices and the drawing browser, which need large downloads."""
-        says = list(SAID)
+        tale = {**TALE, "l_lines": [*TALE["l_lines"][:-1], {"who": "boss", "say": "I like your sink."}, TALE["l_lines"][-1]]}
 
         def answer(request, shape):
             fields = set(shape["properties"])
-            return (PLAN if "a_first" in fields else {"a_because": "", "b_say": says.pop(0) if says else ""} if "b_say" in fields else CAST if "things" in fields else {"parts": WORM} if "parts" in fields else SHOT if "a_picture" in fields
+            return (tale if "l_lines" in fields else CAST if "things" in fields else {"parts": WORM} if "parts" in fields else SHOT if "a_picture" in fields
                     else {"title": "You left the milk out", "caption": "What did you forget?", "hashtags": ["milk", "funny", "cartoon"]})
         film = self.cartoon(answer)
         jobs = []
@@ -259,18 +257,18 @@ class CartoonTests(Base):
                 mock.patch.object(film, "_program", lambda: "ffmpeg"), mock.patch.object(film, "inspect", lambda video, length: length), \
                 mock.patch.object(film, "_ffmpeg", lambda *args: (film.temp / "video.mp4").write_bytes(b"film")), \
                 mock.patch.object(self.box, "facts", lambda: ["They like videos with cats.", "Their dog is called Bo."]):
-            folder, script, length = film.make("you left the milk out", 40, "puck", "auto", "My channel")
+            folder, script, length = film.make("you said that you love camping", 40, "puck", "auto", "My channel")
         self.assertTrue((folder / "video.mp4").is_file())
         self.assertIn(cartoon.MADE_BY, (folder / "post.txt").read_text(encoding="utf-8"))
         self.assertIn("They like videos with cats.", self.roles[0])
         self.assertNotIn("Bo", self.roles[0])
         voice, noise, stage = (next(job for name, job in jobs if name == kind) for kind in ("voice", "sound", "stage"))
         self.assertEqual(voice["lines"][-1], cartoon.ENDING)
-        self.assertEqual(voice["cast"][cartoon.SPEAKS + 1], list(cartoon.VOICES["thing"]))
+        self.assertEqual(voice["cast"][len(SAID) - 1], list(cartoon.VOICES["boss"]))
         self.assertEqual(stage["shots"][-1]["end"], "My channel")
         self.assertEqual(len(stage["shots"]), len(stage["timeline"]))
         self.assertAlmostEqual(stage["timeline"][-1]["end"], length)
-        self.assertEqual(set(stage["book"]), {"milk", "worm", "fridge", "bed", "door", "hat"})
+        self.assertEqual(set(stage["book"]), {"milk carton", "worm", "fridge"})
         self.assertIn("pop", [cue[0] for cue in noise["cues"]])
 
     def test_every_choice_is_explained(self):

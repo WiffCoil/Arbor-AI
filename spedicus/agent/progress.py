@@ -12,9 +12,11 @@ import time
 PLANS = {
     "make_short": [("Looking up the facts", 40), ("Choosing what to tell", 40), ("Writing and checking", 240), ("Recording the voice", 20),
                    ("Finding pictures", 60), ("Drawing the scenes", 90), ("Music and sounds", 10), ("Putting it together", 40), ("Checking the video", 15)],
+    "write_story": [("Finding out what is true", 30), ("Planning it", 40), ("Writing", 90), ("Reading it through", 30)],
+    "mend_story": [("Reading it", 20), ("Finding what does not fit", 30), ("Putting it right", 60)],
     "make_cartoon": [("Making up the story", 90), ("Choosing what to draw", 20), ("Drawing", 240), ("Directing", 150), ("Recording the voices", 20),
                      ("Timing", 2), ("Music and sounds", 10), ("Filming", 120), ("Checking the film", 15)]}
-SIZE = {"make_short": ("seconds", 30), "make_cartoon": ("seconds", 45), "enlarge_picture": ("times", 4)}
+SIZE = {"write_story": ("words", 600), "practise_writing": ("rounds", 1), "make_short": ("seconds", 30), "make_cartoon": ("seconds", 45), "enlarge_picture": ("times", 4)}
 STAGE = re.compile(r"^(\d+)\. ")
 COUNT = re.compile(r"(\d+) of (\d+)")
 FETCHING = re.compile(r"^(?:Installing|Downloading) ")

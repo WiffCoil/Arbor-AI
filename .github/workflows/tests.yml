@@ -81,7 +81,7 @@ jobs:
           winget show -e --id Python.Python.3.13 --accept-source-agreements | Select-String "Found|No package"
           winget show -e --id Ollama.Ollama --accept-source-agreements | Select-String "Found|No package"
       - name: Run agent tests
-        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests tests.test_reading tests.test_shorts tests.test_explain tests.test_media tests.test_guard tests.test_boss tests.test_youtube tests.test_paint tests.test_likeness tests.test_checkup tests.test_abilities tests.test_rework tests.test_graphics tests.test_ear tests.test_mouth tests.test_world tests.test_update -v
+        run: python -m unittest tests.test_agent tests.test_knowledge tests.test_chats tests.test_guests tests.test_reading tests.test_shorts tests.test_stories tests.test_explain tests.test_media tests.test_guard tests.test_boss tests.test_youtube tests.test_paint tests.test_likeness tests.test_checkup tests.test_abilities tests.test_rework tests.test_graphics tests.test_ear tests.test_mouth tests.test_world tests.test_update -v
         env:
           SPEDICUS_SAMPLE: sample.mp4
       - name: Print frames of the video made on Windows, as a small JPEG in base64

@@ -275,14 +275,36 @@ permission is in `.spedicus/youtube.json` in your home folder, so do not share t
 Instagram are on the [task board](ROADMAP.md): for now, post the file there yourself.
 
 
+## Stories
+
+Ask *"Write me a story about a lighthouse keeper who finds a message in a bottle"*. Say how long you want it, up to 3,000 words. Spedicus does not
+just start writing, because then a small model forgets where it began:
+
+1. If the internet is on, he looks up what the place or the work in it is really like.
+2. He makes a plan: one person who wants one thing, why they need it, what goes wrong because of what they do, and an ending that something from
+   the beginning makes possible.
+3. He writes it part by part. Each time he sees the plan and everything that is there already.
+4. He reads it like a stranger. If it does not say what somebody wants or why something goes wrong, or somebody turns up out of nowhere, he
+   writes that place again.
+
+You see the story in the chat, and it is saved as a text file in the current folder.
+
+- *"Write the next chapter of The Old Key.txt"*: he reads what happened and goes on from there, with the same people.
+- *"Make my story.txt hang together"* or *"Give the story a sadder ending"*: he changes only the paragraphs that need it, and saves a new file
+  next to the old one.
+- *"Practise writing stories, 5 rounds"*: in each round he reads advice about one part of the craft on the internet, writes the same story without and
+  with it, and compares the two. Only a rule that made the story better is kept, and he uses the last 8 in all later stories and cartoons. They are in
+  `craft.json` in the data folder; delete that file to start over. He never practises on his own.
+- *"Remember that my stories should end happily"*: he keeps to that.
+
 ## Cartoons
 
 Ask *"Make a cartoon: you left the milk out all night"*. Spedicus invents a story in which something goes wrong
 and gets worse, draws the things in it, and directs every line like a small film: who is in the picture, what they
 do, how they feel, what the camera does. You get the same kind of folder as for a short video.
 
-- A story is about one thing that makes trouble because it wants something from you. It is written one line at a time, and for every line
-  Spedicus first says why it follows from the line before. The place stays the same until a line goes somewhere else.
+- The whole story is made up in one piece: first what you want and how it ends, then the steps, each one because of the one before, and
+  only then the lines. If somebody new turns up at the end, or the thing that gives everything away was never shown, he writes it again.
 - It works in small steps. Each one has a worked example, and code checks the result and tells the model in words what
   to do better.
 - Spedicus comes with drawings of about a hundred everyday things. Whatever else a story needs, it draws itself, from simple parts, and then
