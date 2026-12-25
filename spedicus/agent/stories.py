@@ -100,19 +100,29 @@ def whole(text):
 
 def clean(text, told=""):
     """What he wrote, without headings, what was said already, sentences that were cut off, and the notes that a small model writes to itself."""
-    known, kept = {shorts.bare(s) for s in shorts.split_script(told)}, []
+    known, kept, short = {shorts.bare(s) for s in shorts.split_script(told)}, [], {}
     for paragraph in re.split(r"\n+", text):
         sentences = []
         if re.match(r"\W*(part|scene|chapter|title|the end)\b[^.!?]*$|\s*#|\W*$|\*\*[^.!?]*\*\*$", paragraph.strip(), re.I):
             continue
         for sentence in shorts.split_script(whole(paragraph.split("{")[0].replace("**", ""))):
             same = shorts.bare(sentence)
-            if same and (len(same.split()) < 5 or same not in known):
+            if len(same.split()) < 5 and not re.search(r'["\u201c\u201d]', sentence):  # "He sat down." may happen twice, not six times.
+                short[same] = short.get(same, 0) + 1
+            if same and short.get(same, 0) < 3 and (len(same.split()) < 5 or same not in known):
                 sentences.append(sentence)
             known.add(same)
         if sentences:
             kept.append(" ".join(sentences))
     return "\n\n".join(kept)
+
+
+def circling(text):
+    """Whether he goes round in circles, or strings together "He did this. He did that.", which is how that begins."""
+    said = [shorts.bare(s) for s in shorts.split_script(re.sub(r'["\u201c][^"\u201d]*["\u201d]', "", text))]
+    said = [s for s in said if len(s.split()) > 1]
+    stubs = sum(len(s.split()) < 7 and s.split()[0] in ("he", "she", "they", "it") for s in said)
+    return len(said) > 9 and (len(set(said)) < .9 * len(said) or stubs > .4 * len(said))
 
 
 def telling(word):
@@ -138,7 +148,7 @@ def soundness(told):
 
 class Teller:
     def __init__(self, box, ask):
-        self.box, self.ask, self.notes, self.tip = box, ask, [], ""
+        self.box, self.ask, self.notes, self.tip, self.past = box, ask, [], "", ""  # The past is the story so far, if this is a next chapter.
 
     def _go_on(self):
         if self.box.stopping.is_set():
@@ -192,8 +202,8 @@ class Teller:
         """In one go if it is short: written piece by piece, a small model tells the last piece all over again. A long one does
         not fit into one answer, so there every part sees what is written already, and which part of the outline is its own."""
         base = f"{before}The story: {idea}\nWhat happens in it:\n{outline}\n" + (f"True details that you may use:\n{details}\n" if details else "")
-        how = ("Make scenes of it, moment by moment: what they do with their hands, what they see and hear, what they say to each other, and why. What is broken, lost or faded stays so. Do not copy the sentences above. Past tense, short "
-               f"and plain sentences. {SCENE}\n\n")
+        how = ("Make scenes of it, moment by moment: what they do with their hands, what they see and hear, what they say to each other, and why. What is broken, lost or faded stays so. Do not copy the sentences above. Past tense, plain "
+               f"words. Long and short sentences take turns, and say why: because, so, until, when. {SCENE}\n\n")
         if words <= AT_ONCE:
             self.box.tell("3. Writing it.")
             return self.draft(f"{base}\n{how}Now write the story of {idea}, the whole of it, in about {words} words and {max(4, words // 50)} or more paragraphs. The first sentence puts somebody somewhere, "
@@ -210,16 +220,18 @@ class Teller:
         return story
 
     def draft(self, request, words, told, outline, before):
-        """What he writes, once more if something is wrong with it, and without what is said twice."""
-        fault, best = "", ""
-        for _ in range(2):
+        """What he writes, again if something is wrong with it, and without what is said twice. A longer try is only better if it does not go round in circles."""
+        fault, tries = "", []
+        for _ in range(TRIES):
             self._go_on()
-            text = clean(self.ask(self.role(self.tip), request + fault, None, steady=False), told)
-            if not (wrong := self.slips(text, words, told, outline, before)):
+            raw = self.ask(self.role(self.tip), request + fault, None, steady=False)
+            text = clean(raw, f"{self.past}\n{told}")
+            if not (wrong := circling(raw) and 'You went round in circles with "He did this. He did that." Something new happens in every sentence, and sentences are joined with why.'
+                    or self.slips(text, words, told, outline, before)):
                 return text
-            best = max(best, text, key=len)
+            tries.append((not circling(raw), len(text), text))
             fault = f"\nYour last try was not good: {wrong}"
-        return best
+        return max(tries)[-1]
 
     def slips(self, text, words, told, outline, before=""):
         """What does not fit, as far as a program can see it."""
@@ -304,7 +316,7 @@ class Teller:
 
     def make(self, idea, words, before=""):
         """(title, story). With the story so far, it is the next chapter."""
-        known = self.so_far(before) if before else ""
+        self.past, known = before, self.so_far(before) if before else ""
         facts = self.details(idea)
         self.box.tell("2. Planning it.")
         story = self.write(idea, self.outline(idea, words, known), words, facts, known)
@@ -321,7 +333,7 @@ class Teller:
                         'like.\n- "b_happened": what happened, in order, one short sentence each.\n- "c_now": where everybody is at the end.\n- "d_open": what is not settled yet.',
                         form(a_people=rows(text, 1, 6), b_happened=rows(text, 2, 8), c_now=text, d_open=text))
         return ("This is the next chapter of a story. The same people, and it goes on where the story stopped. Nothing of it may be contradicted.\nPeople: " + "; ".join(made["a_people"])
-                + "\nWhat happened: " + " ".join(made["b_happened"]) + f"\nNow: {made['c_now']}\nNot settled yet: {made['d_open']}\nIts last words: {story[-400:]}\n\n")
+                + "\nWhat happened: " + " ".join(made["b_happened"]) + f"\nNow: {made['c_now']}\nNot settled yet: {made['d_open']}\nIts last words, which the reader knows: {' '.join(shorts.split_script(story)[-6:])}\n\n")
 
     def mend(self, text, wish=""):
         """(title, the better story, what was wrong with the old one)."""

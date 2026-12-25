@@ -58,7 +58,10 @@ class StoryTests(Base):
         self.assertIn(TOLD, second)
 
     def test_a_long_one_is_written_in_parts(self):
-        teller = self.teller(lambda request, shape: f"This is what happened to Ada in part {re.search(r'part (.) of', request)[1]}, and so on. " + "She walked. " * 90)
+        def answer(request, shape):
+            part = re.search(r'part (.) of', request)[1]
+            return f"This is what happened to Ada in part {part}, and so on. " + " ".join(f"In street {part}{n} Ada looked for the house, because of the letter." for n in range(30))
+        teller = self.teller(answer)
         story = teller.write("a mail carrier", TOLD, 1300)
         written = self.asked
         self.assertEqual(len(written), 3)
@@ -72,6 +75,26 @@ class StoryTests(Base):
         self.assertEqual(stories.clean("**The House**\n\nShe ran to the old house. The door was\nThe radio was silent. {\"reasons\": 1}\n\n---\nShe ran to the old house. It was dark.", "The radio was silent."),
                          "She ran to the old house.\n\nThe radio was silent.\n\nIt was dark.")  # Four words may come back.
         self.assertEqual(stories.whole("She ran. The door was"), "She ran.")
+
+    def test_going_round_in_circles_is_noticed_and_written_again(self):
+        loop = "Elias held the needle against the lamp until it was warm. " + "He sat down. He dropped the needle. He opened the door. He closed the door. " * 5
+        self.assertTrue(stories.circling(loop))
+        self.assertTrue(stories.circling("He looked at the lamp. He took the cap. He saw a boat. He heard it creak. He went to bed. She called his name. He got up. She laughed. He laughed. They ate."))
+        for fine in (STORY, stories.SCENE, stories.EXAMPLE[1]):
+            self.assertFalse(stories.circling(fine))
+        self.assertEqual(stories.clean(loop).count("He sat down."), 2)
+        good = " ".join(f"On day {n} Ada waited at the bridge, because the letter was late." for n in range(12))
+        tries = iter([loop * 3, good])
+        self.assertEqual(self.teller(lambda request, shape: next(tries)).draft("Write.", 100, "", TOLD, ""), good)
+        self.assertIn("round in circles", self.asked[1])
+        tries = iter([loop * 3, "Ada ran, because it was late.", loop * 2])  # Never the longest circle.
+        self.assertEqual(self.teller(lambda request, shape: next(tries)).draft("Write.", 100, "", TOLD, ""), "Ada ran, because it was late.")
+
+    def test_the_next_chapter_does_not_begin_with_the_end_of_the_last_one(self):
+        text = "Ada closed the door behind her and went home. " + " ".join(f"On day {n} Ada waited at the bridge, because the letter was late." for n in range(8))
+        teller = self.teller(lambda request, shape: text)
+        teller.past = "It rained. Ada closed the door behind her and went home."
+        self.assertTrue(teller.draft("Write.", 80, "", TOLD, "People: Ada").startswith("On day 0"))
 
     def test_a_telling_with_a_hole_is_made_again(self):
         teller = self.writer()
