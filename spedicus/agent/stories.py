@@ -179,7 +179,7 @@ class Teller:
             return "It copies the example."
         if len(told.split()) < 60:
             return "It is too short. Tell all of it, to the end."
-        asked = telling(idea) - telling("who that which find about story someone somebody")
+        asked = telling(idea) - telling("who that which find about story someone somebody mood tone sad happy funny short long kid child children word words ending end")
         if len(missing := [w for w in dict.fromkeys(shorts.bare(idea).split()) if telling(w) & asked - telling(told)]) * 5 > len(asked) * 2:
             return f"It is not about this: {idea}. Nothing is said about: {', '.join(missing)}."
         said = shorts.split_script(told)

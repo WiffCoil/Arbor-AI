@@ -281,9 +281,11 @@ Ask *"Write me a story about a lighthouse keeper who finds a message in a bottle
 just start writing, because then a small model forgets where it began:
 
 1. If the internet is on, he looks up what the place or the work in it is really like.
-2. He makes a plan: one person who wants one thing, why they need it, what goes wrong because of what they do, and an ending that something from
-   the beginning makes possible.
-3. He writes it part by part. Each time he sees the plan and everything that is there already.
+2. He tells what happens in a few sentences, as one tells it to a friend: who wants what and why, what goes wrong because of what they do, and how it
+   ends. He does that three times and takes the one in which the sentences and the end have the most to do with what came before. That is counted,
+   so it finds loose stories, not dull ones.
+3. He writes it out in scenes: up to 700 words in one go, a longer one in parts, each with everything before it in front of him. What he says twice is
+   left out.
 4. He reads it like a stranger. If it does not say what somebody wants or why something goes wrong, or somebody turns up out of nowhere, he
    writes that place again.
 
@@ -292,8 +294,8 @@ You see the story in the chat, and it is saved as a text file in the current fol
 - *"Write the next chapter of The Old Key.txt"*: he reads what happened and goes on from there, with the same people.
 - *"Make my story.txt hang together"* or *"Give the story a sadder ending"*: he changes only the paragraphs that need it, and saves a new file
   next to the old one.
-- *"Practise writing stories, 5 rounds"*: in each round he reads advice about one part of the craft on the internet, writes the same story without and
-  with it, and compares the two. Only a rule that made the story better is kept, and he uses the last 8 in all later stories and cartoons. They are in
+- *"Practise writing stories, 5 rounds"*: in each round he reads advice about one part of the craft on the internet, makes up the same story three times
+  without and three times with it, and measures how well they hang together. Only a rule that helped is kept, and he uses the last 8 in all later stories and cartoons. They are in
   `craft.json` in the data folder; delete that file to start over. He never practises on his own.
 - *"Remember that my stories should end happily"*: he keeps to that.
 
