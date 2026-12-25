@@ -35,11 +35,12 @@ def main(addon, job, out):
     import espeakng_loader
     import numpy as np
     from kokoro_onnx import Kokoro
+    from phonemizer.backend.espeak.api import EspeakAPI
     job = json.loads(Path(job).read_text(encoding="utf-8"))
     # On Windows, espeak-ng cannot read a path with an accent in it, such as the folder of somebody called José.
-    # It then looks at this setting, and from inside the folder no path is needed.
+    # So the work happens inside the folder with its data, and it is told to look right here.
     os.chdir(Path(espeakng_loader.get_data_path()).parent)
-    os.environ["ESPEAK_DATA_PATH"] = "."
+    EspeakAPI._data_path_argument = staticmethod(lambda *_: b".")
     kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
     voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
     cast = []
