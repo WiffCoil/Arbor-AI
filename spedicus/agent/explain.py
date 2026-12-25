@@ -64,7 +64,7 @@ Fill in:
 - "b_steps": first think. How does it really go, from the beginning to the end? 5 to 9 short notes in the right order: what is there first, what that does, \
 what is still missing or goes wrong, what solves that, until the question is answered. Only what you know for certain.
 - "c_lines": what the voice says, one line for each picture. "say" is a spoken sentence of 7 to 16 everyday words, "show" is the thing that a photo of it would show, 1 to 3 words.
-  Line 1 puts "you" in the middle of it: "If you ..." or "When you ...", and the surprising or bad thing that then happens.
+  Line 1 puts "you" in the middle of it: "If you ..." or "When you ...", something you do or have at home, and the surprising or bad thing that then happens to you.
   Then the story, one step at a time. Each line follows from the one before: But, So, Now, And, Then. A problem, how it is solved, the next problem. Name each \
 part when it comes in, and say what it does and why. Say it, do not hint at it. No jokes, no question, no other topic.
   The last line closes the circle: "And that's how ..." or "And that's why ...".
@@ -82,13 +82,15 @@ And as it falls down the other side, it pulls everything else along with it.
 It pulls until some air gets in. That's the gurgle that you hear.
 Then the tank fills up again, and a float shuts off the water.
 And that's how a toilet empties itself with nothing but falling water."""
-TRUTH = """Somebody who tends to make things up wrote a line of a film that explains: {question}
-
-Line: {say}
+TRUTH = """A film explains step by step: {question}
+{before}The next line is: {say}
 {notes}
-- "a_claims": what the line claims, in your own words.
-- "b_wrong": what is wrong with it, or "nothing". Does it name the right part, the right order, the right cause, and the right way round? Does a source say something else?
-- "c_true": yes, partly or no. "yes" only if every part of it is well known to be true. A simple way to say it is fine."""
+Is something in this line false? Other lines tell the rest, so what it leaves out does not matter, and a simple way to say it is fine.
+- "a_claims": what this line claims, and nothing else, in your own words.
+- "b_copied": the sentence of the sources that says so, copied word for word, or "" if none does.
+- "c_false": the words of the line that are false and what is true instead, or "nothing". Look at which part does it, what causes what, and the order.
+- "d_true": yes if nothing in it is false, no if something is, unsure if you do not know."""
+COUNTED = re.compile(r"\d|\b(hundred|thousand|[mb]illion|percent|half|twice|times)", re.I)
 COVER = """These words are written big on the first picture of a short video that answers: {question}
 It begins: {first}
 Give them in two lines of 1 to 3 short words each, such as "NEVER" and "VACUUM IT", or "WHY RABBITS" and "HIDE BABIES". Use words of the question or the line."""
@@ -137,13 +139,14 @@ class Film(cartoon.Cartoon):
             last = number == len(made["c_lines"])
             if not re.search(r"\w", say) or not last and any(shorts.repeats(say, l["say"]) for l in lines):
                 continue
-            proof, why = self.holds(say)
+            before = lines[-1]["say"] if lines else ""
+            proof, why = self.holds(say, before)
             if not proof:  # Once more, now that it is known what was wrong.
-                again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {lines[-1]['say']}\n" if lines else "") +
+                again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {before}\n" if before else "") +
                                           f"Then it says: {say}\nThat is not right: {why}\nWrite that line again so that it is true and still follows on. One spoken sentence of "
                                           "7 to 16 everyday words.", shorts.LINE)["say"].split())
                 if not any(shorts.repeats(again, l["say"]) for l in lines):
-                    say, proof = again, self.holds(again)[0]
+                    say, proof = again, self.holds(again, before)[0]
             if proof:
                 lines.append({"say": say, "show": line["show"], "ok": True})
                 checked.append((say, proof))
@@ -171,19 +174,20 @@ class Film(cartoon.Cartoon):
         best = sorted(some, key=lambda n: -sum(v for w, v in rare.items() if w in stems[n]))[:most]
         return "\n".join(known[n][1] for n in sorted(best))
 
-    def holds(self, say):
+    def holds(self, say, before=""):
         """(what the line rests on, "") or (None, what is wrong with it)."""
         notes = self.near(say)
-        if notes:
-            proof = self.confirm(say, notes)
-            if proof["ok"] and proof["copied"]:
-                proof["where"] = next((name for name, text in self.whole or self.sources if proof["copied"][:60] in text), proof["where"])
-                return proof, ""
-        found = self.ask("You check what is said in films. You are strict and never guess.", TRUTH.format(
-            question=self.question, say=say, notes=f"\nWhat sources say:\n{notes}\n" if notes else ""), cartoon.form(a_claims=str, b_wrong=str, c_true=["yes", "partly", "no"]))
-        if found["c_true"] == "yes":
-            return {"ok": True, "copied": found["a_claims"], "where": COMMON}, ""
-        return None, found["b_wrong"]
+        found = self.ask("You check what is said in films, line by line. You are exact and fair.", TRUTH.format(
+            question=self.question, say=say, before=f"It just said: {before}\n" if before else "", notes=f"\nWhat sources say:\n{notes}\n" if notes else ""),
+            cartoon.form(a_claims=str, b_copied=str, c_false=str, d_true=["yes", "no", "unsure"]))
+        if found["d_true"] != "yes":
+            return None, found["c_false"]
+        copied = shorts.quote(found["b_copied"], notes)
+        if copied and not shorts.new_words(say, copied, copied):
+            return {"ok": True, "copied": copied, "where": next((name for name, text in self.whole or self.sources if copied[:60] in text), "The sources")}, ""
+        if COUNTED.search(say):  # A number is quickly made up, so one that no source gives is not told.
+            return None, "No source gives this number. Say it without a number."
+        return {"ok": True, "copied": found["a_claims"], "where": COMMON}, ""
 
     def report(self):
         text = shorts.Line.report(self)
