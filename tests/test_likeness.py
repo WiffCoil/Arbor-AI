@@ -1,9 +1,9 @@
 import json
 from unittest import mock
 
-from spedicus.agent import likeness, paint, web
+from spedicus.agent import likeness, paint, tools, web
 from tests.test_agent import Base, FakeModel, call
-from spedicus.agent.loop import Agent
+from spedicus.agent.loop import DENIES, Agent
 
 LEVI = {"mal_id": 1, "name": "Levi", "nicknames": ["Captain Levi"], "url": "https://example.test/levi", "images": {"jpg": {"image_url": "https://pics.test/levi.jpg"}}}
 
@@ -34,6 +34,7 @@ class LikenessTests(Base):
         picture, title, page, looks = self.find("Levi", "Attack on Titan", [LEVI])
         self.assertEqual((picture, title, page), (b"PIChttps://pics.test/levi.jpg", "Levi", "https://example.test/levi"))
         self.assertIn("green cape", looks)
+        self.assertEqual(self.find("Levi from Attack on Titan", "", [LEVI])[1], "Levi")
 
     def test_somebody_else_with_that_name_is_not_taken(self):
         self.assertEqual(self.find("Levi", "Attack on Titan", [LEVI], titles="Obey Me", page=wiki("Levi Ackerman"))[1], "Levi Ackerman")
@@ -93,6 +94,56 @@ class LikenessTests(Base):
             self.assertIn("check", [e["type"] for e in Agent(model, self.box).ask("what is a zorb")])
             model = FakeModel([{"content": "A big ball."}])
             self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("what is a zorb")])
+
+    def test_he_looks_up_what_has_a_name_without_being_told(self):
+        got, asked = [], []
+
+        def paints(box, description, shape, like=None):
+            got.append(like)
+            work = self.root / f"work{len(got)}"
+            work.mkdir()
+            (work / "p.png").write_bytes(b"x")
+            return work / "p.png", work, True
+        answers = [{"a_shows": "Asuna", "b_title": "Sword Art Online", "c_name": "Asuna Yuuki"}, {"a_shows": "a cat", "b_title": "none", "c_name": "None."},
+                   {"a_shows": "a tower", "b_title": "none", "c_name": "Pikachu"}, {"a_shows": "Asuna", "b_title": "none", "c_name": "Asuna"}]
+        self.box.asked, self.box.asker = "make asuna", lambda *a: answers.pop(0)
+        with mock.patch.object(paint, "paint", paints), mock.patch.object(likeness, "find", lambda box, *what: asked.append(what) or (b"PIC", "Asuna", "https://x.test", "long hair")):
+            self.assertIn("https://x.test", self.ok("make_picture", prompt="Asuna with a sword"))
+            self.ok("make_picture", prompt="a fluffy cat")
+            self.ok("make_picture", prompt="a tower")  # The name is not in what was asked for, so it was made up.
+            self.assertEqual((got, asked), ([b"PIC", None, None], [("Asuna Yuuki", "Sword Art Online")]))
+            with mock.patch.object(likeness, "find", side_effect=likeness.LikenessError("Nothing was found.")):
+                self.assertIn("words alone", self.ok("make_picture", prompt="Asuna with a sword"))
+            self.box.online = False
+            self.ok("make_picture", prompt="Asuna with a sword")  # Offline it does not even ask.
+
+    def test_a_picture_from_the_internet_is_saved_and_shown(self):
+        self.box.specs = self.box.specs + [s for s in tools.WEB_SPECS if s not in self.box.specs]
+        with mock.patch.object(web, "download", lambda url, kinds: b"\x89PNG..." + url.encode()), mock.patch.object(web, "check_address"), \
+                mock.patch.object(web, "fetch", lambda url: (url, "", '{"data": []}' if "jikan" in url else wiki("Marie Curie", "Marie Curie (born 7 November 1867) was"))):
+            self.assertIn("Marie Curie", self.ok("find_picture", what="Marie Curie"))  # Shown as it is, so a real person is fine.
+            self.ok("find_picture", what="https://a.test/cats/tom.jpg?x=1")
+        self.assertEqual([p.name for p in self.box.made], ["Marie Curie.png", "tom.png"])
+        self.assertTrue(all(p.is_file() for p in self.box.made))
+
+    def test_he_does_not_believe_that_he_is_offline(self):
+        lie = "I need to clarify something: I don't have direct internet access to browse websites or download images myself."
+        for text in (lie, "I can't browse the web.", "I\u2019m unable to access the internet.", "Sorry, I have no internet access.", "As an AI, I cannot download pictures."):
+            self.assertTrue(DENIES.search(text), text)
+        for text in ("I can't believe he said that online.", "I searched the web and did not find a date.", "I don't trust websites with popups.", "I can only find two pictures of it."):
+            self.assertFalse(DENIES.search(text), text)
+        self.box.specs = self.box.specs + [s for s in tools.WEB_SPECS if s not in self.box.specs]
+        with mock.patch.object(web, "search", lambda q: ("Bing", [("T", "https://t.test", "S")])):
+            model = FakeModel([call("web_search", query="asuna")], [{"content": lie}], [{"content": "Here she is."}])
+            agent = Agent(model, self.box)
+            self.assertIn("check", [e["type"] for e in agent.ask("show me asuna")])  # Although it had searched before.
+            self.assertNotIn(lie, json.dumps(agent.messages))
+        with mock.patch.object(web, "search", side_effect=web.WebError("Could not reach it.")):
+            model = FakeModel([call("web_search", query="asuna")], [{"content": "I can't access the internet right now."}])
+            self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("show me asuna")])  # Then it is true.
+        agent.chats = mock.Mock(load=lambda chat: ("", [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "Hello. " + lie}], []))
+        agent.open("1")
+        self.assertEqual(agent.messages[1]["content"], "Hello.")
 
     def test_anything_else_comes_from_the_page_about_it(self):
         page = '<html><meta content="/z.jpg" property="og:image"></html>'

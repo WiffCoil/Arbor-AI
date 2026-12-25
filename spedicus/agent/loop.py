@@ -21,7 +21,7 @@ AGAIN = ("\n[You already did exactly this and got exactly this result. Doing it 
          "Find the mistake in it, then do it a different way.]")
 # Tools that change nothing. A claim to have changed something needs another one to have worked.
 HARMLESS = LOOKING | {"math", "web_search", "read_page", "look_at"}
-ONLINE_TOOLS = {"web_search", "read_page", "study", "find_guide", "make_picture", "make_short", "make_cartoon", "run_command", "run_python"}
+ONLINE_TOOLS = {"web_search", "read_page", "study", "find_guide", "find_picture", "make_picture", "make_short", "make_cartoon", "run_command", "run_python"}
 CLAIM = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* (?:created?|made|saved|wrote|written|"
                    r"deleted|removed|moved|renamed|edited|updated|changed|fixed|copied|sorted|organi[sz]ed|added)\b"
                    r"[^.!?\n]{0,80}?(?:\bfiles?\b|\bfolders?\b|\bscripts?\b|\blibrary\b|[\w-]\.[a-z]\w{1,4}\b)", re.I)
@@ -33,11 +33,22 @@ MADE = re.compile(r"\bI(?:['\u2019]ve| have)?(?: \w+ly| just| now| also| then)* 
 MISSING = ("[Automatic check, not from the user: you said you made {0}, but it is not in the current folder. "
            "If you put it somewhere else, tell the user the full path. If it was never made, make it now with a "
            "tool, or tell the user plainly that it was not done.]")
-LONG = {"study", "look_at", "make_short", "make_cartoon", "make_picture", "enlarge_picture", "find_things", "make_page", "find_guide", "check_code", "post_video"}  # Tools that say how they are getting on.
+LONG = {"study", "find_picture", "look_at", "make_short", "make_cartoon", "make_picture", "enlarge_picture", "find_things", "make_page", "find_guide", "check_code", "post_video"}  # Tools that say how they are getting on.
 LOOK_ONLINE = ("[Automatic check, not from the user: the user asked you to use the internet, and you have not done that. You are connected. "
                "Use web_search and then read_page now, or make_picture with look_up for a picture. If that is not what they meant, just say your answer again.]")
 UNSURE = re.compile(r"\b(I (do not|don['\u2019]t|didn['\u2019]t) (actually |really )?(know|have (any |specific |enough |reliable |current |up-to-date )*(information|knowledge|details|data))|I['\u2019]?m not (sure|certain|familiar|aware)|"
                     r"I am not (sure|certain|familiar|aware)|my (training|knowledge)|I (cannot|can['\u2019]t) (access|browse|look|search|check))\b", re.I)
+# He says that he has no internet, or cannot get anything from it. A small model says so out of habit, and then believes its own words.
+NET = r"(?:internet|online|web(?!cam)|web ?sites?|web ?pages?|google)"
+DENIES = re.compile(rf"(?:(?<=[.?!\n])\s*[^.?!\n]{{0,200}}|^[^.?!\n]{{0,200}})?\bI\b[^.?!\n]{{0,30}}?(?:"
+                    rf"(?:\bno|\bnot|n['\u2019]t|\black|\bwithout)\b[^.?!\n]{{0,40}}?\b{NET}[ -](?:access|connection|browsing)\b"
+                    rf"|(?:\bno|\bnot|n['\u2019]t|\black)\b[^.?!\n]{{0,40}}?\b(?:access|connection|connected|ability|way)\b[^.?!\n]{{0,40}}?\b{NET}\b"
+                    rf"|(?:\bcannot|\bcan not|\bcan['\u2019]t|\bunable to|\bnot able to)\b[^.?!\n]{{0,30}}?\b(?:access|browse|connect|go|search|look|visit|open|surf|use)\b[^.?!\n]{{0,30}}?\b{NET}\b"
+                    rf"|(?:\bcannot|\bcan not|\bcan['\u2019]t|\bunable to|\bnot able to)\b[^.?!\n]{{0,30}}?\b(?:download|fetch|get|search for|show|find)\b[^.?!\n]{{0,30}}?\b(?:images?|pictures?|photos?)\b"
+                    r")[^.?!\n]*[.?!]*", re.I)
+CONNECTED = ("[Automatic check, not from the user: that is not true. You are connected to the internet right now, and you can do all of this: web_search finds pages, "
+             "read_page reads them, find_picture finds a real picture online, saves it and shows it, and make_picture with look_up draws after a real picture. "
+             "Do now what the user asked, with those tools. Do not say again that you cannot.]")
 FIND_OUT = ("[Automatic check, not from the user: you said that you do not know or are not sure, but you have the whole internet. If it is something that can be "
             "looked up, use web_search and then read_page now, and answer from what you find. If only the user can know it, just say your answer again.]")
 PROTOCOL = """{0} leakage detected. Safety protocol 10 initiated.
@@ -80,7 +91,8 @@ KNOWLEDGE = """What you learned in training is out of date and has gaps. The use
 hold better answers: use search_library when it could."""
 ONLINE = """ You are connected to the internet, so never say that you cannot look something up. For news, prices, versions, \
 or facts you are unsure of, use web_search and then read_page. Say which site a fact came from. \
-When asked to learn or study a topic, use study. To draw a character or a real thing, use make_picture with look_up: it finds a picture online by itself."""
+When asked to learn or study a topic, use study. To draw a character or a real thing, use make_picture with look_up: it finds a picture online by itself. To get or show a \
+real picture, use find_picture."""
 OFFLINE = " You have no internet access. If you do not know, say so."
 
 READER = f"""You read text for someone and answer their question about it.
@@ -154,6 +166,8 @@ class Agent:
         """Carry on with a saved conversation."""
         folder, messages, shown = self.chats.load(chat)
         self.reset()
+        if self.toolbox.online:  # What he once said wrongly about himself, he would go on believing.
+            messages = [{**m, "content": DENIES.sub("", m["content"]).strip() or "(left out)"} if m["role"] == "assistant" and DENIES.search(m["content"]) else m for m in messages]
         self.chat, self.folder, self.messages, self.shown = chat, folder, messages, shown
 
     def back(self):
@@ -306,8 +320,10 @@ class Agent:
             text += f"\n\n{self.mind}"
         return {"role": "system", "content": text}
 
-    def _doubt(self, text, changed, used, looked=True):
-        """What to tell the model if it says it did something that did not happen."""
+    def _doubt(self, text, changed, used, looked=True, cut_off=False):
+        """What to tell the model if it says something about itself or its work that is not so."""
+        if self.toolbox.online and not cut_off and DENIES.search(text):
+            return CONNECTED
         if not looked and self.toolbox.online and web.WANTED.search(self.toolbox.asked):
             return LOOK_ONLINE
         if not looked and self.toolbox.online and UNSURE.search(text):
@@ -318,10 +334,11 @@ class Agent:
             if name not in used and not (self.toolbox.folder / name).exists():
                 return MISSING.format(name)
 
-    def ask(self, text, think="auto"):
+    def ask(self, text, think="auto", aloud=False):
         """Work on a request, yielding events for the page to show.
 
         think: True, False, or "auto" to think only after something goes wrong.
+        aloud: the user talks with him, and hears the answer.
         """
         if self.leak:
             yield {"type": "error", "text": "Safety protocol 10: Spedicus is turning itself off."}
@@ -330,7 +347,7 @@ class Agent:
         self.toolbox.asked, self.toolbox.turn = text, self.toolbox.turn + 1
         self.working, self.leaks = True, guard.Leaks()
         try:
-            yield from self._answer(text, think)
+            yield from self._answer(text, think, aloud)
         finally:
             self.working = False
 
@@ -352,9 +369,11 @@ class Agent:
         except sqlite3.Error:
             pass  # Turning off matters more.
 
-    def _answer(self, text, think):
+    def _answer(self, text, think, aloud=False):
         hint = self.toolbox.library.hint(text)
         note = f"\n\n[Possibly useful in the library: {', '.join(hint)}]" if hint else ""
+        if aloud:
+            note += f"\n\n{personality.ALOUD}"
         self.messages.append({"role": "user", "content": text + note})
         self.shown.append({"role": "user", "text": text})
         try:
@@ -395,7 +414,7 @@ class Agent:
 
     def _work(self, think):
         stopping = self.toolbox.stopping
-        trouble = silent = checked = changed = looked = False
+        trouble = silent = checked = changed = looked = cut_off = False
         done, used = Counter(), ""
         for _ in range(MAX_STEPS):
             if stopping.is_set():
@@ -434,8 +453,10 @@ class Agent:
             if not calls:
                 if not reply["content"].strip():
                     yield {"type": "error", "text": "The model gave an empty reply. Try asking again."}
-                elif not checked and (problem := self._doubt(reply["content"], changed, used, looked)):
+                elif not checked and (problem := self._doubt(reply["content"], changed, used, looked, cut_off)):
                     checked = trouble = True
+                    if problem == CONNECTED:
+                        self.messages.pop()  # Or he reads it again and believes it.
                     self.messages.append({"role": "user", "content": problem})
                     yield {"type": "check"}
                     continue
@@ -467,6 +488,7 @@ class Agent:
                         self.shown.append({"role": "file", **file})
                         yield {"type": "file", **file}
                 trouble = trouble or not worked
+                cut_off = cut_off or not worked and name in ONLINE_TOOLS
                 looked = looked or name in ONLINE_TOOLS  # Also if it failed: then it can say so.
                 if worked and (name not in HARMLESS or args.get("keep")):
                     changed = True

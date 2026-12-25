@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import personality, transfers
 from .boss import Boss
 from .ear import Ear, EarError
+from .mouth import VOICES, Mouth
 from .guests import Desk
 from .llm import ModelError
 from .savefile import MAX_BYTES, SaveError
@@ -39,6 +40,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
     world = World(agent, desk, agent.toolbox.home / "world")
     updates = Updates(agent, desk, world)
     saves, ear = agent.toolbox.home / "saves", Ear(agent.toolbox)
+    mouth = Mouth(agent.toolbox)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -101,7 +103,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
         def _state(self):
             self._send(200, {
                 "model": agent.llm.model, "folder": str(agent.toolbox.folder),
-                "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
+                "voices": {name: about[:2] for name, about in VOICES.items()}, "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
                 "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
                 "chat": agent.chat, "private": agent.toolbox.private, "manner": agent.manner, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak, "youtube": agent.toolbox.youtube.connected,
@@ -187,6 +189,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 return self._load()
             if urlsplit(self.path).path == "/api/hear":
                 return self._hear()
+            if urlsplit(self.path).path == "/api/say":
+                return self._say()
             if self.headers.get_content_type() != "application/json":
                 return self._send(415, {"error": "Expected JSON"})
             try:
@@ -264,7 +268,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                         self._send(409, {"error": "This chat is no longer open here, so your message was "
                                                   "not sent. Reload the page to go on."})
                     elif text.strip():
-                        self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"))
+                        self._chat(text, {"always": True, "never": False}.get(data.get("think"), "auto"), data.get("aloud") is True)
                     else:
                         self._send(400, {"error": "Empty message"})
                     return
@@ -340,6 +344,20 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     download = graphics.set(data["level"], desk, data.get("download") is True)
                 self._send(200, {**self._card(), "download": download})
             except (ValueError, OSError, ModelError) as exc:
+                self._send(400, {"error": str(exc)})
+
+        def _say(self):
+            """A sentence as sound, in one of his voices. Without words: get ready."""
+            size = int(self.headers.get("Content-Length") or 0)
+            if not self.headers.get("Origin") or self.headers.get_content_type() != "application/json":
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            if not 0 <= size <= 20_000:
+                return self._send(413, {"error": "That is too long to say at once."})
+            try:
+                data = json.loads(self.rfile.read(size))
+                sound = mouth.say(str(data["text"]), str(data["voice"]))
+                self._send(200, sound, "audio/wav") if sound else self._send(200, {})
+            except (EarError, OSError, ValueError, KeyError, TypeError) as exc:
                 self._send(400, {"error": str(exc)})
 
         def _hear(self):
@@ -457,13 +475,13 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 desk.leave()
             self._send(200, {"name": target.name})
 
-        def _chat(self, text, think):
+        def _chat(self, text, think, aloud=False):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             watching = True
-            for event in agent.ask(text, think):
+            for event in agent.ask(text, think, aloud):
                 if not watching:
                     continue  # Let the agent finish stopping cleanly.
                 try:

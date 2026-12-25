@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -593,7 +594,27 @@ class FetchTests(unittest.TestCase):
 
     def test_the_addresses(self):
         for address in (update.NEWS, update.ZIP):
-            self.assertRegex(address, r"^https://(api|codeload)\.github\.com/(repos/)?WiffCoil/Arbor-AI/")
+            self.assertRegex(address.format(update.NAMES[-1]), r"^https://(api|codeload)\.github\.com/(repos/)?WiffCoil/Arbor-AI/")
+
+    def test_the_old_and_the_new_name_of_the_project_both_work(self):
+        for known, tries in (("Spedicus-AI", 1), ("Arbor-AI", 2)):
+            asked = []
+
+            def opens(request, timeout):
+                asked.append(request.full_url)
+                if known not in request.full_url:
+                    raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+                reply = mock.MagicMock(url=request.full_url)
+                reply.__enter__.return_value = reply
+                reply.read.return_value = b"[]"
+                return reply
+            with mock.patch.object(urllib.request, "urlopen", opens):
+                self.assertEqual(update._get(update.NEWS, 10), b"[]")
+            self.assertEqual(len(asked), tries)
+        with mock.patch.object(urllib.request, "urlopen", side_effect=urllib.error.HTTPError("x", 403, "Busy", {}, None)) as busy:
+            with self.assertRaisesRegex(update.UpdateError, "busy"):
+                update._get(update.NEWS, 10)
+            self.assertEqual(busy.call_count, 1)  # Only a name that is not there is a reason to try the other.
 
 
     def test_a_downloaded_zip_says_which_version_it_is(self):

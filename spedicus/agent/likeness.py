@@ -25,10 +25,29 @@ QUESTION = """This picture was found online for: {}.
 - "a_real_person": true only if it is a photo of a real human being. A drawing, a character, an animal, a thing or a place is false.
 - "b_looks": describe what can be seen of it, for a painter who cannot see the picture, in at most 50 words: hair and its color, eyes, face, \
 clothes and their colors, what it carries. For a thing or place: its form, colors and parts. No names, no story, nothing about the background."""
+NAMED = {"type": "object", "additionalProperties": False, "required": ["a_shows", "b_title", "c_name"], "properties": {
+    "a_shows": {"type": "string", "maxLength": 80}, "b_title": {"type": "string", "maxLength": 60}, "c_name": {"type": "string", "maxLength": 60}}}
+WHO = """A picture is described like this: "{}"
+The person who wants it said: "{}"
+- "a_shows": who or what the picture is mainly of, in a few words.
+- "b_title": the title of the anime, game, film, series or book that this character is from. Write "none" if it is from none.
+- "c_name": the name of that one character, person, building, place or product, as it stands in an encyclopedia. \
+Write "none" for any cat, any knight or anything else without a name."""
 
 
 class LikenessError(Exception):
     pass
+
+
+def named(box, prompt):
+    """(name, what it is from) of the character or known thing that a picture is to show, or two empty texts. A small model
+    forgets to look things up, so this is asked every time. It names things well, but chooses badly from a list of kinds."""
+    seen = box.asker("You read a description of a picture and fill in a form about it.",
+                     WHO.format(" ".join(prompt.split())[:600], " ".join(box.asked.split())[:600]), NAMED)
+    name, title = ("" if seen[key].strip(" .").lower() in ("none", "") else seen[key].strip() for key in ("c_name", "b_title"))
+    if not words(name) & words(f"{prompt} {box.asked}"):  # Not something that it made up.
+        return "", ""
+    return name, title
 
 
 def words(text):
@@ -53,13 +72,13 @@ def _anime(name, source):
     return None
 
 
-def _wikipedia(name, source):
+def _wikipedia(name, source, draw=True):
     pages = json.loads(web.patient_fetch(WIKIPEDIA + quote_plus(f"{name} {source}".strip()))[2]).get("query", {}).get("pages", {})
     for page in sorted(pages.values(), key=lambda p: p.get("index", 99)):
         picture = (page.get("thumbnail") or {}).get("source")
         if not picture or not words(name) & words(page["title"]):
             continue
-        if PERSON.search(page.get("description") or "") or PERSON.search((page.get("extract") or "")[:300]):
+        if draw and (PERSON.search(page.get("description") or "") or PERSON.search((page.get("extract") or "")[:300])):
             raise LikenessError(f"{page['title']} is a real person. Spedicus does not make made-up pictures from photos of real people. "
                                 "Describe somebody in words instead.")
         return page["title"], picture, "https://en.wikipedia.org/wiki/" + quote(page["title"].replace(" ", "_"))
@@ -84,16 +103,19 @@ def _anywhere(name, source):
     return None
 
 
-def find(box, name, source=""):
-    """Returns (picture, its title, where it is from, how it looks in words)."""
+def find(box, name, source="", draw=True):
+    """Returns (picture, its title, where it is from, how it looks in words). draw: whether something is made from it, or it is only shown."""
     if not box.online:
         raise LikenessError("Spedicus was started offline, so it cannot look anything up.")
     name, source = " ".join(name.split()), " ".join(source.split())
+    before, _, after = name.partition(" from ")  # "Asuna from Sword Art Online", although there is a place for that.
+    if words(before) and after:
+        name, source = before, source or after
     if not words(name):
         raise LikenessError("Say who or what to look up.")
     box.tell(f"Looking up online what {name} looks like.")
     trouble = []
-    for place, ask in (("MyAnimeList", _anime), ("Wikipedia", _wikipedia), ("A search", _anywhere)):
+    for place, ask in (("MyAnimeList", _anime), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("A search", _anywhere)):
         try:
             got = ask(name, source)
             if got:
@@ -105,7 +127,7 @@ def find(box, name, source=""):
     else:
         raise LikenessError(f"No picture of {name} was found online. " + (" ".join(trouble) or "Check the spelling, or say what it is from."))
     looks = ""
-    if box.judge:
+    if draw and box.judge:
         seen = box.judge(picture, QUESTION.format(f"{title}, {source}".strip(", ")), LOOK)
         if seen.get("a_real_person"):
             raise LikenessError(f"The picture found for {name} is a photo of a real person. Spedicus does not make made-up pictures from those.")
