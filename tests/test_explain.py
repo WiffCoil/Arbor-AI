@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import unicodedata
 from unittest import mock
@@ -14,7 +15,7 @@ SHOT = {"a_picture": "It happens.", "b_place": "farm", "c_night": False, "d_who"
 
 
 class ExplainTests(Base):
-    def film(self, props=(["\U0001f36b", "\U0001f333"], ["\U0001fad8", "\U0001f468"], ["\U0001f36b"])):
+    def film(self, props=(["\U0001f36b", "\U0001f968"], ["\U0001fad8", "\U0001f468"], ["\U0001f36b"])):
         self.asked = []
 
         def ask(role, request, shape, **more):
@@ -37,8 +38,9 @@ class ExplainTests(Base):
         film, lines = self.film(), [{**l, "who": "narrator"} for l in LINES]
         with mock.patch.object(web, "download", lambda address, kinds: b"<svg/>"):
             cast = film.props(lines)
-        self.assertEqual(list(cast), ["chocolate bar", "deciduous tree", "beans"])  # People act, so they are no props.
-        self.assertTrue(film.drawn["beans"]["art"].startswith("data:image/svg+xml;base64,"))
+        self.assertEqual(list(cast), ["cocoa pod", "chocolate bar", "pretzel", "beans"])  # People act, so they are no props.
+        self.assertEqual(list(film.drawn), ["pretzel"])  # The others stand on the stage in 3D.
+        self.assertTrue(film.drawn["pretzel"]["art"].startswith("data:image/svg+xml;base64,"))
         shots = film.direct(lines, cast)
         self.assertEqual([s["thing"] for s in shots], ["chocolate bar", "beans", "chocolate bar"])  # What the line is about, whatever was chosen.
         self.assertEqual([s["shout"] for s in shots], ["", "7", ""])  # Numbers can be read as well.
@@ -119,11 +121,25 @@ class ExplainTests(Base):
         self.assertEqual(film.shot({**SHOT, "g_thing": "chestnut", "m_shout": ""}, line, cast, None)["label"], "")  # Once is enough.
 
     def test_nothing_is_shown_that_could_not_be_fetched(self):
-        film, lines = self.film(), [{**l, "who": "narrator"} for l in LINES]
+        film = self.film(([], ["\U0001f968"], ["\U0001f36b"]))
+        lines = [{"say": s, "show": "", "who": "narrator"} for s in ("It is old.", "People like it.", "So it is made every day.")]
         with mock.patch.object(web, "download", side_effect=web.WebError("no")):
             cast = film.props(lines)
-        self.assertEqual((cast, film.drawn), ({}, {}))
-        self.assertEqual([s["thing"] for s in film.direct(lines, cast)], [""] * 3)
+        self.assertEqual((list(cast), film.drawn), (["chocolate bar"], {}))  # That one needs no picture.
+        self.assertEqual([s["thing"] for s in film.direct(lines, cast)], ["", "", "chocolate bar"])
+
+    def test_things_are_found_by_what_people_call_them(self):
+        for text, thing in (("The wind pushes the blades.", "wind turbine"), ("cocoa beans", "beans"), ("Your car's tires", "automobile"), ("toilet paper", "roll of paper"),
+                            ("copper wires", "electric plug"), ("It melts.", "")):
+            self.assertEqual(explain.built(text), thing)
+
+    def test_everything_that_can_be_chosen_is_on_the_stage(self):
+        def code(name):
+            return (explain.Path(explain.__file__).with_name("stage") / f"{name}.js").read_text(encoding="utf-8")
+        for file, start, names in (("act", "const POSES =", explain.ACTS), ("act", "const DEEDS =", explain.MOVES), ("world", "const WORLD =", explain.PLACES),
+                                   ("things", "const THINGS =", explain.BUILT)):
+            text = code(file).split(start)[1]
+            self.assertEqual([n for n in names if not re.search(rf"(?<![\w'])'?{re.escape(n)}'?\s*[(:]", text)], [], file)
 
     def test_the_real_thing(self):
         """Installs the stage, the voice and the editor, so it needs the internet, and films three lines."""

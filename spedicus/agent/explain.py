@@ -96,6 +96,17 @@ AS_SAID = set("and that is s how why what the a an do does did it its you your s
 PERSON = re.compile("[\U0001f466-\U0001f487\U0001f600-\U0001f64f\U0001f90c-\U0001f91f\U0001f9d0-\U0001f9df\u261d\u2190-\u21ff\u2700-\u27bf]")
 
 
+# What stands on the stage in 3D, and what else it is called. The names are those in stage/things.js.
+BUILT = json.loads((Path(__file__).with_name("stage") / "things.json").read_text(encoding="utf-8"))
+CALLED = {tuple(shorts.stem(w).rstrip("e") for w in shorts.bare(call).split()): name for name, others in BUILT.items() for call in (*filter(None, others.split("; ")), name)}
+
+
+def built(text):
+    """The thing on the stage that a text names, the longest name first, or ""."""
+    row = [shorts.stem(w).rstrip("e") for w in shorts.bare(text).split()]
+    return next((CALLED[said] for size in (3, 2, 1) for n in range(len(row) - size + 1) if (said := tuple(row[n:n + size])) in CALLED), "")
+
+
 class Film(cartoon.Cartoon):
     """One film. The steps before the camera are those of any other short video."""
     role, rules, shown, people, acts, moves, places = ROLE, DIRECT, FILMS["making"]["lines"], PEOPLE, ACTS, MOVES, PLACES
@@ -195,10 +206,15 @@ class Film(cartoon.Cartoon):
         for number, line in enumerate(lines):
             wanted = [e for t in (made[number] if number < len(made) else []) for e in art.EMOJI.findall(t) if not PERSON.match(e)][:2]
             line["props"] = []
-            for emoji in art.cast(wanted, line["say"], animals) or list(filter(None, [art.by_name(line.get("show", ""))])):
+            solid = built(line.get("show", "")) or built(line["say"])
+            chosen = art.cast(wanted, line["say"], animals) or ([] if solid else list(filter(None, [art.by_name(line.get("show", ""))])))
+            for name, emoji in ([(solid, "")] if solid else []) + [(unicodedata.name(e[0], "").lower(), e) for e in chosen]:
                 self._go_on()
-                name = unicodedata.name(emoji[0], "").lower()
-                if name and name not in cast and (file := art.still(self.box.home / "art", emoji, self.box.online)):
+                if name in line["props"]:
+                    continue
+                if name in BUILT:
+                    cast[name] = {"alive": False, "looks": name}
+                elif name and name not in cast and (file := art.still(self.box.home / "art", emoji, self.box.online)):
                     cast[name] = {"alive": False, "looks": name}
                     kind = "svg+xml" if file.suffix == ".svg" else file.suffix[1:]
                     self.drawn[name] = {"art": f"data:image/{kind};base64,{base64.b64encode(file.read_bytes()).decode()}"}
