@@ -180,7 +180,7 @@ class CartoonTests(Base):
                          ("Your mom laughs.", "laughs"), ("You dig a hole.", "digs"), ("You call the police.", "calls"), ("So you sit down.", "sits down"), ("You hide it.", "holds")):
             self.assertEqual(cartoon.doing(say), act, say)
         self.assertEqual(left("Now the sock sleeps in your bed.")["e_does"], ["sleeps"])
-        self.assertEqual(left("So you lie down.")["h_thing_does"], cartoon.QUIET)
+        self.assertEqual(left("So you lie down.")["h_thing_does"], ["sits", "shakes", "talks"])
         self.assertLessEqual({*cartoon.DOING, *cartoon.ALONE, *cartoon.BUSY}, set(cartoon.ACTS))
         self.assertFalse({*cartoon.BUSY, "gives"} & set(left("The sock waves at you.")["e_does"]))  # The stage would leave out the waving.
         self.assertEqual(cartoon.open_to({"say": "So you give it a cake.", "who": "narrator"}, cast, None, "sock")["h_thing_does"], ["sits"])
