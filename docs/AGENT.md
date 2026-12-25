@@ -213,7 +213,8 @@ folder.
   shadows, shine and a background that is out of focus: a farmer digs, a cook stirs, a worker pushes,
   in 26 places, from a kitchen to the inside of the body, a machine or the ground. Things are cut open to show what is inside and get
   their name written on them, and the camera moves and changes its view. The first picture shows what the video is about in a few
-  large words. It uses your graphics card if there is one, and draws without it if not, only slower.
+  large words. What the video is about
+  has the leading part, the film stays in one place unless the story travels, and what something is only compared with stands beside it. It uses your graphics card if there is one, and draws without it if not, only slower.
 - **Things:** the most common ones are built in 3D. Any other is one of Google's free Noto drawings on a card. Their maker has to be
   named, which `post.txt` does, so keep that part when you post.
 - **More films to learn from:** `spedicus/agent/stage/films.json` has eight, and Spedicus follows the one that is most like yours.

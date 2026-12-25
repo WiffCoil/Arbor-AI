@@ -38,7 +38,7 @@ class ExplainTests(Base):
         film, lines = self.film(), [{**l, "who": "narrator"} for l in LINES]
         with mock.patch.object(web, "download", lambda address, kinds: b"<svg/>"):
             cast = film.props(lines)
-        self.assertEqual(list(cast), ["cocoa pod", "chocolate bar", "pretzel", "beans"])  # People act, so they are no props.
+        self.assertEqual(list(cast), ["chocolate bar", "cocoa pod", "pretzel", "beans"])  # People act, so they are no props.
         self.assertEqual(list(film.drawn), ["pretzel"])  # The others stand on the stage in 3D.
         self.assertTrue(film.drawn["pretzel"]["art"].startswith("data:image/svg+xml;base64,"))
         shots = film.direct(lines, cast)
@@ -169,8 +169,24 @@ class ExplainTests(Base):
             before = film.shot({**SHOT, "d_who": "nobody", "g_thing": "house", "h_thing_does": "floats away", "m_shout": ""}, {"say": say, "who": "narrator", "props": ["house"]}, cast, before)
             self.assertEqual((before["who"], before["thing_does"]), (who, does), say)
 
+    def test_a_film_about_a_fridge_shows_the_fridge(self):
+        film = self.film((["\U0001f43b"], [], ["\U0001f388"], ["\U0001f525"], []))
+        film.topic, ask = "how a fridge gets cold", film.ask
+        film.ask = lambda role, request, shape, **more: {**ask(role, request, shape, **more), "a_home": "kitchen"}
+        says = ["You turn the knob, and it hums like a bear.", "How does it get cold?", "The gas gets squeezed like a balloon.", "So the farmer lets the heat out.", "So the cold is only heat that left."]
+        lines = [{"say": s, "show": "bear" if not n else "", "who": "narrator"} for n, s in enumerate(says)]
+        with mock.patch.object(web, "download", lambda address, kinds: b"<svg/>"):
+            shots = film.direct(lines, film.props(lines))
+        self.assertEqual([s["thing"] for s in shots], ["refrigerator"] * 5)
+        self.assertEqual([s["also"] for s in shots], ["bear face", "", "balloon", "fire", "fire"])  # What it is compared with stands beside it.
+        self.assertEqual({s["place"] for s in shots}, {"kitchen"})
+        self.assertEqual([s["who"] for s in shots], ["you", "you", "you", "farmer", "you"])  # Somebody else only if the line says so.
+        self.assertEqual(explain.plain("It goes up, like a slide, and stops."), ("It goes up, and stops.", ", like a slide"))
+        self.assertEqual(explain.plain("Cats like milk."), ("Cats like milk.", ""))
+
     def test_nothing_is_shown_that_could_not_be_fetched(self):
         film = self.film(([], ["\U0001f968"], ["\U0001f36b"]))
+        film.topic = "old things"
         lines = [{"say": s, "show": "", "who": "narrator"} for s in ("It is old.", "People like it.", "So it is made every day.")]
         with mock.patch.object(web, "download", side_effect=web.WebError("no")):
             cast = film.props(lines)
