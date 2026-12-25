@@ -205,18 +205,22 @@ animation, make the music and sounds, edit, and check the finished video. You ge
 the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
 folder.
 
-- **Story:** a video answers one question from start to end. Spedicus picks the question, leaves out what does not
-  help to answer it, and tells the steps in the order in which they happen. The voice takes its time, about 130 words a minute.
-- **Animation:** cartoon people act out every line on a stage: a farmer digs, a cook stirs, a worker pushes, in 24 places, with
-  a moving camera. He learned it from eight films with people, in `spedicus/agent/stage/films.json`, and follows the one that is most like yours.
+- **Story:** a video answers one question from start to end. It opens with you: "If you ...". Then comes one step after another,
+  each with what goes wrong and what solves it, and it closes the circle: "And that's how ...". Spedicus thinks the whole story out
+  first and then checks every line of it. The voice takes its time, about 130 words a minute.
+- **Animation:** solid 3D people act out every line, drawn like a cartoon with ink lines: a farmer digs, a cook stirs, a worker pushes,
+  in 26 places, from a kitchen to the inside of the body, a machine or the ground. Things are cut open to show what is inside and get
+  their name written on them, and the camera moves and changes its view. The first picture shows what the video is about in a few
+  large words. It uses your graphics card if there is one, and draws without it if not, only slower.
+- **Things:** the most common ones are built in 3D. Any other is one of Google's free Noto drawings on a card. Their maker has to be
+  named, which `post.txt` does, so keep that part when you post.
+- **More films to learn from:** `spedicus/agent/stage/films.json` has eight, and Spedicus follows the one that is most like yours.
   You can add films of your own there, in the same form.
-- **Things** are Google's free Noto emoji, with a thick outline. Their maker has to be named, which `post.txt` does, so
-  keep that part when you post. It cannot draw things that have no emoji.
 - **Only pictures that move:** ask for icons. Then there are no people, only the things that each line talks about.
-- **Facts:** every line is written from a sentence of a source. Then the lines, the title and the
-  caption are checked one by one. One that adds something the sources do not say is written again, or
-  left out. `facts.txt` shows what each line rests on. Spedicus does not post a video with
-  unconfirmed facts unless you say so.
+- **Facts:** every line, the title and the caption are checked one by one against the sources. A line that is wrong is written again,
+  or left out. Some steps are so well known that no source spells them out. Spedicus asks itself about those a second time, and
+  `facts.txt` marks them COMMON KNOWLEDGE, so look at them before you post. It also shows what every other line rests on.
+  Spedicus does not post a video with unconfirmed facts unless you say so.
 - **Your own words:** give it the exact script and it will not change them. It does tell you which
   lines it could not confirm.
 - **Your own pictures or clips:** say which folder. It looks at the photos and matches them to the
@@ -608,7 +612,8 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/likeness.py` | Finds out online what somebody or something looks like, for a picture |
 | `spedicus/agent/media.py` | Opens nearly every kind of photo, video and sound |
-| `spedicus/agent/explain.py` | Has people act out a short video on the cartoon stage |
+| `spedicus/agent/explain.py` | Thinks out and films a short video that explains something, on the 3D stage |
+| `spedicus/agent/stage/` | The stage for films: people, places and things, drawn with [Three.js](https://threejs.org) (MIT) |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama, or to LocalAI |
 | `spedicus/agent/hardware.py` | Finds the graphics cards, how full and how warm they are, on Windows, Linux and Mac |

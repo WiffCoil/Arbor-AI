@@ -1,8 +1,9 @@
-<!doctype html><meta charset="utf-8"><body><script>onerror=(m,f,l)=>fetch('failed',{method:'POST',body:`${m} ${f} ${l}`})</script><script src="stage.js"></script><script src="rooms.js"></script><script src="play.js"></script><script>
+<!doctype html><meta charset="utf-8"><body><script>onerror=(m,f,l)=>fetch('failed',{method:'POST',body:`${m} ${f} ${l}`})</script><script>
 // The program that opened this page says what to draw, and gets every picture back.
 const send=(path,body)=>fetch(path,{method:'POST',body});
 const picture=q=>new Promise(k=>cv.toBlob(k,'image/jpeg',q));
-(async()=>{try{const job=await(await fetch('job')).json(),[part,parts]=location.hash.slice(1).split('/').map(Number);
+const load=name=>new Promise((k,no)=>{const s=document.createElement('script');s.src=name+'.js';s.onload=k;s.onerror=()=>no(Error('no '+name));document.head.append(s)});
+(async()=>{try{const job=await(await fetch('job')).json();for(const name of job.solid?['three','solid','things','world','act']:['stage','rooms','play'])await load(name);const [part,parts]=location.hash.slice(1).split('/').map(Number);
   if(job.sheets){for(let i=0;i<job.sheets.length;i++){sheet(job.sheets[i],false);await send('frame?part=0&n='+i,await picture(.92))}}
   else{await open_(job);const list=job.frames[part];for(const n of list){frame(n,true);await send(`frame?part=${part}&n=${n}`,await picture(.92))}}
   await send('done?part='+(part||0),'')}catch(e){await send('failed',String(e.stack||e))}})();

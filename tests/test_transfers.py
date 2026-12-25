@@ -1,7 +1,12 @@
+import sys
+import tempfile
+import threading
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from spedicus.agent import transfers
+from spedicus.agent import addons, transfers
 from spedicus.agent.transfers import Transfer
 
 
@@ -42,6 +47,27 @@ class TransferTests(unittest.TestCase):
             seen = transfers.view()
         self.assertEqual((len(seen), seen[0]["title"], seen[-1]["title"]), (transfers.KEEP, str(transfers.KEEP + 9), "running"))
         self.assertEqual(len({t["id"] for t in seen}), len(seen))
+
+
+class ProgramTests(unittest.TestCase):
+    def test_what_a_stopped_program_started_ends_too(self):
+        """A film that was stopped left its browsers drawing, for as long as the PC was on."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            sign, stopping = Path(temp) / "sign.txt", threading.Event()
+            child = f"import time\nwhile True:\n    open({str(sign)!r}, 'a').write('.')\n    time.sleep(.02)"
+            parent = f"import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', {child!r}]).wait()"
+
+            def stop():
+                while not sign.exists():
+                    time.sleep(.02)
+                stopping.set()
+            threading.Thread(target=stop, daemon=True).start()
+            with self.assertRaisesRegex(addons.AddonError, "Stopped by the user"):
+                addons.run([sys.executable, "-c", parent], stopping, 30)
+            size = sign.stat().st_size
+            time.sleep(.4)
+            self.assertEqual(sign.stat().st_size, size)
+        self.assertFalse(addons.running)
 
 
 if __name__ == "__main__":

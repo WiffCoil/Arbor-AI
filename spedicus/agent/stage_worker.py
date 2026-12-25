@@ -12,12 +12,17 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 STAGE = Path(__file__).with_name("stage")
-FILES = {"index.html": "text/html", "stage.js": "text/javascript", "rooms.js": "text/javascript", "play.js": "text/javascript"}
+FILES = {"index.html": "text/html", **dict.fromkeys(("stage.js", "rooms.js", "play.js", "three.js", "solid.js", "things.js", "world.js", "act.js"), "text/javascript")}
+# How the browser reaches the graphics card for solid films. Where that fails, it draws them without one, which takes longer.
+CARD = {"win32": ["--enable-gpu", "--use-angle=d3d11"], "darwin": ["--enable-gpu", "--use-angle=metal"]}.get(sys.platform)
+QUIET = 180  # Seconds without a new picture after which something is wrong. The first one takes longest.
+NO_CARD = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 
 
 def main(addon, job, ffmpeg, out):
@@ -29,7 +34,7 @@ def main(addon, job, ffmpeg, out):
     elif "stills" in job:
         job["frames"] = [job["stills"]]
     parts = len(job.get("frames", [0]))
-    secret, films, trouble, finished = secrets.token_hex(12), {}, [], threading.Semaphore(0)
+    secret, films, trouble, came, finished = secrets.token_hex(12), {}, [], [], threading.Semaphore(0)
     if "parts" in job:
         for n in range(parts):
             films[n] = subprocess.Popen(
@@ -63,6 +68,7 @@ def main(addon, job, ffmpeg, out):
             name, asked = where.path.removeprefix(f"/{secret}/"), parse_qs(where.query)
             if name == "frame":
                 part, number = int(asked["part"][0]), int(asked["n"][0])
+                came.append(number)
                 if films:
                     films[part].stdin.write(body)
                 else:
@@ -78,30 +84,49 @@ def main(addon, job, ffmpeg, out):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     program = next(p for p in Path(addon).glob("chrome-headless-shell*/chrome-headless-shell*") if p.suffix in ("", ".exe"))
+    ways = [way for way in (CARD, NO_CARD) if way] if job.get("solid") else [[]]
+    for way in ways:
+        trouble.clear()
+        draw(program, way, parts, f"http://127.0.0.1:{server.server_port}/{secret}/index.html", trouble, finished, came)
+        if not trouble:
+            break
+        if came or way is ways[-1]:
+            sys.exit(f"The cartoon could not be drawn: {trouble[0][:600]}")
+    for film in films.values():
+        film.stdin.close()
+        if film.wait():
+            sys.exit("The cartoon could not be saved.")
+
+
+def draw(program, way, parts, page, trouble, finished, came=()):
+    """Open the page in as many browsers as there are parts, and wait until all of them are done or one has trouble."""
     browsers = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         try:
             for n in range(parts):
                 browsers.append(subprocess.Popen(
-                    [str(program), "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", "--no-proxy-server",
-                     f"--user-data-dir={temp}/{n}", *(["--no-sandbox"] if sys.platform == "linux" else []),
-                     f"http://127.0.0.1:{server.server_port}/{secret}/index.html#{n}/{parts}"],
+                    [str(program), "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", "--no-proxy-server", *way, *(["--ignore-gpu-blocklist"] if way else []),
+                     f"--user-data-dir={temp}/{n}", *(["--no-sandbox"] if sys.platform == "linux" else []), f"{page}#{n}/{parts}"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            seen, since = len(came), time.monotonic()
             for _ in range(parts):
                 while not finished.acquire(timeout=2):
+                    if len(came) > seen:
+                        seen, since = len(came), time.monotonic()
                     if any(b.poll() is not None for b in browsers):
                         trouble.append("the drawing browser stopped by itself")
                         break
+                    if time.monotonic() - since > QUIET:
+                        trouble.append("the drawing browser did not draw anything for three minutes")
+                        break
                 if trouble:
-                    sys.exit(f"The cartoon could not be drawn: {trouble[0][:600]}")
+                    break
         finally:
             for browser in browsers:
                 browser.kill()
                 browser.wait()
-    for film in films.values():
-        film.stdin.close()
-        if film.wait():
-            sys.exit("The cartoon could not be saved.")
+    while finished.acquire(blocking=False):  # What the others still said belongs to this try.
+        pass
 
 
 if __name__ == "__main__":

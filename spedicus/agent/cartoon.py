@@ -194,17 +194,17 @@ def rows(shape, least, most):
     return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
 
 
-def shot_form(things, done={}, people=PEOPLE, acts=ACTS, moves=MOVES):
+def shot_form(things, done={}, people=PEOPLE, acts=ACTS, moves=MOVES, places=PLACES):
     """What can be chosen for one picture, without what is used up."""
     left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", acts), ("h_thing_does", moves), ("k_camera", CAMERAS))}
-    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=people, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
+    return form(a_picture=str, b_place=places, c_night=bool, d_who=people, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
                 h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
 
 
-def place_of(line):
+def place_of(line, hints=HINTS):
     """The place that a line names, or ""."""
     said = set(shorts.bare(line).split())
-    return next((place for place, hints in HINTS.items() if said & set(hints.split())), "")
+    return next((place for place, hints in hints.items() if said & set(hints.split())), "")
 
 
 def one(word):
@@ -441,7 +441,8 @@ class Cartoon(shorts.Line):
 
     # 1. The story
 
-    role, rules, shown, people, acts, moves = ROLE, DIRECT, SHOWN, PEOPLE, ACTS, MOVES  # What explain.py does differently.
+    # What explain.py does differently. Its stage is solid, and shows two words of the text at a time.
+    role, rules, shown, people, acts, moves, places, solid, together = ROLE, DIRECT, SHOWN, PEOPLE, ACTS, MOVES, PLACES, False, 3
 
     def story(self, idea, seconds):
         """Line by line: the one thing that makes trouble, what it wants, and what follows from what."""
@@ -635,7 +636,7 @@ class Cartoon(shorts.Line):
 
     def direct(self, lines, cast):
         """What is seen during each line."""
-        ways = {"people": self.people, "acts": self.acts, "moves": self.moves}
+        ways = {"people": self.people, "acts": self.acts, "moves": self.moves, "places": self.places}
         shape, shots, wearing = shot_form(cast, **ways), [], []
         examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in self.shown)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
@@ -737,7 +738,9 @@ class Cartoon(shorts.Line):
     def stage(self, job, out):
         file = self.temp / "stage.json"
         file.write_text(json.dumps(job), encoding="utf-8")
-        addons.work(self._addon("stage"), "stage", file, self._program(), out, stopping=self.box.stopping)
+        # As long as pictures come, it may go on: a long film without a graphics card takes its time. The worker stops by itself when none come.
+        pictures = round(job["timeline"][-1]["end"] * job["rate"]) if "timeline" in job else 0
+        addons.work(self._addon("stage"), "stage", file, self._program(), out, stopping=self.box.stopping, timeout=600 + 10 * pictures)
 
     # 5. Voices, filming and sound
 
@@ -790,9 +793,10 @@ class Cartoon(shorts.Line):
         length = timeline[-1]["end"]
         self.mix(spoken, self.moments(shots, timeline), [t["start"] for t in timeline], length, mood)
         self.box.tell(f"8. Filming {round(length * shorts.RATE)} pictures.")
-        parts = max(1, min(4, (os.cpu_count() or 2) - 1))
-        self.stage({"book": self.drawn, "shots": shots, "timeline": timeline, "rate": shorts.RATE, "parts": parts}, self.temp)
-        (self.temp / "words.ass").write_text(shorts.captions([l["say"] for l in lines], [{**v, "lasts": t["end"] - t["start"] - shorts.GAP} for v, t in zip(spoken, timeline)]),
+        most = 2 if self.solid and os.name == "nt" else 4  # A graphics card is quick enough with two, and is not to be filled up.
+        parts = max(1, min(most, (os.cpu_count() or 2) - 1))
+        self.stage({"book": self.drawn, "shots": shots, "timeline": timeline, "rate": shorts.RATE, "parts": parts, "solid": self.solid}, self.temp)
+        (self.temp / "words.ass").write_text(shorts.captions([l["say"] for l in lines], [{**v, "lasts": t["end"] - t["start"] - shorts.GAP} for v, t in zip(spoken, timeline)], self.together),
                                              encoding="utf-8")
         (self.temp / "parts.txt").write_text("".join(f"file part{n}.mp4\n" for n in range(parts)), encoding="utf-8")
         self._ffmpeg("-f", "concat", "-i", "parts.txt", "-i", "mix.wav", "-vf", "ass=words.ass", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,volume=0.42", "-ar", 48000,

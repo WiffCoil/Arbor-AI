@@ -60,6 +60,7 @@ class MouthTests(unittest.TestCase):
         self.assertGreater(said[0][2], said[1][2])  # A longer breath after a thought that trails off,
         self.assertGreater(said[1][1], said[0][1])  # and more speed when it is exciting.
         self.assertEqual(mouth_worker.sentences("... !"), [])
+        self.assertEqual(mouth_worker.human("Hmm, the hammer. Mhm!", str.upper), "hmmm, THE HAMMER. mmˈhm!")
 
     def test_the_page_gets_sound_and_nobody_else(self):
         agent = Agent(mock.Mock(model="m", speed=None), Toolbox(self.home / "work", self.home / "data"))
