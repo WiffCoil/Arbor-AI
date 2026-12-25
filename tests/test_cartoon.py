@@ -127,8 +127,8 @@ class CartoonTests(Base):
 
     def test_one_thing_is_made_out_of_another(self):
         made = cartoon.adapted(WORM, ["head", "body"], ["body: box, red, big round, on tail at top", "wing: oval, blue, medium wide, leans left"],
-                               ["horn: triangle, grey, small tall, on head at top", "spot: oval, red, tiny round, on body at inside top"])
-        # The beak goes with the head, the horn finds another place, the wing stays where it is, and a red spot on red is left out.
+                               ["horn: triangle, grey, small tall, on head at top", "spot: oval, red, tiny round, on body at inside bottom, behind"])
+        # The beak goes with the head, the horn finds another place, the wing stays where it is, and a spot that nobody can see is left out.
         self.assertEqual(made, ["body: box, red, big round", "wing: oval, blue, medium wide, on body at middle", WORM[2], "horn: triangle, grey, small tall, on body at top"])
         self.assertTrue(cartoon.hangs_together(made))
 
@@ -160,8 +160,12 @@ class CartoonTests(Base):
         def drawn(*parts):
             return " ".join(cartoon.drawing_faults(cartoon.build(["body: oval, red, big round", "hat: box, blue, medium wide, on body at top", *parts])))
         self.assertEqual(drawn("belly: oval, cream, medium round, on body at middle"), "")
-        self.assertIn('"tail" cannot be seen: "body" is in front', drawn("tail: oval, blue, medium round, on body at middle, behind"))
-        self.assertIn('"spot" cannot be seen: it has the same color as "body"', drawn("spot: oval, red, small round, on body at middle"))
+        self.assertIn('"tail" cannot be seen: "body" is in front', drawn("tail: oval, blue, small round, on body at inside left, behind"))
+        body, spot = cartoon.build(["body: oval, red, big round", "spot: oval, red, small round, on body at middle"])
+        self.assertEqual(spot["color"], cartoon.COLORS["dark red"])  # Red on red gets another red by itself.
+        self.assertIn('"spot" cannot be seen: it has the same color as "body"', " ".join(cartoon.drawing_faults([body, {**body, "part": "hat", "x": 400}, {**spot, "color": body["color"]}])))
+        rays = cartoon.build(["sun: oval, yellow, big round", "rays: star, yellow, tiny round, on sun at middle, behind"])[0]
+        self.assertEqual((rays["w"], rays["color"]), (320, cartoon.COLORS["orange"]))  # Rays stick out all around.
         self.assertIn("only one color", " ".join(cartoon.drawing_faults([{**s, "color": "#ffffff"} for s in cartoon.build(WORM)])))
 
     def test_there_is_a_lesson_for_every_kind(self):

@@ -161,6 +161,10 @@ INSIDE = {"inside top": (0, -1), "inside bottom": (0, 1), "inside left": (-1, 0)
           "inside bottom left": (-1, 1), "inside bottom right": (1, 1)}
 PAIRS = {"both sides": ("left", "right"), "both top corners": ("top left", "top right"), "both bottom corners": ("bottom left", "bottom right"),
          "inside both sides": ("inside left", "inside right")}
+SHADES = {"white": "light grey", "light grey": "grey", "grey": "dark grey", "dark grey": "black", "black": "dark grey", "red": "dark red", "dark red": "red", "orange": "yellow",
+          "yellow": "orange", "cream": "tan", "tan": "brown", "brown": "dark brown", "dark brown": "brown", "pink": "hot pink", "hot pink": "pink", "light purple": "purple",
+          "purple": "dark purple", "dark purple": "purple", "light blue": "blue", "blue": "dark blue", "dark blue": "blue", "teal": "dark green", "light green": "green",
+          "green": "dark green", "dark green": "green"}
 TURNS = {"straight": 0, "leans left": -28, "leans right": 28, "upside down": 180, "points left": -90, "points right": 90}
 # Things that are taken apart in this way, to show how it is done. Together with the ones in the sketchbook that are lists of parts.
 APART = {
@@ -333,8 +337,8 @@ Now make a {name} out of it. It looks like this: {looks}
 Its outline: {outline}
 What a real {name} has: {wanted}
 Fill in:
-- "a_away": the parts of the {like} that a {name} does not have. Everything that makes people think of a {like} goes away.
-- "b_again": 1 to 5 parts that stay, but have another shape, color, size or form when it is a {name}. Write their whole lines again, with the same names. \
+- "a_away": up to 3 parts that make people think of a {like}, and that a {name} does not have. All the others stay, so that it is still well drawn.
+- "b_again": 1 to 3 parts that stay, but have another shape, color, size or form when it is a {name}. Write their whole lines again, with the same names. \
 The first line of the {like} is the most important one: its shape, color and form must be right for a {name}.
 - "c_new": 2 to 5 new parts that a {name} has and a {like} has not. The one that everybody knows it by comes first and is big or huge. \
 Each is stuck on a part that is still there."""
@@ -404,6 +408,9 @@ def build(parts):
             leans = TURNS.get(turn, 0)
             across, up = (h, w) if abs(leans) == 90 else (w, h)  # The room it takes, as it lies there.
             to_x, to_y = {**WHERE, **INSIDE}[spot]
+            if on and behind and spot == "middle":  # Rays or spikes: what is behind the middle of a part sticks out all around it.
+                out = 1.6 if kind == "star" else 1.3
+                w, h = max(w, on["w"] * out), max(h, on["h"] * out)
             if len(found) > 1 and on["x"] > found[0]["x"]:  # The right one of a pair mirrors the left one.
                 to_x = -to_x
             if on:
@@ -414,7 +421,10 @@ def build(parts):
                 else:  # Its middle lies a little outside the edge, so that the two overlap and still can be told apart.
                     x = on["x"] + to_x * (on["w"] / 2 * corner + across * 0.22)
                     y = on["y"] + to_y * (on["h"] / 2 * corner + up * (0.22 if big != "same" else 0))
-            shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": COLORS[color], "surface": surface or "",
+            paint = COLORS[color]
+            if on and paint == on["color"] and (spot in INSIDE or spot == "middle"):  # Brown spikes behind a brown body get another brown.
+                paint = COLORS[SHADES.get(color, "grey")]
+            shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": paint, "surface": surface or "",
                      "tilt": -leans if number == 0 and len(spots) == 2 else leans}
             if on and behind:
                 shapes.insert(next(n for n, s in enumerate(shapes) if s is on), shape)
@@ -749,7 +759,7 @@ class Cartoon(shorts.Line):
         base = self.book.lesson(plan["a_like"])
         line = rows({"type": "string", "pattern": f"^{PART}$"}, 1, 5)
         made = self.ask(ROLE, f"{DRAW}\n\n" + ADAPT.format(name=name, looks=looks, like=plan["a_like"], parts="\n".join(base), outline=plan["b_outline"], wanted=", ".join(wanted)) + advice,
-                        form(a_away=rows({"type": "string", "enum": [p.split(":")[0] for p in base[1:]]}, 0, 8), b_again=line, c_new={**line, "minItems": 2}), steady=steady)
+                        form(a_away=rows({"type": "string", "enum": [p.split(":")[0] for p in base[1:]]}, 0, 3), b_again={**line, "maxItems": 3}, c_new={**line, "minItems": 2}), steady=steady)
         return adapted(base, made["a_away"], made["b_again"], made["c_new"])
 
     def detail(self, name, looks, parts, seen, alive=False):
