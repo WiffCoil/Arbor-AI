@@ -78,6 +78,7 @@ class StoryTests(Base):
         self.assertEqual(teller.astray(TOLD, "a mail carrier with an old key"), "")
         self.assertIn("copies the example", teller.astray(stories.EXAMPLE[1], "a baker in the snow"))
         self.assertIn("Nothing is said about: bottle", teller.astray(TOLD, "somebody who finds a bottle"))
+        self.assertEqual(teller.astray(TOLD, "Chapter 2: a mail carrier walks to a locked house with her key and is surprised by thunder, wolves and pirates"), "")
         self.assertIn("Bruno comes out of nowhere", teller.astray(TOLD + " And then came Bruno.", "a mail carrier"))
         self.assertEqual(teller.astray(TOLD + " And then came Bruno.", "a mail carrier", "People: Bruno, her dog"), "")
         self.writer(told="Too short.").outline("a mail carrier", 300)
