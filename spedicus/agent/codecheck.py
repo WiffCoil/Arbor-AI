@@ -85,6 +85,8 @@ Reading, decoding or trimming a value does not make it harmless. If nothing does
 SHAPE = {"type": "object", "required": ["way", "from", "stopped_by"], "properties": {
     "way": {"type": "string", "maxLength": 240}, "from": {"type": "string", "enum": ["outside", "own code", "cannot be seen here"]},
     "stopped_by": {"type": "string", "maxLength": 120}}}
+CLEANED = re.compile(r"\b(?:int|float|bool|parseInt|parseFloat|Number|intval|escape|escapeHtml|htmlspecialchars|quote|secure_filename)\(")
+OUTSIDE = re.compile(r"\brequest\.|\breq\.|\$_(?:GET|POST|REQUEST|COOKIE)|\binput\(|\bargv\b|location\.")
 COMMENT = re.compile(r"^\s*(?:#|//|\*|/\*|--|<!--|rem\b)", re.I)
 
 
@@ -131,9 +133,10 @@ def check(box, target):
             shown = "\n".join(f"{first + i}| {line}" for i, line in enumerate(lines[first - 1:number + 6]))
             answer = box.asker(ROLE, f"File {name}:\n{shown}\n\nThe question is about line {number}:\n{lines[number - 1].strip()}\n\n"
                                f"Where does {sign.ask} come from? way: follow it back, from line {number} to where it starts.", SHAPE)
-            if answer["from"] == "own code" or answer["stopped_by"].strip(" .\"'").lower() not in ("nothing", "", "none", "no"):
+            # The model often names the cleaning step on the way without seeing that it is one.
+            if answer["from"] == "own code" or CLEANED.search(answer["way"]) or answer["stopped_by"].strip(" .\"'").lower() not in ("nothing", "", "none", "no"):
                 continue
-            hole.update(why=answer["way"], sure=answer["from"] == "outside")
+            hole.update(why=answer["way"], sure=answer["from"] == "outside" or bool(OUTSIDE.search(answer["way"])))
         found.append(hole)
     return sorted(found, key=lambda f: (not f["sure"], WEIGHT[f["weight"]])), min(len(spots), MOST), len(spots), count
 
