@@ -326,6 +326,18 @@ Fill in:
 - "a_like": the one of them that has nearly the same outline as a {name}. Look for the same kind of thing first.
 - "b_outline": the outline of a real {name}, in a few words: what is the biggest part, is it wide or tall, where is the head or the top?
 - "c_parts": 5 to 8 parts that a real {name} has, the one that everybody knows it by first. Names of one or two words, no colors, no eyes, no mouth."""
+ADAPT = """You turn one thing into another. This is the {like}, and everybody recognizes it:
+{parts}
+
+Now make a {name} out of it. It looks like this: {looks}
+Its outline: {outline}
+What a real {name} has: {wanted}
+Fill in:
+- "a_away": the parts of the {like} that a {name} does not have. Everything that makes people think of a {like} goes away.
+- "b_again": 1 to 5 parts that stay, but have another shape, color, size or form when it is a {name}. Write their whole lines again, with the same names. \
+The first line of the {like} is the most important one: its shape, color and form must be right for a {name}.
+- "c_new": 2 to 5 new parts that a {name} has and a {like} has not. The one that everybody knows it by comes first and is big or huge. \
+Each is stuck on a part that is still there."""
 RESHAPE = """Look at each line. What is the least like a real {name}: a part with the wrong shape, color, size or place?
 - "a_wrong": what is wrong with it, in a few words.
 - "b_part": the name of that part.
@@ -409,6 +421,36 @@ def build(parts):
             else:
                 shapes.append(shape)
     return shapes
+
+
+def adapted(parts, away, again, new):
+    """The parts of one thing, changed into another: some go away, some are drawn again, some are new."""
+    first, away = parts[0].split(":")[0], set(away)
+    instead = {line.split(":")[0]: line for line in again}
+    made = []
+    for line in [*parts, *new]:
+        name = line.split(":")[0]
+        old, line = line, instead.get(name, line) if line in parts else line
+        on = re.search(r", on ([a-z ]+) at .*", line)
+        if name == first:
+            if not made:
+                made.append(line.replace(on[0], "") if on else line)
+            continue
+        if line != old and not on and (place := re.search(r", on .*", old)):  # It says nothing about the place, so it stays where it is.
+            line = re.sub(f", {one_of(TURNS)}$", "", line) + place[0]
+            on = re.search(r", on ([a-z ]+) at .*", line)
+        if name in away or any(name == there.split(":")[0] for there in made):
+            continue
+        if not on:
+            line += f", on {first} at middle"
+        elif not any(on[1] == there.split(":")[0] for there in made):
+            if old in parts:  # What was stuck on a part that is gone goes with it.
+                continue
+            line = line.replace(f", on {on[1]} at ", f", on {first} at ")
+        # Nothing new that hides something or cannot be seen.
+        if old in parts or not made or len(drawing_faults(build([*made, line]))) <= len(drawing_faults(build(made))):
+            made.append(line)
+    return made
 
 
 def lies_in(shape, x, y):
@@ -675,7 +717,10 @@ class Cartoon(shorts.Line):
         for number in range(1, TRIES + 1):
             self._go_on()
             self.box.tell(f"3. Drawing: {name}" + (f", try {number}" if number > 1 else "") + ".")
-            parts = self.ask(ROLE, f"{DRAW}\n\n{examples}{wish}{advice}", DRAWING, steady=number == 1)["parts"]
+            if number < TRIES:  # Changing a good drawing is much easier than an empty sheet.
+                parts = self.adapt(name, looks, plan, wanted, advice, number == 1)
+            else:
+                parts = self.ask(ROLE, f"{DRAW}\n\n{examples}{wish}{advice}", DRAWING, steady=False)["parts"]
             shapes = build(parts)
             faults = drawing_faults(shapes) + [f'"{w}" is too small to be noticed, but everybody knows a {name} by it. Draw it big.' for w in too_little(wanted, shapes)]
             if faults and (number < TRIES or len(shapes) < 3):  # The last one is looked at all the same: a hidden foot does not make it a bad dog.
@@ -698,6 +743,14 @@ class Cartoon(shorts.Line):
             advice = (f"\n\nThis was a try: {told(parts)}\n" if number == 1 else "\n\nStart again, and draw it in quite another way than before.\n") + \
                 mistaken(name, seen, noticed, wanted, shapes)
         return best, False
+
+    def adapt(self, name, looks, plan, wanted, advice, steady):
+        """A drawing of a new thing, made from the one that is most like it."""
+        base = self.book.lesson(plan["a_like"])
+        line = rows({"type": "string", "pattern": f"^{PART}$"}, 1, 5)
+        made = self.ask(ROLE, f"{DRAW}\n\n" + ADAPT.format(name=name, looks=looks, like=plan["a_like"], parts="\n".join(base), outline=plan["b_outline"], wanted=", ".join(wanted)) + advice,
+                        form(a_away=rows({"type": "string", "enum": [p.split(":")[0] for p in base[1:]]}, 0, 8), b_again=line, c_new={**line, "minItems": 2}), steady=steady)
+        return adapted(base, made["a_away"], made["b_again"], made["c_new"])
 
     def detail(self, name, looks, parts, seen, alive=False):
         """A drawing with more to look at, if it can still be recognized as well as the plain one."""

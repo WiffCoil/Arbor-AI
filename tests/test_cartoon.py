@@ -106,23 +106,31 @@ class CartoonTests(Base):
     def test_only_a_drawing_that_is_recognized_is_kept(self):
         def draw(request, shape):
             fields = shape["properties"]
-            return {"yes": False} if "yes" in fields else {"a_like": "snail", "b_outline": "tall", "c_parts": ["ears", "big belly", "green arms", "head", "eyes"]} \
-                if "a_like" in fields else \
+            return {"yes": False} if "yes" in fields else {"a_like": "duck", "b_outline": "tall", "c_parts": ["ears", "big belly", "green arms", "head", "eyes"]} \
+                if "a_like" in fields else {"a_away": ["wing"], "b_again": ["body: oval, green, huge wide"], "c_new": [more, "eye: oval, red, tiny round"]} if "a_away" in fields else \
                 {"a_part": "body", "a_surface": "furry", "b_parts": ["body: oval, red, small round", more]} if "b_parts" in fields else {"parts": WORM}
         more = "crest: triangle, red, small round, on head at top"
         film = self.cartoon(draw, seen="a duck")
         shapes, known = film.draw_thing("goblin", "small and green", True)
         self.assertFalse(known)
         self.assertEqual(len([a for a in self.asked if "thought it was: a duck" in a]), cartoon.TRIES - 1)
-        drawn = [a for a in self.asked if "Now draw: goblin" in a]
-        self.assertIn("Example, snail:", drawn[0])  # It learns from animals, and only from two of them.
-        self.assertEqual(drawn[0].count("Example, "), 2)
+        drawn = [a for a in self.asked if "Now make a goblin out of it" in a or "Now draw: goblin" in a]
+        self.assertIn("This is the duck", drawn[0])  # First it changes the thing that is most like it.
         self.assertIn("What a real goblin has: ears, big belly, green arms, head\n", drawn[0])
         self.assertIn("parts of a goblin are missing: ears, big belly, green arms.", drawn[1])
+        self.assertEqual((len(drawn), drawn[2].count("Example, ")), (3, 2))  # At last it learns from two animals, and starts again.
+        self.assertNotIn("This was a try", drawn[2])
         self.assertIsNone(cartoon.Sketchbook(self.box.home).find("goblin"))
-        better = cartoon.build(["body: oval, yellow, huge wide, furry", *WORM[1:], more])
+        better = cartoon.build(["body: oval, green, huge wide, furry", *WORM[2:], more])
         self.assertEqual(self.cartoon(draw, seen="goblins").draw_thing("goblin", "", True), (better, True))
         self.assertEqual(cartoon.Sketchbook(self.box.home).find("angry goblins"), better)
+
+    def test_one_thing_is_made_out_of_another(self):
+        made = cartoon.adapted(WORM, ["head", "body"], ["body: box, red, big round, on tail at top", "wing: oval, blue, medium wide, leans left"],
+                               ["horn: triangle, grey, small tall, on head at top", "spot: oval, red, tiny round, on body at inside top"])
+        # The beak goes with the head, the horn finds another place, the wing stays where it is, and a red spot on red is left out.
+        self.assertEqual(made, ["body: box, red, big round", "wing: oval, blue, medium wide, on body at middle", WORM[2], "horn: triangle, grey, small tall, on body at top"])
+        self.assertTrue(cartoon.hangs_together(made))
 
     def test_its_own_drawings_get_better_every_time(self):
         spots = iter(["a: oval, red, small round, on body at inside left", "b: oval, red, small round, on body at inside left",
