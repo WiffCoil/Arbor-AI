@@ -1,1 +1,2 @@
+# On Windows this gives a PyTorch that cannot use a graphics card. For an NVIDIA card, see docs/UNATTENDED.md, step 3.
 torch>=2.5,<3

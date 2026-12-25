@@ -351,6 +351,27 @@ class ServerTests(Base):
         self.assertEqual(self.request("POST", "/api/chat", body, Content_Type="text/plain")[0], 415)
         self.assertEqual(self.agent.messages, [])
 
+    def test_only_the_page_may_change_the_use_of_the_graphics_card(self):
+        self.assertEqual(self.request("GET", "/api/graphics")[0], 404)  # Not known in this test.
+        asked = []
+
+        class Card:
+            def status(self):
+                return {"text": ["A card."]}
+
+            def set(self, level, desk, download):
+                asked.append(level)
+                return 0
+        server = make_server(self.agent, port=0, graphics=Card())
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.port = server.server_address[1]
+        self.assertEqual(json.loads(self.request("GET", "/api/graphics")[1])["text"], ["A card."])
+        self.assertEqual(self.request("POST", "/api/graphics", '{"level": "all"}')[0], 403)
+        self.assertEqual(self.request("POST", "/api/graphics", '{"level": "all"}', Origin=f"http://127.0.0.1:{self.port}")[0], 200)
+        self.assertEqual(asked, ["all"])
+
     def test_bad_requests(self):
         for body in ("nope", "[]", '{"message": 5}', '{"message": " "}'):
             self.assertEqual(self.request("POST", "/api/chat", body)[0], 400)

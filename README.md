@@ -20,7 +20,8 @@ around there and talk to it.
 The first start downloads the model, about 3 to 7 GB. After that your browser opens by itself.
 You only download Spedicus once: later versions come with the **Update** button on its page, and
 your chats, memories and world stay.
-An NVIDIA graphics card with 8 GB or more is best. It works without one, but slowly.
+A graphics card with 8 GB or more is best. It works without one, but slowly. **Settings** shows which
+card it found, whether it is used, and lets you choose how much of it Spedicus may take.
 
 **Know this first:** Spedicus does what you ask without checking with you first, and it can change
 or delete anything you can. Small models also make mistakes. Keep backups of files you care about.

@@ -388,19 +388,37 @@ refuse some things; when it does, it should say so plainly.
 
 Look at the line at the top of the page after your first message.
 
-- **"not fully on graphics card (slow)"**: part of the model runs on your processor.
-  Close games and other programs that use the graphics card and restart Spedicus. If it
-  still says so, use a smaller model.
-- **"all on graphics card"**, but slow: set Thinking to *Never*, or use a smaller model.
+- **"not fully on graphics card"**: open **Settings**. Under *Graphics card* it says which card was
+  found, how much of it Spedicus uses, and if it is not used, why and what to do.
+- **"all on graphics card"**, but slow: set Thinking to *Never*, or choose *Light* in Settings.
 
-Spedicus picks its model from the size of your NVIDIA card: `qwen3.5:9b` above 9 GB,
-otherwise `qwen3.5:4b`. The 9B model needs about 8 GB for itself, so on an 8 GB card it
-spills onto the processor. Other brands of card are not detected and get the 4B model.
-To choose for yourself:
+Under *Graphics card* you also choose how much Spedicus may take:
+
+| Choice | Model | Memory on the card | Given back after the last answer |
+|---|---|---|---|
+| Light (normally on) | `qwen3.5:4b` | about 5 GB | 5 minutes |
+| Normal | `qwen3.5:9b` on cards above 9 GB, else the 4B | about 8 GB | 15 minutes |
+| Everything | the same, and it can hold twice as much of a chat | about 9 GB | 1 hour |
+
+*Free the graphics card now* gives the memory back at once, for example before a game. If other
+programs have filled an NVIDIA card, Spedicus takes the smaller model or says so. No choice limits how hard
+the card works: while Spedicus answers or draws, it can be fully busy for a while. Programs can only
+limit that by changing the card's power settings, which needs an administrator, so Spedicus does not.
+
+To see it for yourself on an NVIDIA card, open **Command Prompt** from the Start menu:
+
+- `nvidia-smi` shows the card and its driver. If this fails, install the newest driver.
+- `ollama ps`, right after an answer, should say `100% GPU` under PROCESSOR.
+
+The Windows Task Manager can show almost no GPU use although the card works, because its graphs are
+about drawing. *Dedicated GPU memory* there does show the model.
+
+Ollama needs an NVIDIA driver of 551.61 or newer. AMD and Intel cards need Ollama 0.30 or newer.
+[Ollama's list](https://docs.ollama.com/gpu) has all cards. To choose the model yourself:
 
 ```
-python Spedicus.py --model qwen3.5:9b
-python Spedicus.py --model qwen3.5:2b
+Spedicus.cmd --model qwen3.5:9b
+Spedicus.cmd --model qwen3.5:2b
 ```
 
 Any Ollama model that lists "tools" works. `--context 8192` saves a little memory, but
@@ -435,6 +453,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/web.py` | Searches the web and reads pages |
 | `spedicus/agent/library.py` | Searches your library folder |
 | `spedicus/agent/llm.py` | Talks to Ollama |
+| `spedicus/agent/graphics.py` | Finds the graphics card and decides how much of it is used |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
 | `spedicus/agent/server.py`, `page.html` | The browser page |

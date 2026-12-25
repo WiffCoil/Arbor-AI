@@ -92,7 +92,7 @@ try {
     if (-not $CpuSmoke) {
         & $Python -c "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"
         if ($LASTEXITCODE -ne 0) {
-            throw 'CUDA unavailable; install a compatible CUDA-enabled PyTorch build, or use -CpuSmoke for a tiny CPU-only check.'
+            throw 'CUDA unavailable. The lines above say why and what to do. Or use -CpuSmoke for a tiny CPU-only check.'
         }
         # The Python trainer checks telemetry before training, including
         # standard nvidia-smi.exe installation paths outside PATH.

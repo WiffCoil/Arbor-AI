@@ -28,8 +28,8 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"  # On Windows that lets two programs answer at the same address.
 
 
-def make_server(agent, port=7860, desk=None, suggestions=None):
-    """desk and suggestions come from guests.py, if guests are let in."""
+def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
+    """desk and suggestions come from guests.py, if guests are let in, and graphics from graphics.py."""
     desk = desk or Desk()
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
     world = World(agent, desk, agent.toolbox.home / "world")
@@ -128,6 +128,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     self._send(404, {"error": "Not found"})
             elif url.path == "/api/update":
                 self._send(200, updates.state())
+            elif url.path == "/api/graphics" and graphics:
+                self._send(200, self._card())
             elif url.path == "/api/save":
                 self._send_file(saves / "outgoing.zip", Cache_Control="no-store",
                                 Content_Disposition=f'attachment; filename="Spedicus save {datetime.date.today()}.zip"')
@@ -183,6 +185,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                 return self._send(200, {})
             if self.path in ("/api/update", "/api/save"):
                 return self._update(data)
+            if self.path == "/api/graphics" and graphics:
+                return self._graphics(data)
             if self.path == "/api/youtube":
                 if not self.headers.get("Origin"):  # Not from the page, so perhaps a bot with an account of its own.
                     return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
@@ -275,6 +279,28 @@ def make_server(agent, port=7860, desk=None, suggestions=None):
                     updates.begin("Going back…", updates.back)
                 self._send(200, updates.state())
             except (ValueError, UpdateError, SaveError) as exc:
+                self._send(400, {"error": str(exc)})
+
+        def _card(self):
+            state = graphics.status()
+            if world.wanted:
+                state["text"].append("Its world is awake, so it also uses the card between your messages. Pause it under World.")
+            return state
+
+        def _graphics(self, data):
+            """How much of the graphics card Spedicus may use; see graphics.py."""
+            if not self.headers.get("Origin"):
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            try:
+                download = 0
+                if data.get("free") is True:
+                    if world.wanted:  # It would load the model again at once.
+                        world.live(False)
+                    graphics.free(desk)
+                elif isinstance(data.get("level"), str):
+                    download = graphics.set(data["level"], desk, data.get("download") is True)
+                self._send(200, {**self._card(), "download": download})
+            except (ValueError, OSError, ModelError) as exc:
                 self._send(400, {"error": str(exc)})
 
         def _load(self):

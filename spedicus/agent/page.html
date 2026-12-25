@@ -95,6 +95,12 @@ paint();day.onchange=paint;
 <h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
+<h3>Graphics card</h3>
+<p id="card" role="status"></p>
+<p>How much of the graphics card may Spedicus use?</p>
+<fieldset id="level"><legend hidden>How much of the graphics card</legend><label><input type="radio" name="level" value="light">Light</label><label><input type="radio" name="level" value="normal">Normal</label><label><input type="radio" name="level" value="all">Everything</label></fieldset>
+<p><b>Light</b>: the small model, about 5 GB, and the memory is free again 5 minutes after the last answer. <b>Normal</b>: the cleverer model if the card has more than 9 GB, about 8 GB, free again after 15 minutes. <b>Everything</b>: that model with a longer memory for the chat, free again after an hour. This is about memory. While it answers, the card can be fully busy for a few seconds with every choice.</p>
+<div class="row" style="margin-top:0"><button id="uncard" type="button">Free the graphics card now</button></div>
 <h3 id="versions">Version</h3>
 <p id="version" role="status"></p><ul id="news"></ul>
 <div class="row" style="margin-top:0"><button id="update" type="button">Update</button><button id="look" type="button">Check for updates</button><button id="back" type="button">Go back to the version before</button></div>
@@ -185,7 +191,15 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
-$('gear').onclick=()=>{see_versions().catch(()=>{});settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+$('gear').onclick=()=>{see_versions().catch(()=>{});see_card();settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+// The graphics card: what it does, and how much of it Spedicus may use.
+function card(s){$('card').textContent=[...s.text,s.fixed?`Spedicus was started with the model ${s.fixed}, so a choice here changes only how long it stays on the card.`:'',s.doing,s.problem].filter(Boolean).join(' ');
+  for(const r of $('level').querySelectorAll('input')){r.checked=r.value==s.level;r.disabled=!!s.doing;r.onchange=()=>use_card({level:r.value})}
+  if(s.doing&&$('settings').open)setTimeout(see_card,1500);return s}
+const see_card=()=>fetch('/api/graphics').then(r=>r.json()).then(s=>{if(s.text)card(s)}).catch(()=>{});
+async function use_card(body){try{const s=card(await(await post('/api/graphics',body)).json());
+  if(s.download&&confirm(`This needs another model, a download of ${s.download} GB. It happens once. Download it now?`))use_card({...body,download:true})}catch(e){await see_card();$('card').textContent+=' '+e.message}}
+$('uncard').onclick=()=>use_card({free:true});
 function tube(on){$('tubeon').hidden=on;$('tubeoff').hidden=!on;$('tube').textContent=on?'YouTube is connected. Ask Spedicus to post a video.':'Let Spedicus post videos to your YouTube channel. You need a free file from Google first: the guide shows how to get it.'}
 $('tubeon').onclick=()=>$('client').click();
 $('client').onchange=async()=>{const f=$('client').files[0];if(!f)return;$('client').value='';
@@ -298,7 +312,7 @@ function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;
 function status(s){tube(s.youtube);secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
   $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'What should Spedicus do?';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
-    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
+    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow, see Settings)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
 // Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again.
 const Ears=window.SpeechRecognition||window.webkitSpeechRecognition,mouth=window.speechSynthesis,lang=navigator.language||'en-US';
