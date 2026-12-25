@@ -59,7 +59,7 @@ class CartoonTests(Base):
         lines = film.story("you said that you love camping", 40)
         self.assertEqual([l["say"] for l in lines], [*SAID[:-1], "Nice sink.", SAID[-1]])
         self.assertEqual([l["who"] for l in lines[-2:]], ["boss", "narrator"])  # He does not say himself that he sleeps in your tent.
-        self.assertEqual(len(self.asked), 1)  # The end is known before the first line, so nothing has to be patched.
+        self.assertEqual(len(self.asked), 2)  # Two that are all right, and the better one is taken.
         self.assertIn("Write 11 lines", self.asked[0])
         self.assertIn("covered in flour", self.roles[0])
 

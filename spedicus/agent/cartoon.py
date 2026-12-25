@@ -467,20 +467,21 @@ class Cartoon(shorts.Line):
             shown.append(f"The idea was: {old}\n{json.dumps({**told, 'l_lines': lines}, indent=0)}")
         plan = "\n".join(f'- "{field}": {about}.' for field, about in STEPS.items())
         role = f"{ROLE}\n\n{STORY.format(plan=plan, examples=chr(10).join(shown))}{self.kept_wishes}"
-        fault, best = "", None
-        for go in range(TRIES):
+        from . import stories  # Here, because it builds on this file.
+        fault, best = "", []
+        for _ in range(TRIES):
             self._go_on()
             made = self.ask(role, f"Those two are used up. Now another cartoon, with other things, another thing that goes wrong and another ending. The idea: {idea}\nWrite {count} lines.{fault}",
                             form(**{**dict.fromkeys(STEPS, text), "b_thing": {"type": "string", "maxLength": 30}}, l_lines=rows(row, count - 2, count + 2)), steady=False)
             lines, wrong = self.tidy(made, used)
-            if best is None or len(wrong) < len(best[1]):
-                best = lines, wrong
-            if not wrong:
+            best.append((-len(wrong), stories.soundness("\n".join(l["say"] for l in lines)), lines))
+            if sum(not fewer for fewer, *_ in best) == 2:  # Of two that are all right, the one that hangs together better.
                 break
-            fault = "\nYour last try did not hold together. " + " ".join(wrong) + " Write it again, better."
-        if len(best[0]) < 5:
+            fault = "\nYour last try did not hold together. " + " ".join(wrong) + " Write it again, better." if wrong else ""
+        *_, lines = max(best, key=lambda b: b[:2])
+        if len(lines) < 5:
             raise shorts.ShortError("The story did not work out. Try again, or describe the idea in more words.")
-        return self.proofread(best[0])
+        return self.proofread(lines)
 
     def tidy(self, made, example):
         """(lines, what is wrong with the story as a whole). A line that cannot be used is left out."""

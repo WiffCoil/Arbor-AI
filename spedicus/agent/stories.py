@@ -119,6 +119,23 @@ def telling(word):
     return {shorts.stem(w) for w in shorts.bare(word).split() if w not in cartoon.COMMON and len(w) > 2}
 
 
+LITTLE = telling("because while when until who she her hers his him himself herself they their who which that only even still then than about after before could would should had was were")
+
+
+def soundness(told):
+    """How well a telling hangs together, from 0 to 1: how much of each sentence was heard of before, and how much of the end was
+    there at the beginning. Counted, because he cannot judge it: he liked a muddle better than the baker's story above."""
+    said = [telling(s) - LITTLE for s in shorts.split_script(told)]
+    if len(said) < 4:
+        return 0
+    links, known = [], set(said[0])
+    for words in said[1:]:
+        links.append(len(words & known) / max(1, len(words)))
+        known |= words
+    start, end = set().union(*said[:max(2, len(said) // 3)]), set().union(*said[-2:])
+    return (sum(links) / len(links) + len(start & end) / max(1, len(end))) / 2
+
+
 class Teller:
     def __init__(self, box, ask):
         self.box, self.ask, self.notes, self.tip = box, ask, [], ""
@@ -134,19 +151,27 @@ class Teller:
                 + ("\nWhat the user told you to keep to:\n" + "\n".join(f"- {f}" for f in wishes) if wishes else ""))
 
     def outline(self, idea, words, before=""):
-        """What happens, told in one breath. The idea comes last in the question: at the beginning of it, he had forgotten it by the end."""
-        fault, told = "", ""
-        for _ in range(TRIES):
+        """What happens, told in one breath: three times, and the one that hangs together best is taken. The story cannot be better than this.
+        The idea comes last in the question. At the beginning of it, he had forgotten it by the end."""
+        fault, good, told = "", [], ""
+        for _ in range(TRIES + 2):
             self._go_on()
-            told = clean(self.ask(self.role(self.tip), f"Before you write a story, you tell a friend what happens in it, in {max(7, min(14, words // 70))} or so sentences, in the past tense. "
-                                  "Who is it about, what do they want, and why? What goes wrong, what do they do about it, and what does that lead to? One thing happens because of the other, "
-                                  "it gets worse, and then something small that was there from the beginning helps. Nothing magical, unless it is asked for.\n\n"
-                                  f"You told the story of {EXAMPLE[0]} like this:\n{EXAMPLE[1]}\n\n{before}Now tell another one, with other people and other things. This is what it has to be about: "
-                                  f"{idea}{fault}", None, steady=False)).replace("\n\n", " ")
-            if not (wrong := self.astray(told, idea, before)):
+            told = self.tell_once(idea, words, before, fault)
+            if wrong := self.astray(told, idea, before):
+                fault = f"\nYour last one was not good: {wrong}"
+                continue
+            fault = ""
+            good.append(told)
+            if len(good) == TRIES:
                 break
-            fault = f"\nYour last one was not good: {wrong}"
-        return told
+        return max(good, key=soundness, default=told)
+
+    def tell_once(self, idea, words=500, before="", fault=""):
+        return clean(self.ask(self.role(self.tip), f"Before you write a story, you tell a friend what happens in it, in {max(7, min(14, words // 70))} or so sentences, in the past tense. "
+                              "Who is it about, what do they want, and why? What goes wrong, what do they do about it, and what does that lead to? One thing happens because of the other, "
+                              "it gets worse, and then something small that was there from the beginning helps. Few people, few things. Nothing magical, unless it is asked for.\n\n"
+                              f"You told the story of {EXAMPLE[0]} like this:\n{EXAMPLE[1]}\n\n{before}Now tell another one, with other people and other things. This is what it has to be about: "
+                              f"{idea}{fault}", None, steady=False)).replace("\n\n", " ")
 
     def astray(self, told, idea, before=""):
         """What a program can see is wrong with it, or ""."""
@@ -317,17 +342,8 @@ def shorten(story, most=14000):
     return story if len(story) <= most else f"{story[:most // 3]}\n[...]\n{story[-most * 2 // 3:]}"
 
 
-def better(ask, one, two):
-    """Whether the second story hangs together better. Asked both ways round, because a small model likes whatever stands in one place."""
-    def first(a, b):
-        return ask("You compare two short stories like a strict editor.", f"STORY A:\n{a}\n\nSTORY B:\n{b}\n\nIn which story does everything happen for a reason that the story tells, "
-                   'and does the ending fit the beginning? "a_flaw_of_a" and "b_flaw_of_b": the worst hole in each, in at most 15 words. "c_better": A or B.',
-                   form(a_flaw_of_a={"type": "string", "maxLength": 120}, b_flaw_of_b={"type": "string", "maxLength": 120}, c_better=["A", "B"]))["c_better"] == "A"
-    return first(two, one) and not first(one, two)
-
-
 def practise(box, ask, rounds, about=""):
-    """He reads advice, writes the same story without and with it, and keeps the advice only if it made the story better."""
+    """He reads advice, makes up the same story three times without and three times with it, and keeps the advice only if the stories hang together better."""
     lines = []
     for number in range(1, rounds + 1):
         if box.stopping.is_set():
@@ -337,24 +353,21 @@ def practise(box, ask, rounds, about=""):
         name, search, idea = min(LESSONS, key=lambda l: done.count(l[0])) if not about else (about, f"how to write stories advice {about}", LESSONS[len(done) % len(LESSONS)][2])
         box.tell(f"Round {number} of {rounds}, {name}: reading about it.")
         tip = advice(box, ask, name, search)
-        stories = []
+        sound = []
         for go, rule in enumerate(("", tip), 1):
+            box.tell(f"Round {number} of {rounds}, {name}: three stories {'without' if go == 1 else 'with'} the new rule.")
             teller = Teller(box, ask)
-            teller.tip, tell, box.tell = rule, box.tell, lambda text: None
-            tell(f"Round {number} of {rounds}, {name}: writing {'without' if go == 1 else 'with'} the new rule.")
-            try:
-                stories.append(teller.write(idea, teller.outline(idea, 250), 250))
-            finally:
-                box.tell = tell
-        box.tell(f"Round {number} of {rounds}, {name}: comparing the two.")
-        won = better(ask, *stories)
+            teller.tip = rule
+            sound.append(sum(soundness(teller.tell_once(idea)) for _ in range(3)) / 3)
+        won = sound[1] > sound[0] + .02
         known["done"].append({"lesson": name, "rule": tip, "helped": won})
         if won and tip not in known["rules"]:
             known["rules"].append(tip)
         draft = box.home / "craft.tmp"
         draft.write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
         draft.replace(box.home / "craft.json")
-        lines.append(f"- {name}: \"{tip}\" " + ("made the story better, so it is kept for all later stories." if won else "did not make the story better, so it is not kept."))
+        lines.append(f"- {name}: \"{tip}\" " + (f"made the stories hang together better ({sound[0]:.2f} before, {sound[1]:.2f} with it), so it is kept." if won else
+                                                    f"did not make them better ({sound[0]:.2f} before, {sound[1]:.2f} with it), so it is not kept."))
     kept = learned(box.home)
     return (f"Practised {len(lines)} round{'s' * (len(lines) != 1)}.\n" + "\n".join(lines) + f"\nRules learned from practice so far: {len(kept)}.\n"
             "Tell the user plainly what helped and what did not.")

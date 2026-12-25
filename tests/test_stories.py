@@ -52,7 +52,8 @@ class Base(unittest.TestCase):
 class StoryTests(Base):
     def test_a_short_story_is_told_to_a_friend_first_and_then_written_in_one_go(self):
         self.assertEqual(self.writer().make("a mail carrier with a key", 150), ("The Old Key", STORY))
-        first, second = self.asked[:2]
+        first, _, third, second = self.asked[:4]
+        self.assertEqual(first, third)
         self.assertTrue(first.endswith("a mail carrier with a key"))  # What it is about comes last, or he forgets it.
         self.assertIn(TOLD, second)
 
@@ -81,6 +82,14 @@ class StoryTests(Base):
         self.assertEqual(teller.astray(TOLD + " And then came Bruno.", "a mail carrier", "People: Bruno, her dog"), "")
         self.writer(told="Too short.").outline("a mail carrier", 300)
         self.assertIn("Tell all of it", self.asked[-1])
+
+    def test_of_three_tellings_the_one_that_hangs_together_is_taken(self):
+        loose = ("Ada was a mail carrier. It rained in Rome. Bakers like bread. A dog slept under the bridge. Nobody had milk. The moon was full of cheese. Then a trumpet played, and the circus came to town. Seven ships were painted green for a "
+                 "parade. Some cook burned his thumb on Tuesday. Snow covered every roof in Norway. Children sang loudly. Grandpa bought eleven hats. An owl ate cake.")
+        tries = iter([loose, TOLD, loose])
+        self.assertEqual(self.teller(lambda request, shape: next(tries)).outline("a mail carrier", 300), TOLD)
+        self.assertGreater(stories.soundness(stories.EXAMPLE[1]), 2 * stories.soundness(loose))
+        self.assertEqual(stories.soundness("One. Two."), 0)
 
     def test_somebody_new_and_repetitions_are_noticed(self):
         teller = self.writer()
@@ -126,18 +135,8 @@ class StoryTests(Base):
 
     def test_he_keeps_a_rule_only_if_it_helped(self):
         for good in (True, False):
-            answers = iter(["B", "A"] if good else ["A", "A"])
-            write = self.writer()
-            inner = write.ask
-
-            def answer(request, shape):
-                if not shape:
-                    return inner("", request, shape)
-                asked = shape["properties"]
-                if "rule" in asked:
-                    return {"rule": "Every try fails because of the try before it." if good else "Use big words."}
-                return {"a_flaw_of_a": "", "b_flaw_of_b": "", "c_better": "A" if (next(answers) == "B") else "B"}
-            self.teller(answer)
+            rule = "Every try fails because of the try before it." if good else "Use big words."
+            self.teller(lambda request, shape: {"rule": rule} if shape else TOLD if (rule in self.roles[-1]) == good else "It rained. A cow ate. Bob ran. Tom sat. Mice hid. Kim fell. A bell rang.")
             text = stories.practise(self.box, self.box.asker, 1)
             self.assertIn("so it is kept" if good else "not kept", text)
         self.assertEqual(stories.learned(self.box.home), ["Every try fails because of the try before it."])
