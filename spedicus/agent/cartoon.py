@@ -246,6 +246,7 @@ MOVING = {"climbs on": r"\b(climb|jump|sit|hop|crawl|sleep|lie)s?\b[^.!?]{0,20}\
 # What a thing only does when the line says so: it changes the story. The rest may be its answer to what you do.
 QUIET = ["sits", "shakes", "jumps", "hides", "talks"]
 CLOSE = ("close on face", "close on thing")
+FAR = {"runs", "chases", "follows", "flies in", "floats away", "throws"}  # Whoever does this would leave a narrow picture.
 
 
 # The same for people. What they do with a thing comes first, then what they do alone.
@@ -260,8 +261,8 @@ DOING = {"is stuck": r"^\W*now you\b.*\b(in|inside|into) (the|a|an|its|your|my)\
          "looks closely": r"\b(look|stare|check|search|find|see|open)s?\b", "thinks": r"\b(think|wonder|decide)s?\b", "walks": r"\b(walk|go|leave|follow|drive)s?\b"}
 WITH = ("holds", "eats", "throws", "hugs")
 # How somebody takes what a thing does. With both hands full they could not, and then the stage would leave out what the thing does.
-ANSWERS = ["stands", "runs", "jumps", "falls", "points", "shakes", "cheers", "cries", "thinks", "looks closely", "panics", "laughs"]
-ALONE = [*ANSWERS, "walks", "hides", "sits down", "calls"]
+ANSWERS = ["stands", "runs", "jumps", "falls", "points", "shakes", "cheers", "cries", "thinks", "panics", "laughs"]
+ALONE = [*ANSWERS, "looks closely", "walks", "hides", "sits down", "calls"]
 BUSY = ("pushes", "pulls", "locks the door", "knocks", "climbs", "digs", "sleeps", "hides")
 START = r"(?:(?:so|then|now|and|but|fine|okay|suddenly|finally|at first|at last),? |\W)*"
 NO = r"\b(not|never|no|nothing|forgot|forget|cannot)\b|n't\b"
@@ -355,15 +356,15 @@ def open_to(line, cast, before, trouble=""):
             left["i_thing_feels"] = ["calm"]
         if size := size_of(thing, say, before["sizes"] if before else {}):
             left["j_size"] = [size]
-        elif not before:
-            left["j_size"] = ["small", "big"]  # So that there is something to grow into.
+        elif not before or thing == trouble:
+            left["j_size"] = ["big"]  # Whoever makes the trouble has to be seen well, and needs something to grow into.
     if len(left["e_does"]) == 1 and act != "is stuck" or hits:
         left["l_word"] = [at_word(r"\bhug\w*" if act == "hugs" else DOING[act] if act else MOVING[hits[0]] if hits else "", say)]
     if before:  # The story stays where it is until a line says something else. Otherwise nobody understands where we are.
         left["b_place"] = [line["who"] not in cast and place_of(say) or before["place"]]
         left["c_night"] = [bool(re.search(NIGHT, say, re.I)) or before["night"] and not re.search(DAY, say, re.I)]
         whole = before["camera"] in CLOSE or before.get("near") or hits or act in (*WITH, *BUSY, "gives", "is stuck")  # Both have to be seen.
-        left["k_camera"] = [c for c in CAMERAS if c != before["camera"] and not (whole and c in CLOSE)]
+        left["k_camera"] = [c for c in CAMERAS if c != before["camera"] and not (whole and c in CLOSE or c == "close on face" and line["who"] in cast or c == "zoom in" and {*hits, *left["e_does"][:1]} & FAR)]
         for field, seen in (("e_does", before["does"]), ("h_thing_does", before["thing_does"])):  # Only a mere reaction must differ from the last one.
             if len(left.get(field, ())) > 3 and seen not in ("stands", "sits"):
                 left[field] = [c for c in left[field] if c != seen]
@@ -771,7 +772,7 @@ class Cartoon(shorts.Line):
             left = open_to(line, cast, before, self.trouble)
             clear = {field: choices[0] for field, choices in left.items() if len(choices) == 1}
             few = "".join(f"\n{field} is one of: {', '.join(choices)}." for field, choices in sorted(left.items()) if len(choices) > 1)
-            earlier = f"The picture just before: {before['picture']}" if before else "It is the first picture, so it must be a shock."
+            earlier = "The picture just before: " + ", ".join(f"{before[who]} {before[does]}" for who, does in (("who", "does"), ("thing", "thing_does")) if before[who]) + "." if before else "It is the first picture, so it must be a shock."
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             made = self.ask(role, f"{earlier}\n\nLine {number}: {line['say']}{speaks}\nClear already: {json.dumps(dict(sorted(clear.items())))}{few}", shot_form(cast, left))
             shot = self.shot({**made, **clear}, line, cast, before)
@@ -786,7 +787,7 @@ class Cartoon(shorts.Line):
         thing = made["g_thing"] if made["g_thing"] in cast else ""
         spoken = shorts.bare(say).split()
         shout = re.sub(r"[^\w !?']", "", made["m_shout"]).strip().upper()
-        shot = {"picture": made["a_picture"], "place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"],
+        shot = {"place": made["b_place"], "night": made["c_night"], "who": made["d_who"], "does": made["e_does"], "feels": made["f_feels"],
                 "thing": thing, "thing_does": made["h_thing_does"], "thing_feels": made["i_thing_feels"], "size": made["j_size"], "camera": made["k_camera"],
                 "when": next((w for w in shorts.bare(made["l_word"]).split() if w in spoken), ""),
                 "shout": shout if len(shout) <= 10 and shorts.bare(shout) not in ("empty", "none") else "", "alive": bool(thing) and cast[thing]["alive"],
