@@ -20,13 +20,15 @@ ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
 TRIES, MOST_PARTS = 3, 16
 PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "laundry room", "park", "school", "office", "shop", "space", "sea",
-          "inside the body", "nowhere"]
+          "inside the body", "nowhere", "forest", "beach", "farm", "restaurant", "hospital", "garden", "bus", "roof", "hallway"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
-        "thinks", "looks closely", "panics", "hugs", "is stuck"]
+        "thinks", "looks closely", "panics", "hugs", "is stuck", "pushes", "pulls", "locks the door", "knocks", "gives", "climbs", "laughs", "digs",
+        "calls", "sits down"]
 FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
 MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "swallows", "melts", "hides", "multiplies",
-         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
+         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows", "climbs on", "opens the door", "knocks at the door",
+         "grabs", "hides behind", "follows", "sits in your chair", "waves"]
 CAMERAS = ["push in", "zoom in", "zoom out", "shake", "close on face", "close on thing"]
 SIZES = ["small", "big", "giant"]
 COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark grey": "#7d8aa5", "black": "#2b2840", "red": "#e8432e", "dark red": "#b52a18",
@@ -39,7 +41,10 @@ KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
          "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
          "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
-         "inside the body": "stomach belly brain lungs"}
+         "inside the body": "stomach belly brain lungs",
+         "forest": "forest woods jungle", "beach": "beach sand sandcastle shore", "farm": "farm barn farmer tractor", "restaurant": "restaurant waiter cafe",
+         "hospital": "hospital doctor nurse ambulance", "garden": "garden backyard yard flowerbed", "bus": "passenger passengers", "roof": "roof rooftop chimney",
+         "hallway": "hallway doormat doorbell"}
 # What a thing can put on. From then on it wears it in every picture.
 WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
 NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
@@ -49,8 +54,12 @@ VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), 
 # What is heard when something happens.
 SOUNDS = {"falls": "thud", "flies in": "whoosh", "grows": "pop", "shrinks": "stop", "shakes": "shake", "spins": "spin", "floats away": "swim",
           "chases": "whoosh", "hits": "thud", "melts": "stop", "hides": "pop", "multiplies": "pop", "explodes": "boom", "burns": "whoosh",
-          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding"}
-ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak"}
+          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding",
+          "climbs on": "pop", "opens the door": "creak", "knocks at the door": "thud", "grabs": "snap", "hides behind": "pop", "follows": "shake",
+          "sits in your chair": "creak", "waves": "ding"}
+ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak",
+              "pushes": "creak", "pulls": "creak", "locks the door": "snap", "knocks": "thud", "gives": "ding", "climbs": "creak", "digs": "shake",
+              "sits down": "pop"}
 
 ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
 
@@ -103,15 +112,15 @@ At most four, the most important first."""
 
 DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
 - "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
-- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea (under water), forest, beach, farm, restaurant, hospital, garden, bus (sitting in it), roof, hallway (at the front door), inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
 - "c_night": true if it is dark.
 - "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
 - "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
-cries, thinks, looks closely, panics, hugs or is stuck (in a basket). "holds", "eats", "throws" and "hugs" are done with the thing.
+cries, thinks, looks closely, panics, pushes, pulls (with a rope), locks the door, knocks, gives, climbs (a ladder), laughs, digs, calls (on the phone), sits down, hugs or is stuck (in a basket). "holds", "eats", "throws" and "hugs" are done with the thing.
 - "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
 - "g_thing": the thing in the picture, or "nothing".
 - "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
-person), swallows (what lies there), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
+person), swallows (what lies there), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks, glows, climbs on (your head, or another thing), opens the door, knocks at the door, grabs, hides behind (your back), follows, sits in your chair or waves. "sits" only if it really does nothing.
 - "i_thing_feels": its face, if it is alive.
 - "j_size": how big the thing is: small, big or giant. "giant" when it is scary or too much.
 - "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \

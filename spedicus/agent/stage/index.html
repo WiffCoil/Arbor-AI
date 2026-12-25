@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><body><script src="stage.js"></script><script src="rooms.js"></script><script src="play.js"></script><script>
+<!doctype html><meta charset="utf-8"><body><script>onerror=(m,f,l)=>fetch('failed',{method:'POST',body:`${m} ${f} ${l}`})</script><script src="stage.js"></script><script src="rooms.js"></script><script src="play.js"></script><script>
 // The program that opened this page says what to draw, and gets every picture back.
 const send=(path,body)=>fetch(path,{method:'POST',body});
 const picture=q=>new Promise(k=>cv.toBlob(k,'image/jpeg',q));

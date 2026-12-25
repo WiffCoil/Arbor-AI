@@ -281,10 +281,13 @@ class CartoonTests(Base):
                 self.assertRegex(text, rf"\b{choice}\b")
 
     def test_the_stage_knows_everything_that_can_be_chosen(self):
-        play = (STAGE / "play.js").read_text(encoding="utf-8")
+        play = "".join((STAGE / name).read_text(encoding="utf-8") for name in ("rooms.js", "play.js"))
         self.assertIn("PLACES.car=", play)
         for name in {*cartoon.PLACES, *cartoon.FEELINGS} - {"car"}:
             self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
+        self.assertLessEqual(set(cartoon.HINTS), set(cartoon.PLACES))
+        self.assertLessEqual(set(cartoon.SOUNDS), set(cartoon.MOVES))
+        self.assertLessEqual(set(cartoon.ACT_SOUNDS), set(cartoon.ACTS))
         quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
         for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS} - quiet:
             self.assertIn(f"'{name}'" if " " in name or f"'{name}'" in play else f"{name}:", play, name)
