@@ -10,7 +10,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from . import art, cartoon, shorts, sound, web
+from . import art, cartoon, shorts, sound
 
 WORKERS = ["farmer", "worker", "scientist", "cook", "king"]
 PEOPLE = [*cartoon.PEOPLE[:-1], *WORKERS, "nobody"]
@@ -153,10 +153,11 @@ class Film(cartoon.Cartoon):
 
     def near(self, say, most=6):
         """The sentences of the sources that have most to do with this line, in their own order. Words that are rare in the sources count for more."""
-        known = [(name, s) for name, text in self.whole or self.sources for s in shorts.split_script(text) if 30 <= len(s) <= 420]
+        known = [(name, s) for name, text in self.whole or self.sources for s in shorts.split_script(text) if 30 <= len(s) <= 420 and s[0].isalnum()]
         stems = [{shorts.stem(w) for w in shorts.words(s)} for _, s in known]
         rare = {w: 1 / (1 + sum(w in s for s in stems)) for w in {shorts.stem(w) for w in shorts.words(say)}}
-        best = sorted(range(len(known)), key=lambda n: -sum(v for w, v in rare.items() if w in stems[n]))[:most]
+        some = [n for n in range(len(known)) if len(stems[n] & set(rare)) > 1]  # One word in common is not about the same.
+        best = sorted(some, key=lambda n: -sum(v for w, v in rare.items() if w in stems[n]))[:most]
         return "\n".join(known[n][1] for n in sorted(best))
 
     def holds(self, say):

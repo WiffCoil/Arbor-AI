@@ -66,7 +66,7 @@ const actPlace = (s) => { const make = typeof WORLD == 'object' && (WORLD[s.plac
 // Everything that is needed for one picture of the film. It is built when its line begins and thrown away after it.
 function actBuild(s) {
   TOON.clear(); const r = actPlace(s), w = TOON.world, below = r.thing[1] < -.3, alone = s.who == 'nobody' || !s.who, a = {s, r, below};
-  const name = s.thing, hold = !alone && HELD.has(s.does), big = {small: .62, big: 1, giant: 1.75}[s.size] || 1;
+  const name = s.thing, hold = !alone && HELD.has(s.does) && s.thing_does != 'is cut open', big = {small: .62, big: 1, giant: 1.75}[s.size] || 1;
   if (!alone) { const p = a.p = person(s.who); w.add(p); a.stand = [r.stand[0], 0, r.stand[1]]; a.turn = s.thing && !hold ? .5 : .12; if (r.helmet) p.head.add(ball(.47, '#bfe6ff', {see: .22, at: [0, .28, 0]}), ring(.3, .05, '#e8ecf2', {turn: [1.57, 0, 0], at: [0, -.05, 0]})); }
   if (name && (a.g = actThing(name))) {
     const g = a.g, size = hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : alone && !below ? [0, r.thing[1], r.thing[2]] : [...r.thing];
@@ -86,11 +86,12 @@ function actCamera(a, t, T, E) {
   if (p && s.does == 'sleeps' && r.lie) { const m = new THREE.Vector3(...r.lie); from.set(m.x + 1.9 * (a.n % 2 ? 1 : -1), m.y + 2.1, m.z + 2.6); look.copy(m).add(new THREE.Vector3(0, .1, -.1)); }  // From above, or only the soles are seen.
   else if (p && !g && !a.below) { const d = (a.stand[0] - look.x) * .75; from.x += d; look.x += d; }  // Whoever is alone stands in the middle.
   if (!p && !a.below) look.lerp(focus, .8);  // Nobody stands beside it, so it may fill the picture.
-  const far = from.distanceTo(look), wide = !p && !a.below ? Math.min(far, Math.max(2.6, size * 3.3)) : far, late = a.long > 3.6 && t > a.long * .56, half = late ? (t - a.long * .56) / (a.long * .44) : a.long > 3.6 ? t / (a.long * .56) : t / a.long;
-  let kind = s.camera; if (late) kind = {'close on thing': 'push in', 'close on face': 'zoom out', 'push in': g ? 'close on thing' : 'close on face', 'zoom in': 'zoom out', 'zoom out': g ? 'close on thing' : 'close on face', shake: 'close on face'}[kind] || kind;  // Nothing is looked at from one side for long.
+  const far = from.distanceTo(look), wide = !p && !a.below ? Math.min(far, Math.max(2.6, size * 3.3)) : far, late = a.long > 3.6 && t > a.long * .56, half_ = late ? (t - a.long * .56) / (a.long * .44) : a.long > 3.6 ? t / (a.long * .56) : t / a.long;
+  let half = half_, kind = s.camera; if (late) kind = {'close on thing': 'push in', 'close on face': 'zoom out', 'push in': g ? 'close on thing' : 'close on face', 'zoom in': 'zoom out', 'zoom out': g ? 'close on thing' : 'close on face', shake: 'close on face'}[kind] || kind;  // Nothing is looked at from one side for long.
   if (kind == 'close on face' && !p) kind = 'close on thing'; if (kind == 'close on thing' && (!g || !a.home)) kind = p ? 'close on face' : 'push in';
+  const inside = s.thing_does == 'is cut open' && g && a.home && t > E + .15; if (inside) { kind = 'close on thing'; half = clamp((t - E) / Math.max(1, a.long - E)); }  // What is inside fills the picture.
   const side = (a.n % 2 ? 1 : -1) * (late ? -1 : 1), turn = side * mix(.2, -.06, half);
-  let c, l; if (kind == 'close on face') { p.updateMatrixWorld(true); const f = p.head.localToWorld(new THREE.Vector3(0, .27, 0)); [c, l] = near(f, mix(2.5, 2.15, half), turn * .8, .05); } else if (kind == 'close on thing') [c, l] = near(focus, Math.max(1.5, size * 2.5) * mix(1.06, .92, half), turn * 1.7, size * .22);
+  let c, l; if (kind == 'close on face') { p.updateMatrixWorld(true); const f = p.head.localToWorld(new THREE.Vector3(0, .27, 0)); [c, l] = near(f, mix(2.5, 2.15, half), turn * .8, .05); } else if (kind == 'close on thing') [c, l] = near(focus, Math.max(inside ? 1.2 : 1.5, size * (inside ? 2.65 : 2.5)) * mix(1.06, .92, half), inside ? side * mix(.12, -.06, half) : turn * 1.7, size * .22);
   else { const k = kind == 'zoom in' ? mix(1, .62, late ? 1 : later(t, E - .1, .3)) : kind == 'zoom out' ? mix(.6, 1.06, late ? 1 : later(t, E - .1, .55)) : mix(1.04, .88, half); [c, l] = near(look.clone().lerp(focus, clamp(1.05 - k) * (a.below ? .5 : .9)), wide * k, turn, 0); }
   if (kind == 'shake' || ['explodes', 'falls', 'breaks'].includes(s.thing_does) && !late) { const k = t > E ? Math.exp(-(t - E) * 5) * .07 : 0; c.x += k * wob(T, 11); c.y += k * wob(T, 13, 1); }
   c.y = Math.max(a.below ? -9 : .25, c.y); TOON.cam.position.copy(c); TOON.cam.lookAt(l); TOON.cam.updateMatrixWorld();
@@ -121,7 +122,8 @@ function actFrame(n) {
   actCamera(a, t, T, E); TOON.draw(); pen.imageSmoothingQuality = 'high'; pen.drawImage(actGL, 0, 0, 1080, 1920);
   if (s.end) { const k = later(t, .1, .3), y = 470; if (s.im) { pen.save(); pen.beginPath(); pen.arc(540, y - 90, 170 * k, 0, TAU_); pen.lineWidth = 22; pen.strokeStyle = '#111'; pen.stroke(); pen.clip(); pen.drawImage(s.im, 540 - 170 * k, y - 90 - 170 * k, 340 * k, 340 * k); pen.restore(); } actText(s.end.toUpperCase(), 540, y + 160, 92 * k + 1, '#ffffff'); pen.save(); pen.translate(540, y + 310); pen.scale(k, k); const q = 1 - .08 * hop((t - .9) / .3); pen.scale(q, q); pen.fillStyle = '#e02f2f'; pen.strokeStyle = '#111'; pen.lineWidth = 12; pen.beginPath(); pen.roundRect(-260, -62, 520, 124, 62); pen.stroke(); pen.fill(); pen.restore(); actText('SUBSCRIBE', 540, y + 314, 58 * k + 1, '#ffffff', '#e02f2f'); return; }
   if (s.cover && t < 1.7) { const k = Math.min(later(t, -.3, .3), 1 - later(t, 1.45, .25)); if (k > .02) { actText(s.cover[0], 540, 430, 118 * k, '#ffffff'); if (s.cover[1]) actText(s.cover[1], 540, 570, 118 * k, '#ffc62e'); } }
-  else { const text = s.shout || s.label; if (text && t > E - .05 && t < long - .08) { const k = later(t, E - .05, .16); actText(text, 540, 400, (s.shout ? 128 : 88) * (k + .12 * hop((t - E) / .3)), s.shout ? '#ffc62e' : '#ffffff'); } }
+  else { const text = s.shout || s.label; if (text && t > E - .05 && t < long - .08) { const k = later(t, E - .05, .16); let x = 540, y = 400; if (!s.shout && g) { const v = g.position.clone().add(new THREE.Vector3(0, g.high * g.big, 0)).project(TOON.cam); x = clamp((v.x + 1) * 540, 260, 820); y = clamp((1 - v.y) * 960 - 80, 240, 1150); }  // A name stands above its thing.
+    actText(text, x, y, (s.shout ? 128 : 88) * (k + .12 * hop((t - E) / .3)), s.shout ? '#ffc62e' : '#ffffff'); } }
 }
 let actJob = null;
 async function actOpen(job) {

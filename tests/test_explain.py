@@ -102,6 +102,7 @@ class ExplainTests(Base):
         film = self.film()
         film.whole = [("A", "The beans come from far away. " * 3 + "A float shuts off the water in the tank. The beans are also shipped in large bags.")]
         self.assertEqual(film.near("Then a float closes and the water stops.", 1), "A float shuts off the water in the tank.")
+        self.assertEqual(film.near("People like water."), "")
 
     def test_the_words_on_the_first_picture_come_from_the_film(self):
         film = self.film()
