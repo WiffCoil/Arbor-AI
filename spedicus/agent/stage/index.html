@@ -3,7 +3,7 @@
 const send=(path,body)=>fetch(path,{method:'POST',body});
 const picture=q=>new Promise(k=>cv.toBlob(k,'image/jpeg',q));
 (async()=>{try{const job=await(await fetch('job')).json(),[part,parts]=location.hash.slice(1).split('/').map(Number);
-  if(job.sheets){for(let i=0;i<job.sheets.length;i++){sheet(job.sheets[i],false);await send('frame?part=0&n='+i,await picture(.92))}}
+  if(job.sheets){for(let i=0;i<job.sheets.length;i++){sheet(job.sheets[i],job.alive);await send('frame?part=0&n='+i,await picture(.92))}}
   else{await open_(job);const list=job.frames[part];for(const n of list){frame(n,true);await send(`frame?part=${part}&n=${n}`,await picture(.92))}}
   await send('done?part='+(part||0),'')}catch(e){await send('failed',String(e.stack||e))}})();
 </script>

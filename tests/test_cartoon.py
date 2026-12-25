@@ -49,7 +49,7 @@ class CartoonTests(Base):
         temp.mkdir(exist_ok=True)
         film = cartoon.Cartoon(self.box, ask, lambda data, question, shape: {"a_parts": "", "b_name": seen, "b_choice": "none of them"}, temp)
         film.book, film.drawn = cartoon.Sketchbook(self.box.home), {}
-        film.draw_sheets = lambda drawings: [b"picture"] * len(drawings)
+        film.draw_sheets = lambda drawings, alive=False: [b"picture"] * len(drawings)
         return film
 
     def test_what_is_wrong_with_a_line_is_said(self):
@@ -106,13 +106,19 @@ class CartoonTests(Base):
     def test_only_a_drawing_that_is_recognized_is_kept(self):
         def draw(request, shape):
             fields = shape["properties"]
-            return {"yes": False} if "yes" in fields else {"a_like": "snake", "b_change": "arms"} if "a_like" in fields else \
+            return {"yes": False} if "yes" in fields else {"a_like": "snail", "b_outline": "tall", "c_parts": ["ears", "big belly", "green arms", "head", "eyes"]} \
+                if "a_like" in fields else \
                 {"a_part": "body", "a_surface": "furry", "b_parts": ["body: oval, red, small round", more]} if "b_parts" in fields else {"parts": WORM}
         more = "crest: triangle, red, small round, on head at top"
         film = self.cartoon(draw, seen="a duck")
         shapes, known = film.draw_thing("goblin", "small and green", True)
         self.assertFalse(known)
         self.assertEqual(len([a for a in self.asked if "thought it was: a duck" in a]), cartoon.TRIES - 1)
+        drawn = [a for a in self.asked if "Now draw: goblin" in a]
+        self.assertIn("Example, snail:", drawn[0])  # It learns from animals, and only from two of them.
+        self.assertEqual(drawn[0].count("Example, "), 2)
+        self.assertIn("What a real goblin has: ears, big belly, green arms, head\n", drawn[0])
+        self.assertIn("parts of a goblin are missing: ears, big belly, green arms.", drawn[1])
         self.assertIsNone(cartoon.Sketchbook(self.box.home).find("goblin"))
         better = cartoon.build(["body: oval, yellow, huge wide, furry", *WORM[1:], more])
         self.assertEqual(self.cartoon(draw, seen="goblins").draw_thing("goblin", "", True), (better, True))
@@ -121,13 +127,61 @@ class CartoonTests(Base):
     def test_its_own_drawings_get_better_every_time(self):
         spots = iter(["a: oval, red, small round, on body at inside left", "b: oval, red, small round, on body at inside left",
                       "c: oval, red, small round, on body at inside bottom"])
-        film = self.cartoon(lambda request, shape: {"a_part": "head", "a_surface": "plain", "b_parts": [
-            "spot " + next(spots)]}, seen="goblin")
+        lines = iter(["beak: oval, red, small wide, on head at left", "head: oval, yellow, big round", "wing: oval, orange, big wide, on beak at middle"])
+
+        def better(request, shape):
+            if "c_line" in shape["properties"]:
+                line = next(lines)
+                return {"a_wrong": "the shape", "b_part": line.split(":")[0], "c_line": line}
+            return {"yes": False} if "yes" in shape["properties"] else {"a_part": "head", "a_surface": "plain", "b_parts": ["spot " + next(spots)]}
+        film = self.cartoon(better, seen="goblin")
         film.book.keep("goblin", WORM)
         for more in (1, 1, 2):  # The second spot would hide the first.
             film.draw_thing("goblin", "", True)
             self.assertEqual(len(film.book.recipes["goblin"]), len(WORM) + more)
+            # First the beak is drawn again. A head that is stuck on nothing, and a wing on a part that comes later, are not taken.
+            self.assertEqual(film.book.recipes["goblin"][:5], [*WORM[:4], "beak: oval, red, small wide, on head at left"])
         self.assertEqual(film.draw_thing("cat", "", True), (film.book.given["cat"], True))
+
+    def test_a_new_look_that_nobody_recognizes_is_not_kept(self):
+        film = self.cartoon(lambda request, shape: {"yes": False} if "yes" in shape["properties"] else
+                            {"a_wrong": "the color", "b_part": "beak", "c_line": "beak: oval, red, small wide, on head at left"}, seen="a bush")
+        self.assertEqual(film.reshape("duck", "yellow", WORM), WORM)
+
+    def test_what_is_hidden_is_found(self):
+        def drawn(*parts):
+            return " ".join(cartoon.drawing_faults(cartoon.build(["body: oval, red, big round", "hat: box, blue, medium wide, on body at top", *parts])))
+        self.assertEqual(drawn("belly: oval, cream, medium round, on body at middle"), "")
+        self.assertIn('"tail" cannot be seen: "body" is in front', drawn("tail: oval, blue, medium round, on body at middle, behind"))
+        self.assertIn('"spot" cannot be seen: it has the same color as "body"', drawn("spot: oval, red, small round, on body at middle"))
+        self.assertIn("only one color", " ".join(cartoon.drawing_faults([{**s, "color": "#ffffff"} for s in cartoon.build(WORM)])))
+
+    def test_there_is_a_lesson_for_every_kind(self):
+        book = cartoon.Sketchbook(self.box.home)
+        for kind, names in book.shelf().items():
+            for name in names:
+                self.assertEqual(cartoon.drawing_faults(cartoon.build(book.lesson(name))), [], name)
+                self.assertTrue(cartoon.hangs_together(book.lesson(name)), name)
+                self.assertTrue(set(book.lessons(name)) <= set(names), name)
+        book.keep("goblin", WORM)
+        self.assertEqual((book.lessons("goblin"), book.lesson("goblin")), (["goblin"], WORM))
+
+    def test_the_given_sketchbook(self):
+        given = json.loads((STAGE / "sketchbook.json").read_text(encoding="utf-8"))
+        book = cartoon.Sketchbook(self.box.home)
+        self.assertGreater(len(given), 200)
+        for name, drawn in given.items():
+            if isinstance(drawn, str):  # Another word for something that is there.
+                self.assertIsInstance(given[drawn], list, name)
+            elif isinstance(drawn[0], str):
+                self.assertTrue(all(re.fullmatch(cartoon.PART, line) for line in drawn), name)
+            self.assertGreaterEqual(len(book.given[name]), 6, name)
+        self.assertEqual(book.find("old couch"), book.given["sofa"])
+
+    def test_parts_can_lie_on_their_side(self):
+        shapes = {s["part"]: s for s in cartoon.build(["body: oval, red, big round", "tail: triangle, blue, medium wide, on body at right, points left"])}
+        self.assertEqual((shapes["tail"]["tilt"], shapes["tail"]["y"]), (-90, 200))
+        self.assertAlmostEqual(shapes["tail"]["x"], 300 + 0.22 * 125 * 0.62, delta=1)
 
     def test_a_thing_is_found_by_part_of_its_name(self):
         book = cartoon.Sketchbook(self.box.home)

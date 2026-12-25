@@ -8,6 +8,7 @@ saying what they should be; only one that is recognized goes into the sketchbook
 import base64
 import difflib
 import json
+import math
 import os
 import random
 import re
@@ -141,32 +142,65 @@ dark purple, light blue, blue, dark blue, teal, light green, green, dark green. 
 - form: round, wide, tall, long (like a snake lying down), thin (like a stick standing up).
 - surface, only if it is not plain: furry, feathered, scaly, spotted, striped, wooden, checked, shiny.
 - place: middle, top, bottom, left, right, top left, top right, bottom left, bottom right. "both sides", "both top corners" and "both bottom corners" draw \
-it twice, and what is stuck on such a pair is drawn twice too. "inside top", "inside bottom", "inside left", "inside right", "inside top left" and "inside \
-top right" are for what lies on the part, such as a window or a spot.
-- "behind" only if it is behind that part. The turn only if it is not straight: leans left, leans right, upside down.
+it twice, and what is stuck on such a pair is drawn twice too. For what lies on the part, such as a window or a spot: inside top, inside bottom, \
+inside left, inside right, inside top left, inside top right, inside bottom left, inside bottom right, inside both sides (twice).
+- "behind" only if it is behind that part. The turn only if it is not straight: leans left, leans right, points left, points right, upside down.
 How a good drawing is made:
 1. What makes everybody see at once what it is? Ears and a tail for a cat, a handle for a cup, wheels for a car. Make that big.
 2. Animals that walk, swim or crawl are drawn from the side, with the head on the left.
 3. Flat things that are seen from the side, such as a propeller, a table top or the brim of a hat, are long.
-4. 5 to 9 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
+4. First the big parts, then 3 or more small ones in other colors that lie on them: a belly, a stripe, a window, a button. They make it look real.
+5. 7 to 10 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
 SIZES_OF = {"tiny": 36, "small": 75, "medium": 125, "big": 200, "huge": 290}
 FORMS = {"round": (1, 1), "wide": (1, 0.62), "tall": (0.62, 1), "long": (1, 0.24), "thin": (0.2, 1)}
 WHERE = {"middle": (0, 0), "top": (0, -1), "bottom": (0, 1), "left": (-1, 0), "right": (1, 0), "top left": (-1, -1), "top right": (1, -1),
          "bottom left": (-1, 1), "bottom right": (1, 1)}
-INSIDE = {"inside top": (0, -1), "inside bottom": (0, 1), "inside left": (-1, 0), "inside right": (1, 0), "inside top left": (-1, -1), "inside top right": (1, -1)}
-PAIRS = {"both sides": ("left", "right"), "both top corners": ("top left", "top right"), "both bottom corners": ("bottom left", "bottom right")}
-TURNS = {"straight": 0, "leans left": -28, "leans right": 28, "upside down": 180}
-# Things that are taken apart in this way, to show how it is done.
+INSIDE = {"inside top": (0, -1), "inside bottom": (0, 1), "inside left": (-1, 0), "inside right": (1, 0), "inside top left": (-1, -1), "inside top right": (1, -1),
+          "inside bottom left": (-1, 1), "inside bottom right": (1, 1)}
+PAIRS = {"both sides": ("left", "right"), "both top corners": ("top left", "top right"), "both bottom corners": ("bottom left", "bottom right"),
+         "inside both sides": ("inside left", "inside right")}
+TURNS = {"straight": 0, "leans left": -28, "leans right": 28, "upside down": 180, "points left": -90, "points right": 90}
+# Things that are taken apart in this way, to show how it is done. Together with the ones in the sketchbook that are lists of parts.
 APART = {
     "cat": ["body: oval, orange, big tall", "belly: oval, cream, medium tall, on body at middle", "tail: oval, orange, big thin, on body at right, behind, leans right",
             "head: oval, orange, big wide, on body at top", "ears: triangle, dark brown, small tall, on head at both top corners, behind",
             "feet: oval, cream, small wide, on body at both bottom corners"],
-    "coffee cup": ["cup: box, white, big tall", "coffee: oval, dark brown, same long, on cup at top", "handle: oval, light grey, medium round, on cup at right, behind",
-                   "stripe: box, red, same long, on cup at middle"],
     "duck": ["body: oval, yellow, huge wide", "wing: oval, orange, medium wide, on body at middle", "tail: triangle, yellow, small round, on body at top right, behind, leans right",
              "head: oval, yellow, medium round, on body at top left", "beak: oval, orange, small wide, on head at left"],
+    "horse": ["body: oval, brown, huge wide", "legs: box, brown, medium thin, on body at both bottom corners, behind", "hooves: box, black, small long, on legs at bottom",
+              "neck: oval, brown, big tall, on body at top left, leans left", "head: oval, brown, big wide, on neck at top left", "snout: oval, tan, small round, on head at left",
+              "ears: triangle, dark brown, small tall, on head at top right, behind", "mane: oval, dark brown, medium thin, on neck at right, leans left",
+              "tail: drop, dark brown, medium tall, on body at right, behind, leans left"],
+    "fish": ["body: oval, orange, huge wide", "tail: triangle, yellow, big wide, on body at right, behind, points left", "top fin: triangle, yellow, medium wide, on body at top, behind",
+             "stripes: box, white, medium thin, on body at inside both sides", "side fin: drop, yellow, small tall, on body at middle, points left",
+             "low fin: triangle, yellow, small wide, on body at bottom, behind, upside down", "bubble: oval, light blue, tiny round, on body at top left"],
     "car": ["car: box, red, huge wide", "window: dome, light blue, big wide, on car at top, behind", "wheels: oval, black, medium round, on car at both bottom corners",
-            "lamp: oval, yellow, small tall, on car at left"]}
+            "hubs: oval, light grey, small round, on wheels at middle", "door: box, dark red, medium tall, on car at middle", "handle: box, yellow, tiny long, on door at inside top right",
+            "lamp: oval, yellow, small tall, on car at left"],
+    "boat": ["hull: bowl, brown, huge wide, wooden", "rim: box, red, same long, on hull at top", "pole: box, dark brown, big thin, on rim at top, behind",
+             "sail: triangle, white, big round, on pole at right", "stripe: box, red, medium long, on sail at inside bottom", "flag: triangle, red, small round, on pole at top left, points left",
+             "windows: oval, light blue, small round, on hull at inside both sides", "waves: oval, blue, medium long, on hull at both bottom corners"],
+    "house": ["wall: box, cream, big round", "roof: triangle, red, huge wide, scaly, on wall at top", "windows: box, light blue, small round, on wall at inside both sides",
+              "door: box, dark brown, small tall, wooden, on wall at inside bottom", "knob: oval, yellow, tiny round, on door at inside right",
+              "chimney: box, dark red, medium tall, on roof at inside right, behind", "round window: oval, yellow, small round, on roof at middle"],
+    "ice cream": ["cone: triangle, tan, big tall, checked, upside down", "scoop: oval, pink, medium round, on cone at top", "top scoop: oval, cream, medium round, on scoop at top",
+                  "cherry: oval, red, small round, on top scoop at top", "stem: box, dark green, small thin, on cherry at top, behind, leans right",
+                  "sauce: oval, dark brown, small wide, on top scoop at inside top", "crumb: box, blue, tiny long, on scoop at inside left, leans left",
+                  "wafer: box, orange, medium thin, on top scoop at top right, behind, leans right"],
+    "coffee cup": ["cup: box, white, big tall", "coffee: oval, dark brown, same long, on cup at top", "handle: oval, light grey, medium round, on cup at right, behind",
+                   "stripe: box, red, same long, on cup at middle"],
+    "hammer": ["handle: box, brown, huge thin, wooden", "grip: box, red, medium tall, on handle at bottom", "grip line: box, dark red, small long, on grip at middle",
+               "iron: box, grey, big long, on handle at top", "hitting side: box, dark grey, medium tall, on iron at left", "claw: triangle, dark grey, medium tall, on iron at right, points right",
+               "shine: box, white, small long, on iron at inside left"]}
+# What is built in the same way. Somebody who draws a new animal looks at an animal, not at a car.
+KIN = {"animals that sit up, from the front": "cat, dog, bear, mouse, rabbit, monkey, hamster, frog, owl, penguin",
+       "animals from the side, with four legs or none": "horse, pig, duck, chicken, fish, snail, worm, ladybug",
+       "people, monsters and robots": "robot, zombie, soldier, alien, snowman",
+       "machines and boxes": "washing machine, radio, box, gift, trash can, mailbox",
+       "things that drive, swim or fly": "car, truck, boat",
+       "food, drinks and bottles": "ice cream, cupcake, coffee cup, bottle, soda can, poop",
+       "plants and places": "tree, cactus, potted plant, mushroom, house",
+       "tools, signs and things on a stick": "hammer, guitar, trophy, hat, traffic light"}
 
 LOOK = """This is a simple cartoon drawing of one thing. What is it?
 - "a_parts": the parts you see, in a few words.
@@ -280,7 +314,21 @@ DETAIL = """Now give it more to look at, so that it seems real. Do not repeat th
 - "b_parts": 2 to 5 new small parts that a real {name} has, {ideas}. Stick each on the part where it belongs, and choose another color than that part has. \
 Give each its own name."""
 IDEAS = {True: "such as toes, inner ears, whiskers, a tail tip, horns, a collar or a spot", False: "such as a lamp, a handle, a button, a stripe, a label, a lid or a crack"}
-DRAWING = form(parts=rows({"type": "string", "pattern": f"^{PART}$"}, 4, 10))
+PLAN = """You are going to draw: {name}
+It looks like this: {looks}
+
+This is what you can draw already:
+{shelf}
+
+Fill in:
+- "a_like": the one of them that has nearly the same outline as a {name}. Look for the same kind of thing first.
+- "b_outline": the outline of a real {name}, in a few words: what is the biggest part, is it wide or tall, where is the head or the top?
+- "c_parts": 5 to 8 parts that a real {name} has, the one that everybody knows it by first. Names of one or two words, no colors."""
+RESHAPE = """Look at each line. What is the least like a real {name}: a part with the wrong shape, color, size or place?
+- "a_wrong": what is wrong with it, in a few words.
+- "b_part": the name of that part.
+- "c_line": the line of that part, written again and better. It keeps its name."""
+DRAWING = form(parts=rows({"type": "string", "pattern": f"^{PART}$"}, 5, 11))
 
 
 # ---- What the code can see is wrong. Each fault is told in words that help to do it better. ----
@@ -316,10 +364,6 @@ def copied(say, others):
     return False
 
 
-def box_of(shape):
-    return shape["x"] - shape["w"] / 2, shape["y"] - shape["h"] / 2, shape["x"] + shape["w"] / 2, shape["y"] + shape["h"] / 2
-
-
 FACE = re.compile(r"\b(eyes?|eyelids?|pupils?|mouth|smile|nose|eyebrows?|shadow|background|ground)\b")
 
 
@@ -343,6 +387,8 @@ def build(parts):
         for number, (on, spot) in enumerate(spots or [(None, "middle")]):
             size = SIZES_OF.get(big) or (on["w"] / wide if on else SIZES_OF["big"])
             w, h, x, y = size * wide, size * high, 200.0, 200.0
+            leans = TURNS.get(turn, 0)
+            across, up = (h, w) if abs(leans) == 90 else (w, h)  # The room it takes, as it lies there.
             to_x, to_y = {**WHERE, **INSIDE}[spot]
             if len(found) > 1 and on["x"] > found[0]["x"]:  # The right one of a pair mirrors the left one.
                 to_x = -to_x
@@ -352,9 +398,8 @@ def build(parts):
                 if spot in INSIDE:
                     x, y = on["x"] + to_x * on["w"] * 0.25 * corner, on["y"] + to_y * on["h"] * 0.27 * corner
                 else:  # Its middle lies a little outside the edge, so that the two overlap and still can be told apart.
-                    x = on["x"] + to_x * (on["w"] / 2 * corner + w * 0.22)
-                    y = on["y"] + to_y * (on["h"] / 2 * corner + h * (0.22 if big != "same" else 0))
-            leans = TURNS.get(turn, 0)
+                    x = on["x"] + to_x * (on["w"] / 2 * corner + across * 0.22)
+                    y = on["y"] + to_y * (on["h"] / 2 * corner + up * (0.22 if big != "same" else 0))
             shape = {"part": name, "kind": kind, "x": round(x), "y": round(y), "w": round(w), "h": round(h), "color": COLORS[color], "surface": surface or "",
                      "tilt": -leans if number == 0 and len(spots) == 2 else leans}
             if on and behind:
@@ -364,22 +409,70 @@ def build(parts):
     return shapes
 
 
+def lies_in(shape, x, y):
+    """Whether this spot of the sheet is on the shape. Good enough for the kinds with bent sides."""
+    turn = math.radians(shape["tilt"])
+    dx, dy = x - shape["x"], y - shape["y"]
+    u, v = (dx * math.cos(turn) + dy * math.sin(turn)) / (shape["w"] / 2), (dy * math.cos(turn) - dx * math.sin(turn)) / (shape["h"] / 2)
+    if abs(u) > 1 or abs(v) > 1:
+        return False
+    kind = shape["kind"]
+    if kind == "triangle":
+        return abs(u) <= (v + 1) / 2
+    if kind in ("dome", "bowl"):
+        return u * u + ((1 - v) / 2 if kind == "dome" else (1 + v) / 2) ** 2 <= 1
+    return kind == "box" or u * u + v * v <= {"star": 0.45, "heart": 0.8}.get(kind, 1)
+
+
+def spots_on(shape):
+    """Spots all over a shape, to try what lies above and below it."""
+    turn, steps = math.radians(shape["tilt"]), [n / 9 for n in range(-8, 9, 2)]
+    spots = [(shape["x"] + u * shape["w"] / 2 * math.cos(turn) - v * shape["h"] / 2 * math.sin(turn),
+              shape["y"] + u * shape["w"] / 2 * math.sin(turn) + v * shape["h"] / 2 * math.cos(turn)) for u in steps for v in steps]
+    return [spot for spot in spots if lies_in(shape, *spot)]
+
+
 def drawing_faults(shapes):
     """What is wrong with a drawing, as far as numbers can tell."""
     if len({s["part"] for s in shapes}) < 3:
         return ["It has too few parts. Add the parts that make it easy to recognize."]
     faults = []
     for number, shape in enumerate(shapes):
-        a = box_of(shape)
-        for cover in shapes[number + 1:]:
-            b = box_of(cover)
-            if b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3] and cover["kind"] in ("box", "oval"):
-                faults.append(f'"{shape["part"]}" cannot be seen: "{cover["part"]}" is bigger and covers it. Choose another place for it, or another size.')
-                break
-            if a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3] and shape["color"] == cover["color"]:
-                faults.append(f'"{cover["part"]}" cannot be seen: it has the same color as "{shape["part"]}" behind it.')
-                break
+        spots, above, below = spots_on(shape), shapes[number + 1:], shapes[:number]
+        hiding = [next((s for s in reversed(above) if lies_in(s, *spot)), None) for spot in spots]
+        if sum(h is not None for h in hiding) > 0.9 * len(spots):
+            most = max((h["part"] for h in hiding if h), key=[h["part"] for h in hiding if h].count)
+            faults.append(f'"{shape["part"]}" cannot be seen: "{most}" is in front of it. Choose another place for it, or another size.')
+        elif all((s := next((s for s in reversed(below) if lies_in(s, *spot)), None)) and s["color"] == shape["color"] for spot in spots):
+            faults.append(f'"{shape["part"]}" cannot be seen: it has the same color as "{s["part"]}" behind it.')
+    if len(shapes) > 4 and len({s["color"] for s in shapes}) < 2:
+        faults.append("It has only one color. Give the smaller parts other colors.")
     return list(dict.fromkeys(faults))[:4]
+
+
+def hangs_together(parts):
+    """Whether every part but the first is stuck on one that comes before it."""
+    known = set()
+    for number, line in enumerate(parts):
+        on = re.search(r", on ([a-z ]+) at ", line)
+        if number and not (on and on[1] in known):
+            return False
+        known.add(line.split(":")[0])
+    return True
+
+
+def mistaken(name, seen, noticed, wanted, shapes):
+    """What to do about a drawing of a goblin that was taken for a duck."""
+    drawn = " ".join(s["part"] for s in shapes)
+    room = {s["part"]: s["w"] * s["h"] for s in shapes}
+    lines = [f"Somebody looked at it and saw: {noticed}. They thought it was: {seen}." if noticed else f"Somebody looked at it and thought it was: {seen}."]
+    if missing := [w for w in wanted if not any(shorts.stem(p) in [shorts.stem(d) for d in drawn.split()] for p in w.split())]:
+        lines.append(f"These parts of a {name} are missing: {', '.join(missing[:4])}.")
+    if little := [w for w in wanted[:2] if room.get(w) and room[w] < 0.08 * max(room.values())]:
+        lines.append(f"Too small to be noticed: {', '.join(little)}. Draw it big.")
+    lines.append(f"What has a {name} that a {seen} never has? Make that the biggest thing after the first part, in a color of its own. "
+                 f"Is the first part as wide or as tall as in a real {name}? Leave out what looks like a {seen}.")
+    return "\n".join(lines)
 
 
 def tinted(shapes, looks):
@@ -399,6 +492,8 @@ class Sketchbook:
     def __init__(self, home):
         self.file = Path(home) / "sketchbook.json"
         self.recipes = json.loads((Path(__file__).with_name("stage") / "sketchbook.json").read_text(encoding="utf-8"))
+        self.recipes = {name: self.recipes[drawn] if isinstance(drawn, str) else drawn  # A couch is a sofa. Such other words come last.
+                        for name, drawn in sorted(self.recipes.items(), key=lambda kept: isinstance(kept[1], str))}
         # Some were drawn with exact numbers; most are lists of parts, which can be built on.
         self.given = {name: drawn if isinstance(drawn[0], dict) else build(drawn) for name, drawn in self.recipes.items()}
         try:
@@ -408,6 +503,21 @@ class Sketchbook:
         except (OSError, ValueError, AttributeError, TypeError):
             self.own = {}
         self.recipes = {name: drawn for name, drawn in self.recipes.items() if isinstance(drawn[0], str)}
+
+    def lesson(self, name):
+        """How this thing is taken apart."""
+        return self.own and name in self.own and self.recipes[name] or APART.get(name) or self.recipes[name]
+
+    def shelf(self):
+        """Everything that can be drawn as a list of parts, by kind."""
+        shelf = {kind: names.split(", ") for kind, names in KIN.items()}
+        mine = [name for name in self.own if not any(name in names for names in shelf.values())]
+        return {**shelf, "what you drew before": mine[-12:]} if mine else shelf
+
+    def lessons(self, like):
+        """Two things to learn from: the one that is most like it, and the simplest other one of its kind."""
+        kind = next(names for names in self.shelf().values() if like in names)
+        return [*sorted((n for n in kind if n != like), key=lambda n: abs(len(self.lesson(n)) - 8))[:1], like]
 
     def find(self, name):
         """The shapes of a thing by this name, or of the plain thing: a cat for "hungry cat"."""
@@ -540,18 +650,22 @@ class Cartoon(shorts.Line):
         """The shapes of a thing, and whether they were recognized."""
         looks = ", ".join(look.strip() for look in looks.split(",") if not FACE.search(look.lower())) or name  # The stage adds the face.
         if known := self.book.find(name):
-            parts = self.book.recipes.get(name, [])
-            if name in self.book.own and len(parts) < MOST_PARTS:  # Its own drawings get better every time they are used.
-                self.book.keep(name, self.detail(name, looks, parts, name, alive))
-                known = self.book.find(name)
-            return known if name in self.book.own else tinted(known, looks), True
-        examples = "\n\n".join(f"Example, {n}:\n{told(parts)}" for n, parts in APART.items())
-        wish, best, seen = f"\n\nNow draw: {name}\nIt looks like this: {looks}" + ("\nIt is alive, so it needs a head or one big part for its face." if alive else ""), None, ""
-        like = self.ask(ROLE, f"You are going to draw: {name}\nIt looks like this: {looks}\n\nThese are things you can draw already: {', '.join(self.book.recipes)}.\n\nFill in: \"a_like\", the one "
-                              f"of them that is the same kind of thing and has the same shape as a {name}; \"b_change\", in a few words, which parts must be different so that everybody sees that it is a "
-                              f"{name}.", form(a_like=list(self.book.recipes), b_change=str))
-        wish += (f"\n\nA {name} is a bit like the {like['a_like']}, which you draw like this:\n{told(self.book.recipes[like['a_like']])}\n"
-                 f"Start from that, and change this: {like['b_change']}")
+            if name not in self.book.own:
+                return tinted(known, looks), True
+            parts = self.book.recipes[name]  # Its own drawings get better every time they are used: first more to see, then what is there more like the real thing.
+            better = self.detail(name, looks, parts, name, alive) if len(parts) < MOST_PARTS else parts
+            better = self.reshape(name, looks, better, alive)
+            if better != parts:
+                self.book.keep(name, better)
+            return self.book.find(name), True
+        shelf, best = self.book.shelf(), None
+        plan = self.ask(ROLE, PLAN.format(name=name, looks=looks, shelf="\n".join(f"- {kind}: {', '.join(names)}" for kind, names in shelf.items())),
+                        form(a_like=[n for names in shelf.values() for n in names], b_outline=str, c_parts=rows({"type": "string", "pattern": "^[a-z]+( [a-z]+)?$"}, 5, 8)))
+        wanted = [part for part in dict.fromkeys(plan["c_parts"]) if not FACE.search(part)]
+        examples = "\n\n".join(f"Example, {n}:\n{told(self.book.lesson(n))}" for n in self.book.lessons(plan["a_like"]))
+        wish = (f"\n\nNow draw: {name}\nIt looks like this: {looks}\nIts outline: {plan['b_outline']}\nWhat a real {name} has: {', '.join(wanted)}\n"
+                f"The {plan['a_like']} shows how it can be done, but it must not look like one: everybody has to see that this is a {name}."
+                + ("\nIt is alive, so it needs a head or one big part for its face." if alive else ""))
         advice = ""
         for number in range(1, TRIES + 1):
             self._go_on()
@@ -565,8 +679,8 @@ class Cartoon(shorts.Line):
                         [f for f in faults if "too few" not in f]
                 advice = f"\n\nThis was a try: {told(parts)}\nWhat is wrong with it:\n" + "\n".join(f"- {f}" for f in faults) + "\nDraw it again, better."
                 continue
-            picture = self.draw_sheets([shapes])[0]
-            seen = self.name_it(picture)
+            picture = self.draw_sheets([shapes], alive)[0]
+            seen, noticed = self.look_at(picture)
             if not seen:  # A model without eyes.
                 return shapes, False
             if self.same(seen, name) or self.pick_it(picture, name, seen):
@@ -574,8 +688,7 @@ class Cartoon(shorts.Line):
                 self.book.keep(name, parts)
                 return build(parts), True
             best = shapes
-            advice = (f"\n\nThis was a try: {told(parts)}\nSomebody looked at it and thought it was: {seen}. "
-                      f"Which parts make everybody see that it is a {name}? Draw those bigger and in the right place.")
+            advice = f"\n\nThis was a try: {told(parts)}\n" + mistaken(name, seen, noticed, wanted, shapes)
         return best, False
 
     def detail(self, name, looks, parts, seen, alive=False):
@@ -598,17 +711,38 @@ class Cartoon(shorts.Line):
         if better == list(parts):
             return parts
         shapes = build(better)
-        picture = self.draw_sheets([shapes])[0]
+        return better if self.still(name, better, seen, alive) else parts
+
+    def reshape(self, name, looks, parts, alive=False):
+        """A drawing in which the part that is least like the real thing is drawn again, if it can still be recognized."""
+        self._go_on()
+        self.box.tell(f"3. Looking again at the {name}.")
+        better = self.ask(ROLE, f"{DRAW}\n\nThis is your drawing of a {name} ({looks}):\n{told(parts)}\n\n" + RESHAPE.format(name=name),
+                          form(a_wrong=str, b_part=list(dict.fromkeys(line.split(":")[0] for line in parts)), c_line={"type": "string", "pattern": f"^{PART}$"}))
+        line = f"{better['b_part']}:{better['c_line'].partition(':')[2]}"  # The other parts are stuck to it by its name.
+        new = [line if old.split(":")[0] == better["b_part"] else old for old in parts]
+        # The first part lies on nothing, and all the others lie on something that is there before them.
+        if new == list(parts) or (new[0] == line) == (", on " in line) or not hangs_together(new) or set(drawing_faults(build(new))) - set(drawing_faults(build(parts))):
+            return parts
+        return new if self.still(name, new, name, alive) else parts
+
+    def still(self, name, parts, seen, alive):
+        """Whether a changed drawing is recognized as well as before."""
+        picture = self.draw_sheets([build(parts)], alive)[0]
         now = self.name_it(picture)
-        return better if now and (now == seen or self.same(now, name) or self.pick_it(picture, name, now)) else parts
+        return bool(now) and (now == seen or self.same(now, name) or self.pick_it(picture, name, now))
+
+    def look_at(self, picture):
+        """What somebody sees in the picture who was not told what it should be, and the parts that they noticed."""
+        seen = self.judge(picture, LOOK, form(a_parts={"type": "string", "maxLength": 120}, b_name={"type": "string", "pattern": "^[A-Za-z]+( [A-Za-z]+){0,2}$"}))
+        return seen.get("b_name", "").strip().lower(), seen.get("a_parts", "").strip()
 
     def name_it(self, picture):
-        """What somebody sees in the picture who was not told what it should be."""
-        return self.judge(picture, LOOK, form(a_parts={"type": "string", "maxLength": 120}, b_name={"type": "string", "pattern": "^[A-Za-z]+( [A-Za-z]+){0,2}$"})).get("b_name", "").strip().lower()
+        return self.look_at(picture)[0]
 
     def pick_it(self, picture, name, seen):
         """Whether it is the first choice among a few things, one of which is what it was taken for."""
-        others = [n for n in self.book.recipes if not {*n.split()} & {*name.split()}]
+        others = [n for names in self.book.shelf().values() for n in names if not {*n.split()} & {*name.split()}]
         step = len(others) // 4
         names = sorted({name, seen, *others[len(name) % step::step][:4]}, key=lambda n: n[::-1])
         question = f"This is a simple cartoon drawing of one of these: {', '.join(names)}. Which one fits best?"
@@ -711,11 +845,11 @@ class Cartoon(shorts.Line):
 
     # The tools it works with
 
-    def draw_sheets(self, drawings):
-        """Pictures of single things, to look at."""
+    def draw_sheets(self, drawings, alive=False):
+        """Pictures of single things, to look at. What is alive has the face that it will have in the film."""
         out = self.temp / "sheets"
         out.mkdir(exist_ok=True)
-        self.stage({"sheets": drawings}, out)
+        self.stage({"sheets": drawings, "alive": alive}, out)
         small = []
         for number in range(len(drawings)):  # Small pictures are looked at much faster.
             self._ffmpeg("-i", f"sheets/sheet-{number}.jpg", "-vf", "crop=1000:1000:40:390,scale=448:448", "-frames:v", 1, "-update", 1, f"sheets/small-{number}.jpg")
