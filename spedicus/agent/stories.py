@@ -1,9 +1,8 @@
 """How Spedicus writes a story that hangs together.
 
 A small model that is simply told to write a story strings sentences together: each one fits the last, and nothing fits the
-beginning. So he works the way writers do. First a plan in which every step is caused by the one before it and the end is
-known from the start, then one part at a time with the plan and everything written so far in front of him, and then he
-reads it like a stranger would. What a program can check is checked by the program.
+beginning. So he works the way writers do. First he tells what happens, in a few sentences that lead from one to the next up to
+the end, as one tells it to a friend. Then he makes scenes of that, and then he reads it like a stranger would. What a program can check is checked by the program.
 """
 import json
 import re
@@ -24,31 +23,22 @@ CRAFT = [
     "Few people, few places. Nobody new comes in after the middle.",
     "Show it: what they do, what they say, what is in their hands. Not what they feel about life in general.",
 ]
-PLAN = [  # The fields of the plan, in the order in which he thinks. The end comes before the middle, so that the middle can lead to it.
-    ("who", "the main person: a name, and who they are"),
-    ("wants", "the one thing they want in this story. Something that you could see or touch, or see happen"),
-    ("because", "why they need it now, and what happens if they do not get it"),
-    ("against", "the one thing or person that stands in the way"),
-    ("ending", "how it ends: what they do in the end, and whether they get what they wanted"),
-    ("thing", "one small object, 1 to 3 words, that they have from the start and that makes exactly this ending possible"),
-    ("start", "the beginning: where they are and what they do there, with the {thing} in their hands or close by"),
-    ("until", "the one event that makes the trouble begin"),
-    ("so", "what they do about it at once"),
-    ("but", "what goes wrong because of exactly that"),
-    ("then", "what they try next, because of that"),
-    ("worse", "how that makes it even worse, so that they nearly give up"),
-    ("sees", "what they notice about the {thing}, and what they understand now"),
-]
-EXAMPLE = {
-    "who": "Mara, a baker in a mountain village", "wants": "to bake the bread for her sister's wedding", "because": "the wedding is at noon, and she promised it",
-    "against": "a snowstorm that has cut the village off", "ending": "She rises the bread with the old starter and carries it over on her sled. The guests eat it warm.",
-    "thing": "her grandmother's jar of sour dough", "start": "Mara feeds the jar of sour dough on the shelf, as she does every night, though nobody has baked with it for years.",
-    "until": "In the morning the snow is up to the windows, and the yeast has not been delivered.", "so": "She runs to the shop for yeast.",
-    "but": "The shop is closed because of the snow, and while she is gone her oven goes out.", "then": "She burns her two kitchen chairs to get the oven hot again.",
-    "worse": "The oven is hot now, but without yeast the dough lies there as flat as a plate, and it is nine o'clock.",
-    "sees": "The jar on the shelf has pushed its own lid off. It is alive, and it can lift bread."}
-PARTS = [  # Which steps of the plan a part tells, and how much of the story it is.
-    (("start", "wants", "because"), 0.2), (("until", "so"), 0.2), (("but", "then"), 0.22), (("worse", "sees"), 0.2), (("ending",), 0.18)]
+# A story as you would tell it to a friend. He makes one like it first: told in one breath, one thing leads to the next. A plan with a
+# field for every step did not work, because each field was a new idea of its own.
+EXAMPLE = ("a baker in the snow", "Mara was a baker in a mountain village, and she had promised to bake the bread for her sister's wedding at noon. Every night she fed her grandmother's old "
+           "jar of sour dough, though nobody had baked with it for years. But in the morning the snow was up to the windows, and the yeast had not been delivered. So she ran to the shop, "
+           "but it was closed because of the snow. And while she was gone, her oven went out. So she burned her two kitchen chairs to get it hot again, but without yeast the dough stayed as "
+           "flat as a plate. Then she saw that the jar on the shelf had pushed its own lid off: it was alive, and it could lift bread. So she kneaded it into the dough, pulled the loaves "
+           "over on her sled, and the guests ate them warm.")
+# How a step of it becomes a piece of the story. Without this he copied it word for word, and nobody ever said anything.
+SCENE = """In the story of the baker, "So she ran to the shop, but it was closed because of the snow. And while she was gone, her oven went out." became this:
+Mara tied two scarves around her head and pushed the door open with her shoulder. It took her ten minutes to get across the square.
+The shop was dark. She knocked anyway, until a window opened above her.
+"No delivery today," old Tom called down. "The road is gone."
+"I only need one packet."
+"I'd give you ten if I had them."
+When she came home, the kitchen was quiet, and that was wrong. The oven always hummed. She put her hand on the door. It was cold, because nobody had been there to feed it."""
+AT_ONCE = 700  # Words that fit into one answer.
 TRIES, MOST_RULES = 3, 8
 # What he goes through when he practises: what it is about, what to look up, and something to try it on.
 LESSONS = [
@@ -102,6 +92,29 @@ def craft(home):
     return {"rules": [], "done": []}
 
 
+def whole(text):
+    """Without a last sentence that was cut off in the middle, unless there is no other."""
+    text = " ".join(text.split())
+    return (re.match(r".*[.!?][\"'\u201d]?(?= |$)", text) or [text])[0]
+
+
+def clean(text, told=""):
+    """What he wrote, without headings, what was said already, sentences that were cut off, and the notes that a small model writes to itself."""
+    known, kept = {shorts.bare(s) for s in shorts.split_script(told)}, []
+    for paragraph in re.split(r"\n+", text):
+        sentences = []
+        if re.match(r"\W*(part|scene|chapter|title|the end)\b[^.!?]*$|\s*#|\W*$|\*\*[^.!?]*\*\*$", paragraph.strip(), re.I):
+            continue
+        for sentence in shorts.split_script(whole(paragraph.split("{")[0].replace("**", ""))):
+            same = shorts.bare(sentence)
+            if same and (len(same.split()) < 5 or same not in known):
+                sentences.append(sentence)
+            known.add(same)
+        if sentences:
+            kept.append(" ".join(sentences))
+    return "\n\n".join(kept)
+
+
 def telling(word):
     return {shorts.stem(w) for w in shorts.bare(word).split() if w not in cartoon.COMMON and len(w) > 2}
 
@@ -120,70 +133,78 @@ class Teller:
         return (f"{ROLE}\n\nWhat you know about stories:\n" + "\n".join(f"- {rule}" for rule in [*CRAFT, *learned(self.box.home), *([tip] if tip else [])])
                 + ("\nWhat the user told you to keep to:\n" + "\n".join(f"- {f}" for f in wishes) if wishes else ""))
 
-    def plan(self, idea, before=""):
-        """The skeleton. Every step is there because of the one before it."""
-        text = {"type": "string", "maxLength": 200}
-        fields = {f"{'abcdefghijklm'[n]}_{name}": text for n, (name, _) in enumerate(PLAN)}
-        asks = "\n".join(f'- "{field}": {about.format(thing="thing")}' for field, (_, about) in zip(fields, PLAN))
-        shown = "\n".join(f"{field}: {EXAMPLE[name]}" for field, (name, _) in zip(fields, PLAN))
-        fault, plan = "", {}
+    def outline(self, idea, words, before=""):
+        """What happens, told in one breath. The idea comes last in the question: at the beginning of it, he had forgotten it by the end."""
+        fault, told = "", ""
         for _ in range(TRIES):
             self._go_on()
-            made = self.ask(self.role(self.tip), f"Make the plan of a story. One or two short sentences for each:\n{asks}\n\nSuch a plan, for \"a baker in the snow\":\n{shown}\n\n"
-                            f"{before}Now the plan of another story, with other people, things and events: {idea}{fault}", form(**fields), steady=False)
-            plan = {field[2:]: " ".join(value.split()) for field, value in made.items()}
-            wrong = self.holes(plan, before)
-            if not wrong:
+            told = clean(self.ask(self.role(self.tip), f"Before you write a story, you tell a friend what happens in it, in {max(7, min(14, words // 70))} or so sentences, in the past tense. "
+                                  "Who is it about, what do they want, and why? What goes wrong, what do they do about it, and what does that lead to? One thing happens because of the other, "
+                                  "it gets worse, and then something small that was there from the beginning helps. Nothing magical, unless it is asked for.\n\n"
+                                  f"You told the story of {EXAMPLE[0]} like this:\n{EXAMPLE[1]}\n\n{before}Now tell another one, with other people and other things. This is what it has to be about: "
+                                  f"{idea}{fault}", None, steady=False)).replace("\n\n", " ")
+            if not (wrong := self.astray(told, idea, before)):
                 break
-            fault = f"\nYour last plan did not hold together: {wrong} Make it again."
-        return plan
+            fault = f"\nYour last one was not good: {wrong}"
+        return told
 
-    def holes(self, plan, before=""):
-        """What a program can see is wrong with a plan, or ""."""
-        thing = telling(plan["thing"])
-        if any(shorts.bare(plan[k]) == shorts.bare(EXAMPLE[k]) for k in ("wants", "thing", "ending")):
+    def astray(self, told, idea, before=""):
+        """What a program can see is wrong with it, or ""."""
+        if "Mara" in told and "Mara" not in idea + before or shorts.bare(EXAMPLE[1])[:60] in shorts.bare(told):
             return "It copies the example."
-        for part, where in (("start", "at the beginning"), ("sees", "when they understand"),):
-            if thing and not thing & telling(plan[part]):
-                return f"The {plan['thing']} has to be seen {where}."
-        known = capitals(f"{before} " + " ".join(plan[k] for k in ("who", "wants", "because", "against", "start", "until")))
-        if late := names(" ".join(plan[k] for k in ("worse", "sees", "ending"))) - known:
+        if len(told.split()) < 60:
+            return "It is too short. Tell all of it, to the end."
+        asked = telling(idea) - telling("who that which find about story someone somebody")
+        if len(missing := [w for w in dict.fromkeys(shorts.bare(idea).split()) if telling(w) & asked - telling(told)]) * 5 > len(asked) * 2:
+            return f"It is not about this: {idea}. Nothing is said about: {', '.join(missing)}."
+        said = shorts.split_script(told)
+        if late := names(" ".join(said[-2:])) - capitals(before + " ".join(said[:-2])):
             return f"{', '.join(sorted(late))} comes out of nowhere at the end."
         return ""
 
-    def write(self, idea, plan, words, details="", before=""):
-        """Part by part. Each one sees the whole plan and everything that is written already."""
-        base = f"{before}The story: {idea}\nYour plan:\n" + "\n".join(f"{name}: {plan[name]}" for name, _ in PLAN) + (f"\nTrue details that you may use:\n{details}" if details else "")
-        story = []
-        for number, (steps, share) in enumerate(PARTS, 1):
-            self._go_on()
-            self.box.tell(f"3. Writing part {number} of {len(PARTS)}.")
-            told = "\n\n".join(story)
-            later = next((plan[s] for s in PARTS[number][0]), "") if number < len(PARTS) else ""
-            wanted = max(40, round(words * share))
-            fault = ""
-            for go in range(2):
-                made = self.ask(self.role(self.tip), base + (f"\n\nThe story so far:\n{told}\n" if told else "\n") + f"\nNow write part {number} of {len(PARTS)}, about {wanted} words. It tells only this: "
-                                + " ".join(plan[s] for s in steps)
-                                + (" It goes on right after the last sentence, and it does not repeat anything." if told else " The first sentence puts somebody somewhere, doing something.")
-                                + (f" Stop before this happens: {later}" if later else " This is the end: the last sentence is something that can be seen, not a lesson.")
-                                + " Past tense. Say why things happen. Short, plain sentences, and let people talk." + fault,
-                                form(paragraphs=rows({"type": "string", "maxLength": 700}, 1, 6)), steady=False)
-                text = "\n\n".join(" ".join(p.split()) for p in made["paragraphs"] if re.search(r"\w", p))
-                if not (wrong := self.slips(text, told, plan)):
-                    break
-                fault = f"\nYour last try was not good: {wrong}"
-            story.append(text)
-        return "\n\n".join(story)
+    def write(self, idea, outline, words, details="", before=""):
+        """In one go if it is short: written piece by piece, a small model tells the last piece all over again. A long one does
+        not fit into one answer, so there every part sees what is written already, and which part of the outline is its own."""
+        base = f"{before}The story: {idea}\nWhat happens in it:\n{outline}\n" + (f"True details that you may use:\n{details}\n" if details else "")
+        how = ("Make scenes of it, moment by moment: what they do with their hands, what they see and hear, what they say to each other, and why. Do not copy the sentences above. Past tense, short "
+               f"and plain sentences. {SCENE}\n\n")
+        if words <= AT_ONCE:
+            self.box.tell("3. Writing it.")
+            return self.draft(f"{base}\n{how}Now write the story of {idea}, the whole of it, in about {words} words and {max(4, words // 50)} or more paragraphs. The first sentence puts somebody somewhere, "
+                              "doing something. The last one is something that can be seen, not a lesson. Write only the story, without a title.", words, "", outline, before)
+        said, count, story = shorts.split_script(outline), min(8, -(-words // 450)), ""
+        for number in range(1, count + 1):
+            self.box.tell(f"3. Writing part {number} of {count}.")
+            mine, later = (" ".join(said[len(said) * n // count:len(said) * (n + 1) // count][:most]) for n, most in ((number - 1, 99), (number, 1)))
+            story += "\n\n" * bool(story) + self.draft(
+                f"{base}\n{how}" + (f"The story so far:\n{story[-6000:]}\n\n" if story else "") + f"Now write part {number} of {count}, about {words // count} words. Only this happens in it: {mine}\n"
+                + ("It goes on right after the last sentence. " if story else "The first sentence puts somebody somewhere, doing something. ")
+                + (f"Stop before this happens: {later}" if later else "This is the end. The last sentence is something that can be seen, not a lesson.") + " Write only the story, without a title.",
+                words // count, story, outline, before)
+        return story
 
-    def slips(self, text, told, plan, before=""):
-        """What does not fit what is there already, as far as a program can see it."""
-        new = names(text) - capitals(f"{before} {told} " + " ".join(plan.values()))
-        if told and new:
-            return f"{', '.join(sorted(new))} was never introduced. Use only the people who are in the story."
-        said = [s for s in shorts.split_script(text) if len(s.split()) > 5]
-        if again := next((s for s in said if s in told), None):
-            return f'"{again}" was said already.'
+    def draft(self, request, words, told, outline, before):
+        """What he writes, once more if something is wrong with it, and without what is said twice."""
+        fault, best = "", ""
+        for _ in range(2):
+            self._go_on()
+            text = clean(self.ask(self.role(self.tip), request + fault, None, steady=False), told)
+            if not (wrong := self.slips(text, words, told, outline, before)):
+                return text
+            best = max(best, text, key=len)
+            fault = f"\nYour last try was not good: {wrong}"
+        return best
+
+    def slips(self, text, words, told, outline, before=""):
+        """What does not fit, as far as a program can see it."""
+        if new := names(text) - capitals(f"{before} {told} {outline}"):
+            if told or before:
+                return f"{', '.join(sorted(new))} was never introduced. Use only the people who are in the story."
+        if len(text.split()) < words * .4:
+            return "It is far too short. Take your time, and tell it moment by moment."
+        steps = shorts.bare(outline)
+        if sum(len(s.split()) > 5 and shorts.bare(s) in steps for s in shorts.split_script(text)) > 3:
+            return "It only copies what happens. Tell it as scenes."
         return ""
 
     # What is true about it
@@ -210,7 +231,7 @@ class Teller:
 
     # Reading it
 
-    def gaps(self, story, plan=None):
+    def gaps(self, story):
         """What a stranger would not understand. He has to show the place in the story that answers each question, and a program looks
         whether that place exists. Asked "is it good?", a small model says yes to everything."""
         found = []
@@ -246,7 +267,7 @@ class Teller:
                 new = " ".join(self.ask(self.role(self.tip), "\n\n".join(f"[{k}] {p}" for k, p in enumerate(paragraphs, 1)) + f"\n\nWrite paragraph {n} again, so that this is put right: "
                                f"{fault}\nKeep everything else that happens in it, the same people, the same tense and about the same length. It has to lead to the next paragraph.",
                                form(paragraph={"type": "string", "maxLength": 1200}), steady=False)["paragraph"].split())
-                new = re.sub(r"^\[\d+\] *", "", new)
+                new = clean(re.sub(r"^\[\d+\] *", "", new), "\n\n".join(p for k, p in enumerate(paragraphs, 1) if k != n))
                 if re.search(r"\w", new) and not any(shorts.bare(new) == shorts.bare(p) for p in paragraphs):
                     paragraphs[n - 1] = new
         return "\n\n".join(paragraphs)
@@ -260,8 +281,7 @@ class Teller:
         known = self.so_far(before) if before else ""
         facts = self.details(idea)
         self.box.tell("2. Planning it.")
-        plan = self.plan(idea, known)
-        story = self.write(idea, plan, words, facts, known)
+        story = self.write(idea, self.outline(idea, words, known), words, facts, known)
         self.box.tell("4. Reading it through.")
         if faults := [*self.gaps(story)[:2], *self.late(story)[:1]]:
             story = self.repair(story, faults)
@@ -323,7 +343,7 @@ def practise(box, ask, rounds, about=""):
             teller.tip, tell, box.tell = rule, box.tell, lambda text: None
             tell(f"Round {number} of {rounds}, {name}: writing {'without' if go == 1 else 'with'} the new rule.")
             try:
-                stories.append(teller.write(idea, teller.plan(idea), 250))
+                stories.append(teller.write(idea, teller.outline(idea, 250), 250))
             finally:
                 box.tell = tell
         box.tell(f"Round {number} of {rounds}, {name}: comparing the two.")

@@ -67,7 +67,7 @@ You plan it first. Each step happens BECAUSE of the step before it, and each one
 {plan}
 - "l_lines": then the story itself, one line for each picture, step by step. "say" is a spoken sentence or two of 5 to 16 everyday words. "who" is narrator, \
 or the one person who says exactly these words.
-  Line 1 is the idea itself, and everybody knows at once where they are and what is wrong. The last line is the ending from the plan.
+  Line 1 is the idea itself, and everybody knows at once where they are and what is wrong. The last line is "k_last" from the plan.
   Say WHY you do what you do: so, but, because. If a line could be left out and nobody would miss it, leave it out.
 Everything is something that really could happen, only it goes further and further. People are you, mom, dad, grandma, a kid, a friend or your boss, and at most \
 two of them. Nobody new comes in at the end. Things do not talk, no magic, no blood, no body parts that come off, no lesson.
@@ -78,7 +78,7 @@ These are two such cartoons.
 STEPS = {
     "a_want": "what \"you\" want in this story, and why it matters",
     "b_thing": "one everyday thing, 1 to 3 words, that turns up in the middle and gives everything away in the last line",
-    "c_ending": "the last line, with that thing in it. It surprises, and then it makes sense",
+    "c_ending": "a first idea for the last line, with that thing in it. It surprises, and then it makes sense",
     "d_at_once": "what somebody else does because of the idea. Now you are in trouble",
     "e_you_try": "the simple thing that you do about it",
     "f_goes_wrong": "what goes wrong because of exactly that",
@@ -86,7 +86,8 @@ STEPS = {
     "h_seems_to_work": "why it seems to work, and who is happy about it",
     "i_gets_big": "what that leads to: ten times as much of the trouble as before",
     "j_no_way_out": "why you cannot do the same again, and what you do instead",
-    "k_answer": "what the other person does or says now, that nobody expected"}
+    "k_answer": "what the other person does or says now, that nobody expected",
+    "k_last": "the last line as it is said now, because of all of that. The thing is in it, and it shows that they knew, or that they are just like you"}
 # Two that end in different ways. After a single one, every story he made up ended like it.
 TOLD = [("you told your grandma that you can fix anything", {
     "a_want": "You want grandma to go on believing it, because you do not want to look stupid.", "b_thing": "flour",
@@ -95,6 +96,7 @@ TOLD = [("you told your grandma that you can fix anything", {
     "f_goes_wrong": "You cannot put it together, and it blows all the lights.", "g_you_hide_it": "You buy the same one new, and rub flour on it so that it looks old.",
     "h_seems_to_work": "Grandma is so proud that she tells the whole street.", "i_gets_big": "So eleven people bring their broken toasters.",
     "j_no_way_out": "You cannot buy eleven, so you ask grandma for help.", "k_answer": "She says that she can fix anything.",
+    "k_last": "She brings them all back the same day. And every one is covered in flour.",
     "l_lines": ["You told your grandma that you can fix anything.", "So now she's at your door, with her broken toaster.",
                 "You don't want to look stupid. So you take it apart on the kitchen table.", "Forty tiny screws fall out. You know where six of them go.",
                 "You plug it in anyway. Bang. Every light in the house goes out.", "So you run to the shop, and you buy her the same toaster, but new.",
@@ -103,11 +105,12 @@ TOLD = [("you told your grandma that you can fix anything", {
                 ("grandma", "Give them to me. I can fix anything."), "She brings them all back the same day. And every one is covered in flour."]}),
     ("you never wash the dishes", {
     "a_want": "You want mom to think that you are tidy, because you promised it.", "b_thing": "flower pot",
-    "c_ending": "Then grandma opens her handbag. And she takes out her own flower pot.",
+    "c_ending": "Somebody has done the same thing and brings a flower pot.",
     "d_at_once": "There is no clean plate left in the house.", "e_you_try": "You eat out of a flower pot, because that is quicker than washing up.",
     "f_goes_wrong": "Mom calls, and she will be there in ten minutes.", "g_you_hide_it": "You push all the dirty plates into the washing machine.",
     "h_seems_to_work": "The kitchen looks perfect, and mom is proud of you.", "i_gets_big": "So she invites the whole family for dinner, tonight.",
     "j_no_way_out": "You cannot open the washing machine in front of them, so you bring twelve flower pots.", "k_answer": "Nobody says a word, but grandma smiles.",
+    "k_last": "Then she opens her handbag. And she takes out her own flower pot.",
     "l_lines": ["You never wash the dishes. You always say you'll do it tomorrow.", "So now there isn't one clean plate left in the house.",
                 "Washing up takes too long. So you eat your spaghetti out of a flower pot.", "Then your phone rings. It's mom. She'll be there in ten minutes.",
                 "You can't wash all that in ten minutes. So you push every plate into the washing machine.", "The kitchen looks perfect. Mom is so proud that she hugs you.",

@@ -1,16 +1,18 @@
 import json
+import re
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 
 from spedicus.agent import stories, tools
 
-PLAN = {name: about for name, about in stories.EXAMPLE.items()}
-PLAN.update(who="Ada, a mail carrier", wants="to bring a letter to Mr. Holm", thing="an old key", ending="She opens the door with the key and he reads the letter.",
-            start="Ada sorts letters. The old key hangs around her neck.", sees="The key fits the door of the house.", worse="The house is locked and it gets dark.")
-PARTS = ["Ada wanted to bring the letter to Mr. Holm.\n\nThe old key hung around her neck.", "The bridge was closed, so she walked.", "She walked into the mud and lost her shoe.",
-         "The house was locked. Then she saw that the key fits.", "She opened the door, and Mr. Holm read the letter."]
+TOLD = ("Ada was a mail carrier, and she wanted to bring a letter to Mr. Holm, because it was forty years late. She wore an old key around her neck, which she had once found in the mail bag. "
+        "But the bridge was closed, so she walked. Because she walked through the mud, she lost a shoe. When she came to the house at last, it was locked and it got dark. Then she saw that the "
+        "key fits the door. So she opened it, and he read the letter.")
+PARTS = ["Ada wanted to bring the letter to Mr. Holm.", "The old key hung around her neck.", "The bridge was closed, so she took off her cap and walked along the river.",
+         "She stepped into the mud and it kept her shoe.", "The house was locked, and nobody answered.", "\"Is anybody there?\" she called.", "Then she looked down at the key.",
+         "She opened the door, and Mr. Holm read the letter."]
+STORY = "\n\n".join(PARTS)
 
 
 class Base(unittest.TestCase):
@@ -26,23 +28,19 @@ class Base(unittest.TestCase):
             self.asked.append(request)
             self.roles.append(role)
             made = json.loads(json.dumps(answer(request, shape)))
-            self.assertLessEqual(set(shape["required"]), set(made))
+            self.assertTrue(isinstance(made, str) if shape is None else set(shape["required"]) <= set(made))
             return made
         self.box.asker = ask
         return stories.Teller(self.box, ask)
 
-    def writer(self, plan=PLAN, gaps=None):
+    def writer(self, told=TOLD, gaps=None, text="# The Key\n\n" + STORY):
         """A model that knows this story."""
-        parts = list(PARTS)
-
         def answer(request, shape):
+            if not shape:
+                return told if "tell a friend" in request else text
             asked = shape["properties"]
-            if "a_who" in asked:
-                return {field: plan[field[2:]] for field in asked}
-            if "paragraphs" in asked:
-                return {"paragraphs": parts.pop(0).split("\n\n")}
             if "a_wants" in asked:
-                return {**dict.fromkeys(asked, PARTS[1]), "a_wants": "Ada wanted to bring the letter to Mr. Holm.", **(gaps or {})}
+                return {**dict.fromkeys(asked, PARTS[2]), "a_wants": PARTS[0], **(gaps or {})}
             if "numbers" in asked:
                 return {"numbers": [2]}
             if "paragraph" in asked:
@@ -52,43 +50,59 @@ class Base(unittest.TestCase):
 
 
 class StoryTests(Base):
-    def test_a_story_is_planned_and_then_written_in_parts(self):
-        title, story = self.writer().make("a mail carrier", 400)
-        self.assertEqual((title, story), ("The Old Key", "\n\n".join(PARTS)))
-        written = [r for r in self.asked if "Now write part" in r]
-        self.assertEqual(len(written), len(stories.PARTS))
-        self.assertIn(PARTS[1], written[2])  # Every part sees what is there already,
-        self.assertIn("Stop before this happens: " + PLAN["but"], written[1])  # and what is still to come.
-        self.assertIn("This is the end", written[4])
+    def test_a_short_story_is_told_to_a_friend_first_and_then_written_in_one_go(self):
+        self.assertEqual(self.writer().make("a mail carrier with a key", 150), ("The Old Key", STORY))
+        first, second = self.asked[:2]
+        self.assertTrue(first.endswith("a mail carrier with a key"))  # What it is about comes last, or he forgets it.
+        self.assertIn(TOLD, second)
 
-    def test_a_plan_with_a_hole_is_made_again(self):
+    def test_a_long_one_is_written_in_parts(self):
+        teller = self.teller(lambda request, shape: f"This is what happened to Ada in part {re.search(r'part (.) of', request)[1]}, and so on. " + "She walked. " * 90)
+        story = teller.write("a mail carrier", TOLD, 1300)
+        written = self.asked
+        self.assertEqual(len(written), 3)
+        self.assertIn("happened to Ada in part 1", written[1])  # Every part sees what is there already,
+        self.assertIn("Stop before this happens: But the bridge was closed", written[0])  # what is still to come,
+        self.assertIn("This is the end", written[2])
+        self.assertEqual(sum(sentence in w.split("Only this happens in it:")[1].split("\n")[0] for sentence in stories.shorts.split_script(TOLD) for w in written), 7)  # and its own piece.
+        self.assertEqual(story.count("This is what happened"), 3)
+
+    def test_what_is_said_twice_or_cut_off_is_left_out(self):
+        self.assertEqual(stories.clean("**The House**\n\nShe ran to the old house. The door was\nThe radio was silent. {\"reasons\": 1}\n\n---\nShe ran to the old house. It was dark.", "The radio was silent."),
+                         "She ran to the old house.\n\nThe radio was silent.\n\nIt was dark.")  # Four words may come back.
+        self.assertEqual(stories.whole("She ran. The door was"), "She ran.")
+
+    def test_a_telling_with_a_hole_is_made_again(self):
         teller = self.writer()
-        self.assertEqual(teller.holes(PLAN), "")
-        self.assertIn("copies the example", teller.holes(stories.EXAMPLE))
-        self.assertIn("key has to be seen at the beginning", teller.holes({**PLAN, "start": "Ada sorts letters."}))
-        self.assertIn("Bruno comes out of nowhere", teller.holes({**PLAN, "worse": "It gets dark, and Bruno laughs."}))
-        self.assertEqual(teller.holes({**PLAN, "worse": "It gets dark, and Bruno laughs."}, "People: Bruno, her dog"), "")
+        self.assertEqual(teller.astray(TOLD, "a mail carrier with an old key"), "")
+        self.assertIn("copies the example", teller.astray(stories.EXAMPLE[1], "a baker in the snow"))
+        self.assertIn("Nothing is said about: bottle", teller.astray(TOLD, "somebody who finds a bottle"))
+        self.assertIn("Bruno comes out of nowhere", teller.astray(TOLD + " And then came Bruno.", "a mail carrier"))
+        self.assertEqual(teller.astray(TOLD + " And then came Bruno.", "a mail carrier", "People: Bruno, her dog"), "")
+        self.writer(told="Too short.").outline("a mail carrier", 300)
+        self.assertIn("Tell all of it", self.asked[-1])
 
     def test_somebody_new_and_repetitions_are_noticed(self):
         teller = self.writer()
-        self.assertIn("Bruno was never introduced", teller.slips("Then she saw Bruno at the door.", PARTS[0], PLAN))
-        self.assertIn("was said already", teller.slips("Ada wanted to bring the letter to Mr. Holm.", PARTS[0], PLAN))
-        self.assertEqual(teller.slips("On Monday she saw Ada.", PARTS[0], PLAN), "")
+        self.assertIn("Bruno was never introduced", teller.slips("Then she saw Bruno at the door.", 5, STORY, TOLD))
+        self.assertEqual(teller.slips("On Monday she saw Ada.", 5, STORY, TOLD), "")
+        self.assertIn("too short", teller.slips("On Monday she saw Ada.", 100, STORY, TOLD))
+        self.assertIn("only copies", teller.slips(TOLD, 60, "", TOLD))
         self.assertEqual(teller.late("One came. Two came. Three came. Four came. And then came Bruno."), ["Bruno turns up near the end and was never introduced."])
 
     def test_what_is_not_told_is_put_right(self):
         teller = self.writer(gaps={"b_why": "NOT TOLD", "d_cause": "Because the moon fell into the sea."})  # The second is no sentence of the story.
-        story = teller.make("a mail carrier", 400)[1]
+        story = teller.make("a mail carrier", 150)[1]
         self.assertIn("because it was his", story)
         fixed = [r for r in self.asked if "Something is wrong with this story" in r]
         self.assertIn("why they need it", fixed[0])
         self.assertIn("why it goes wrong", fixed[1])
 
     def test_a_story_that_is_there_already_is_changed_only_where_it_must_be(self):
-        text = "The Key\n\n" + "\n\n".join(PARTS)
+        text = "The Key\n\n" + STORY
         title, story, found = self.writer().mend(text, "she should be happier")
         self.assertEqual((title, found), ("The Key", ["she should be happier"]))
-        self.assertTrue(story.startswith(PARTS[0].split("\n\n")[0]) and story.endswith(PARTS[-1]))
+        self.assertTrue(story.startswith(PARTS[0]) and story.endswith(PARTS[-1]))
         self.assertEqual(self.writer().mend(text)[2], [])  # Nothing to do is an answer, too.
         self.assertEqual(stories.body("No title here.\nMore."), "No title here.\nMore.")
 
@@ -97,35 +111,32 @@ class StoryTests(Base):
         worked, text = self.box.run("write_story", {"idea": "a mail carrier"})
         self.assertTrue(worked, text)
         self.assertIn("do not repeat it", text)
-        self.assertEqual(self.box.said, ["**The Old Key**\n\n" + "\n\n".join(PARTS)])
+        self.assertEqual(self.box.said, ["**The Old Key**\n\n" + STORY])
         saved = self.box.folder / "The Old Key.txt"
         self.assertTrue(saved.read_text(encoding="utf-8").startswith("The Old Key\n\nAda wanted"))
 
     def test_the_next_chapter_knows_the_first(self):
         first = self.writer()
         known = first.ask
-        later = lambda request, shape: {"a_people": ["Ada, a mail carrier"], "b_happened": ["She found him.", "He read it."], "c_now": "In his house.", "d_open": "Who wrote it?"} \
+        later = lambda request, shape: known("", request, None) if not shape else {"a_people": ["Ada, a mail carrier"], "b_happened": ["She found him.", "He read it."], "c_now": "In his house.", "d_open": "Who wrote it?"} \
             if "a_people" in shape["properties"] else known("", request, shape)
         teller = self.teller(later)
-        teller.make("she goes home", 400, "\n\n".join(PARTS))
-        self.assertTrue(any("Not settled yet: Who wrote it?" in r and "Now write part 1" in r for r in self.asked))
+        teller.make("she goes home with her letter", 150, STORY)
+        self.assertTrue(any("Not settled yet: Who wrote it?" in r and "Now write the story of" in r for r in self.asked))
 
     def test_he_keeps_a_rule_only_if_it_helped(self):
         for good in (True, False):
             answers = iter(["B", "A"] if good else ["A", "A"])
             write = self.writer()
-            inner, parts = write.ask, []
+            inner = write.ask
 
             def answer(request, shape):
+                if not shape:
+                    return inner("", request, shape)
                 asked = shape["properties"]
                 if "rule" in asked:
                     return {"rule": "Every try fails because of the try before it." if good else "Use big words."}
-                if "c_better" in asked:
-                    return {"a_flaw_of_a": "", "b_flaw_of_b": "", "c_better": "A" if (next(answers) == "B") else "B"}
-                if "paragraphs" in asked:
-                    parts.append(1)
-                    return {"paragraphs": [f"Part {len(parts)} happened to Ada."]}
-                return inner("", request, shape)
+                return {"a_flaw_of_a": "", "b_flaw_of_b": "", "c_better": "A" if (next(answers) == "B") else "B"}
             self.teller(answer)
             text = stories.practise(self.box, self.box.asker, 1)
             self.assertIn("so it is kept" if good else "not kept", text)

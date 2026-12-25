@@ -114,7 +114,7 @@ def slug(text):
 
 def split_script(text):
     """The user's own words, cut into lines at the ends of sentences and never changed."""
-    pieces = re.split(r"(?<=[.!?\u2026])\s+|\n+", text.strip())
+    pieces = re.split(r"(?<=[.!?\u2026])(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)\s+|\n+", text.strip())
     return [p.strip() for p in pieces if re.search(r"\w", p)]
 
 
