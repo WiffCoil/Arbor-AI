@@ -33,8 +33,10 @@ from pathlib import Path
 
 from . import savefile
 
-NEWS = "https://api.github.com/repos/WiffCoil/Arbor-AI/commits?sha=main&per_page=100"
-ZIP = "https://codeload.github.com/WiffCoil/Arbor-AI/zip/"
+# The project got a new name on GitHub. Where the new one is not known yet, the old one is asked.
+NAMES = ("Spedicus-AI", "Arbor-AI")
+NEWS = "https://api.github.com/repos/WiffCoil/{}/commits?sha=main&per_page=100"
+ZIP = "https://codeload.github.com/WiffCoil/{}/zip/"
 HERE = Path(__file__).resolve().parents[2]
 RESTART, NOT_ITS_FAULT, TRIES, DAY = 75, 76, 3, 24 * 3600
 MAX_ZIP, MAX_PROGRAM, MAX_FILES = 100_000_000, 400_000_000, 5000
@@ -226,7 +228,17 @@ def started():
 # Getting a new version
 
 def _get(address, most):
-    """Fetch something from GitHub. Nothing about the user is sent."""
+    """Fetch something from GitHub, by the first name of the project that it knows."""
+    for name in NAMES:
+        try:
+            return _fetch(address.format(name), most)
+        except UpdateError as exc:
+            if name == NAMES[-1] or getattr(exc.__cause__, "code", 0) != 404:
+                raise
+
+
+def _fetch(address, most):
+    """Nothing about the user is sent."""
     request = urllib.request.Request(address, headers={"User-Agent": "Spedicus"})
     try:
         with urllib.request.urlopen(request, timeout=30) as reply:

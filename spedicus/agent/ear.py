@@ -23,6 +23,8 @@ class EarError(Exception):
 
 class Ear:
     worker = Path(__file__).with_name("ear_worker.py")
+    needs = ("ear", "ear-model")  # Add-ons. The first one holds the Python packages.
+    does = "listening"
 
     def __init__(self, box):
         self.box, self.program, self.said = box, None, None
@@ -32,13 +34,12 @@ class Ear:
         if self.program and self.program.poll() is None:
             return
         try:
-            tools = addons.get(self.box.home, "ear", self.stopping, self.box.online)
-            model = addons.get(self.box.home, "ear-model", self.stopping, self.box.online)
+            parts = [addons.get(self.box.home, name, self.stopping, self.box.online) for name in self.needs]
         except addons.AddonError as exc:
             raise EarError(str(exc)) from exc
         self.notes = tempfile.TemporaryFile()
         self.program = subprocess.Popen(
-            [addons._python(tools), "-X", "utf8", self.worker, tools, model], stdin=subprocess.PIPE,
+            [addons._python(parts[0]), "-X", "utf8", self.worker, *parts], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=self.notes, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW if addons.WINDOWS else 0)
         self.said = queue.Queue()
 
@@ -54,12 +55,12 @@ class Ear:
             line = self.said.get(timeout=seconds)
         except queue.Empty:
             self._end()
-            raise EarError(f"The listening program did not answer in {seconds} seconds.") from None
+            raise EarError(f"The {self.does} program did not answer in {seconds} seconds.") from None
         if line is None:
             self.notes.seek(0)
             why = self.notes.read().decode("utf-8", "replace").strip()[-300:]
             self._end()
-            raise EarError(f"The listening program stopped. It said: {why or 'nothing'}")
+            raise EarError(f"The {self.does} program stopped. It said: {why or 'nothing'}")
         answer = json.loads(line)
         if "error" in answer:
             raise EarError(answer["error"])

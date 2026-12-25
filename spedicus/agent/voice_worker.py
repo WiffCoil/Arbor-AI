@@ -29,19 +29,30 @@ def pauses(sound, rate, np):
     return found
 
 
-def main(addon, job, out):
-    addon, job, out = (str(Path(p).resolve()) for p in (addon, job, out))
+def load(addon):
+    addon = str(Path(addon).resolve())
     sys.path.insert(0, addon)
     import espeakng_loader
-    import numpy as np
     from kokoro_onnx import Kokoro
     from phonemizer.backend.espeak.api import EspeakAPI
-    job = json.loads(Path(job).read_text(encoding="utf-8"))
     # On Windows, espeak-ng cannot read a path with an accent in it, such as the folder of somebody called José.
     # So the work happens inside the folder with its data, and it is told to look right here.
     os.chdir(Path(espeakng_loader.get_data_path()).parent)
     EspeakAPI._data_path_argument = staticmethod(lambda *_: b".")
-    kokoro = Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
+    return Kokoro(str(Path(addon) / "kokoro-v1.0.int8.onnx"), str(Path(addon) / "voices-v1.0.bin"))
+
+
+def save(file, sound, rate, np):
+    with wave.open(str(file), "wb") as out:
+        out.setnchannels(1), out.setsampwidth(2), out.setframerate(rate)
+        out.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def main(addon, job, out):
+    job, out = (Path(p).resolve() for p in (job, out))
+    kokoro = load(addon)
+    import numpy as np
+    job = json.loads(job.read_text(encoding="utf-8"))
     voices = [v for v in kokoro.get_voices() if v[0] in LANGUAGES]
     cast = []
     for name, pitch in job.get("cast") or [(job["voice"], 1)] * len(job["lines"]):
@@ -59,9 +70,7 @@ def main(addon, job, out):
         if not len(loud):
             sys.exit(f"Nothing could be spoken for: {line}")
         sound = sound[max(0, loud[0] - rate // 50):loud[-1] + rate // 20]
-        with wave.open(str(Path(out) / f"{number}.wav"), "wb") as file:
-            file.setnchannels(1), file.setsampwidth(2), file.setframerate(rate)
-            file.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+        save(out / f"{number}.wav", sound, rate, np)
         done.append({"lasts": len(sound) / rate, "pauses": pauses(sound, rate, np)})
     print(json.dumps(done))
 

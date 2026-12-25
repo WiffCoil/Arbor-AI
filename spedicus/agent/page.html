@@ -94,7 +94,7 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 #pages{overflow-y:auto;padding:4px 24px 24px 12px}#settings h3{font-size:1.05rem;margin:20px 0 6px}#settings section>h3:first-child{margin-top:4px}
 #settings p{margin:4px 0 10px;color:var(--dim);font-size:.9rem}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:8px 18px;flex-wrap:wrap}
 #settings label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text)}#settings input{width:auto;margin:0;accent-color:var(--leaf)}
-#manner label,#level label{align-items:start;flex-basis:100%}#manner input,#level input{margin-top:5px}#manner span,#level span{color:var(--dim)}#manner b,#level b{display:block;font:600 1rem var(--name);color:var(--text)}
+#manner label,#level label,#voices label{align-items:start;flex-basis:100%}#voices label span{flex:1}#manner input,#level input,#voices input{margin-top:5px}#manner span,#level span,#voices span{color:var(--dim)}#manner b,#level b,#voices b{display:block;font:600 1rem var(--name);color:var(--text)}
 #colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}#colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:.88rem;text-align:left}#colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
 .dot{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid var(--line)}#mix{margin-top:12px!important}#hue{flex:1}
 #settings #version,#settings #saved{color:var(--text)}#version b{display:block;color:var(--bad);font-weight:600}#news{margin:0 0 10px;padding-left:20px;font-size:.9rem}#news:empty{display:none}#newer{padding:5px 14px}
@@ -167,7 +167,7 @@ paint();day.onchange=paint;
 <div id="tabs" role="tablist" aria-label="Settings"></div><div id="pages"><section data-tab="Look"><h3>Light or dark</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <h3>Text size</h3><fieldset id="size"><legend hidden>Text size</legend><label><input type="radio" name="size" value="14">Small</label><label><input type="radio" name="size" value="16">Normal</label><label><input type="radio" name="size" value="18">Large</label><label><input type="radio" name="size" value="20">Very large</label></fieldset><h3>Colors</h3><div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
-</section><section data-tab="Personality"><h3>How much of himself he shows when you talk</h3><fieldset id="manner"><legend hidden>Personality</legend><label><input type="radio" name="manner" value="plain"><span><b>Plain</b>Short answers, no jokes.</span></label><label><input type="radio" name="manner" value="himself"><span><b>Himself</b>Opinions, jokes and a good listener. Work comes first.</span></label><label><input type="radio" name="manner" value="extra"><span><b>Full strength</b>More mischief, more drama.</span></label></fieldset><p>It counts from your next message. Real work goes the same way with each of them: he does it and says plainly what happened.</p></section><section data-tab="Graphics card"><h3>Graphics card</h3>
+</section><section data-tab="Personality"><h3>How much of himself he shows when you talk</h3><fieldset id="manner"><legend hidden>Personality</legend><label><input type="radio" name="manner" value="plain"><span><b>Plain</b>Short answers, no jokes.</span></label><label><input type="radio" name="manner" value="himself"><span><b>Himself</b>Opinions, jokes and a good listener. Work comes first.</span></label><label><input type="radio" name="manner" value="extra"><span><b>Full strength</b>More mischief, more drama.</span></label></fieldset><p>It counts from your next message. Real work goes the same way with each of them: he does it and says plainly what happened.</p><h3>His voice when you talk</h3><fieldset id="voices"><legend hidden>Voice</legend></fieldset><p>The voices are made on this PC and nothing is sent anywhere. The first time, 170 MB are downloaded: see Downloads.</p></section><section data-tab="Graphics card"><h3>Graphics card</h3>
 <p id="card" role="status">Looking at the card…</p><div id="gauge" hidden></div>
 <h3>How much Spedicus may use</h3><fieldset id="level"><legend hidden>How much of the graphics card</legend></fieldset>
 <p>It always leaves part of the card free for your screen and other programs. If a game is open, Spedicus uses a smaller model or stays off the card. While it answers, the card can be fully busy for a few seconds with every choice.</p>
@@ -301,7 +301,7 @@ function line_up(text){const low=near();requestAnimationFrame(()=>low&&end());qu
 $('next').children[2].onclick=()=>{$('prompt').value=queued;line_up('');grow();$('prompt').focus()};$('next').children[3].onclick=()=>line_up('');
 async function send(){const text=$('prompt').value.trim();if(!text)return;if(answering&&!talking){line_up(queued?queued+'\n'+text:text);$('prompt').value='';return grow()}if(locked)return;$('rate')?.remove();
   $('prompt').value='';grow();user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
-  try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret});
+  try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret,aloud:talking});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
   }catch(err){handle({type:'error',text:err.message})}
@@ -498,7 +498,7 @@ function photo(path){const i=document.createElement('img'),a=document.createElem
 function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
   else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text})}}
 function show_all(s){log.textContent='';bubble=thought=tool=group=null;shown_now=s.messages;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');if(!s.messages.length&&!s.private)home();else end();status(s)}
-function status(s){shown_now=s.messages;tube(s.youtube);const c=s.chats.find(c=>c.id==s.chat);$('name').textContent=s.private?'Private chat':c?.title??'';for(const r of $('manner').querySelectorAll('input')){r.checked=r.value==s.manner;r.onchange=()=>post('/api/manner',{manner:r.value}).catch(oops)}$('more').hidden=!s.messages.length&&!s.private;$('rename').hidden=!s.chat||s.private;$('export').hidden=!s.messages.length;secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
+function status(s){shown_now=s.messages;voices(s.voices);tube(s.youtube);const c=s.chats.find(c=>c.id==s.chat);$('name').textContent=s.private?'Private chat':c?.title??'';for(const r of $('manner').querySelectorAll('input')){r.checked=r.value==s.manner;r.onchange=()=>post('/api/manner',{manner:r.value}).catch(oops)}$('more').hidden=!s.messages.length&&!s.private;$('rename').hidden=!s.chat||s.private;$('export').hidden=!s.messages.length;secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
   $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'Ask, or tell him what to make';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
   $('info').replaceChildren(...[[s.model],[s.speed&&Math.max(1,Math.round(s.speed*.75))+' words a second'],[s.on_card===true?'on the graphics card':s.on_card===false?'not fully on the graphics card (slow, see Settings)':'',s.on_card===false],[s.online?'':'internet off'],[s.folder.split(/[\\/]/).pop(),false,s.folder]].filter(x=>x[0]).map(([x,slow,full])=>{const e=el('span',slow?'slow':'',x);if(full)e.title=full;return e}))}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
@@ -507,8 +507,19 @@ const mouth=window.speechSynthesis,lang=navigator.language||'en-US';
 let talking=false,mic=null,unsaid='',saying=0,quietly=()=>{},mute=false;
 function talk_label(text){$('talkto').innerHTML=icon('mic')+' ';$('talkto').append(el('span',talking?'':'word',text));$('talkto').setAttribute('aria-pressed',talking)}
 function hearing(text,bad){$('hearing').hidden=!text;$('heard').textContent=text||'';$('hearing').classList.toggle('bad',!!bad)}
-function hush(){unsaid='';saying=0;mouth?.cancel();quietly()}
-function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').trim();
+function hush(){unsaid='';saying=0;turn++;playing?.pause();playing?.over?.();mouth?.cancel();quietly()}
+// His own voices are made on this PC, sentence by sentence; see mouth.py. The browser's voice is there if they do not work.
+let own=false,turn=0,line=Promise.resolve(),playing=null,choices={};const chosen=()=>localStorage.voice=='browser'||choices[localStorage.voice]?localStorage.voice:'willow';
+async function voiced(text,voice){const r=await post('/api/say',{text,voice});return r.headers.get('Content-Type').startsWith('audio')?r.blob():null}
+const play=sound=>new Promise((done,fail)=>{const a=playing=new Audio(URL.createObjectURL(sound));a.over=()=>{URL.revokeObjectURL(a.src);if(playing==a)playing=null;done()};a.onended=a.over;a.onerror=()=>fail(Error('The sound could not be played.'));a.play().catch(e=>e.name=='AbortError'?a.over():fail(e))});
+function say(text){const mine=turn,sound=voiced(text,chosen());sound.catch(()=>{});saying++;
+  line=line.then(async()=>{if(mine!=turn)return;try{const s=await sound;if(mine!=turn)return;talk_label('Speaking… (end)');hearing('Speaking. He listens again when he is done.');if(s)await play(s)}
+    catch(e){if(mine!=turn)return;if(own){own=false;add('div','note','His own voice did not work, so the browser speaks for him now. '+e.message)}utter(text)}
+    if(mine==turn&&saying&&!--saying)quietly()})}
+function voices(all){if(!all||$('voices').childElementCount>1)return;choices=all;
+  for(const [name,[title,about]] of [...Object.entries(all),['browser',['Browser','The voice of this browser. Needs no download.']]]){const l=el('label'),i=el('input'),s=el('span');i.type='radio';i.name='voice';i.value=name;i.checked=name==chosen();i.onchange=()=>{localStorage.voice=name;own=talking&&name!='browser'};
+    s.append(el('b','',title),about);l.append(i,s);if(name!='browser'){const b=button('Hear it',async()=>{b.disabled=true;b.textContent='One moment…';watch();try{hush();await play(await voiced('Hmm, okay. So this is me. I could talk to you like this all day... if you let me.',name))}catch(e){oops(e)}b.disabled=false;b.textContent='Hear it'});l.append(b)}$('voices').append(l)}}
+function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim();if(own&&/[\p{L}\p{N}]/u.test(text))return say(text);
   if(!mouth||mute||!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
   const voices=mouth.getVoices().filter(v=>v.lang.slice(0,2)==lang.slice(0,2));u.voice=voices.find(v=>v.localService&&v.default)||voices.find(v=>v.localService)||voices[0]||null;
   let begun=false;const over=()=>{if(u.over)return;u.over=true;if(saying&&!--saying)quietly()};saying++;u.onstart=()=>{begun=true};u.onend=over;
@@ -557,6 +568,7 @@ async function start_talk(){if(locked)return;if(!navigator.mediaDevices)return a
   try{await open_mic(localStorage.mic)}catch(e){return no_mic(e)}
   hearing('Getting his ears ready. The first time this is a download of 670 MB: see Downloads.');watch();
   await hear(new ArrayBuffer(0));let silent=0;
+  own=chosen()!='browser';if(own&&talking){hearing('Getting his voice ready. The first time this is a download of 170 MB: see Downloads.');await voiced('',chosen()).catch(e=>{own=false;add('div','note','His own voice is not ready, so the browser speaks for him. '+e.message)})}
   while(talking){if(swap){await swap;swap=null;silent=0;if(!talking)break}talk_label('Listening… (end)');hearing('Listening. Say something.');const sound=await record();if(!talking)break;
     let words='';if(sound){hearing('Writing it down…');words=await hear(sound)}if(!talking)break;
     if(!words){if(++silent==3){end_talk();add('div','note','I did not hear any words, so I stopped listening. Click Talk to try again. The bar above the message box moves when a microphone hears you, and next to it you can choose another one.')}continue}
