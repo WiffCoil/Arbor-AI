@@ -149,7 +149,36 @@ class LikenessTests(Base):
         page = '<html><meta content="/z.jpg" property="og:image"></html>'
         with mock.patch.object(web, "search", lambda q: ("Bing", [("Cats", "https://c.test", ""), ("Zorb balls", "https://z.test/a", "")])), \
                 mock.patch.object(web, "fetch", lambda url: (url, "text/html", page)), mock.patch.object(web, "download", lambda url, kinds: url.encode()):
-            self.assertEqual(likeness._anywhere("zorb", ""), ("Zorb balls", "https://z.test/z.jpg", "https://z.test/a"))
+            self.assertEqual(list(likeness._anywhere("zorb", "")), [("Zorb balls", "https://z.test/z.jpg", "https://z.test/a")])
+
+    def test_one_broken_site_is_not_the_end(self):
+        def one(**more):
+            return 'm="' + json.dumps(more).replace('"', "&quot;") + '"'
+        page = " ".join([one(t="Something else", murl="https://p.test/0.jpg", turl="https://s.test/0", purl="https://x.test/0"),
+                         one(t="Zorb of a stranger", murl="https://p.test/1.jpg", turl="https://ts1.explicit.bing.net/1", purl="https://x.test/1"),
+                         one(t="Zorb team", murl="https://p.test/2.jpg", turl="https://s.test/2", purl="https://x.test/2"),
+                         one(t="A zorb", murl="https://p.test/3.jpg", turl="https://s.test/3", purl="https://x.test/3")])
+        asked = []
+
+        def fetch(url):
+            if "bing.com/images" not in url:
+                raise web.WebError("The site answered with error 500.")
+            return url, "text/html", page
+
+        def download(url, kinds):
+            asked.append(url)
+            if url == "https://p.test/2.jpg":
+                raise web.WebError("It is gone.")
+            return url.encode()
+        self.box.judge = lambda picture, question, shape: {"a_real_person": False, "b_looks": "a ball", "c_several": b"/2" in picture}
+        with mock.patch.object(web, "fetch", fetch), mock.patch.object(web, "download", download):
+            self.assertEqual(likeness.find(self.box, "zorb")[:3], (b"https://p.test/3.jpg", "A zorb", "https://x.test/3"))
+            self.assertEqual(asked, ["https://p.test/2.jpg", "https://s.test/2", "https://p.test/3.jpg"])  # The small copy, then one that shows it alone.
+            page = page.split(" m=")[0] + ' m=' + page.split(" m=")[2]
+            self.assertEqual(likeness.find(self.box, "zorb")[1], "Zorb team")  # Better than none.
+            self.box.judge = lambda picture, question, shape: {"a_real_person": True, "b_looks": "", "c_several": False}
+            with self.assertRaisesRegex(likeness.LikenessError, "real person"):
+                likeness.find(self.box, "zorb")
 
     def test_another_search_answers_if_the_first_does_not(self):
         feed = "<rss><item><title>Levi &amp;amp; co</title><link>https://a.test/?a=1&amp;b=2</link><description>Who &lt;b&gt;he&lt;/b&gt; is</description></item></rss>"

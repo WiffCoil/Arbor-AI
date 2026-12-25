@@ -2,8 +2,8 @@
 
 A small model does not know most characters, and the picture model knows even fewer names. So a real picture is looked up and
 the picture model gets it to look at, with a description in words. Characters from anime, manga and games come from MyAnimeList
-(through Jikan, its free public reader), everything else from Wikipedia, and what neither knows from the first pages that a
-search finds.
+(through Jikan, its free public reader), everything else from Wikipedia, and what neither knows from a picture search and the
+first pages that a search finds. Any site can be down or refuse, so each place offers several and the first good one is taken.
 """
 import html
 import json
@@ -18,13 +18,17 @@ WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&format=json&genera
 KINDS = ("image/jpeg", "image/png", "image/webp")
 # How Wikipedia writes about people who are alive or were.
 PERSON = re.compile(r"\bborn\b[^)]{0,60}\d{4}|\(\s*(c\. )?\d{3,4}\s*[–-]\s*(c\. )?\d{2,4}\s*\)|\d{4}\s*[–-]\s*(\d{1,2} \w+ |\w+ \d{1,2}, )\d{4}\)")
+PICTURES = "https://www.bing.com/images/search?adlt=strict&form=HDRSC2&q="
+TRIES = 8  # Pictures to download, at most.
+LOOKS = 3  # Pictures to look at, at most.
 SMALL = {"the", "of", "from", "in", "a", "an", "and", "on", "to", "no"}
-LOOK = {"type": "object", "additionalProperties": False, "required": ["a_real_person", "b_looks"], "properties": {
-    "a_real_person": {"type": "boolean"}, "b_looks": {"type": "string", "maxLength": 420}}}
+LOOK = {"type": "object", "additionalProperties": False, "required": ["a_real_person", "b_looks", "c_several"], "properties": {
+    "a_real_person": {"type": "boolean"}, "b_looks": {"type": "string", "maxLength": 420}, "c_several": {"type": "boolean"}}}
 QUESTION = """This picture was found online for: {}.
 - "a_real_person": true only if it is a photo of a real human being. A drawing, a character, an animal, a thing or a place is false.
 - "b_looks": describe what can be seen of it, for a painter who cannot see the picture, in at most 50 words: hair and its color, eyes, face, \
-clothes and their colors, what it carries. For a thing or place: its form, colors and parts. No names, no story, nothing about the background."""
+clothes and their colors, what it carries. For a thing or place: its form, colors and parts. No names, no story, nothing about the background.
+- "c_several": true if it shows a group or several different characters, false if it shows one."""
 NAMED = {"type": "object", "additionalProperties": False, "required": ["a_shows", "b_title", "c_name"], "properties": {
     "a_shows": {"type": "string", "maxLength": 80}, "b_title": {"type": "string", "maxLength": 60}, "c_name": {"type": "string", "maxLength": 60}}}
 WHO = """A picture is described like this: "{}"
@@ -55,7 +59,7 @@ def words(text):
 
 
 def _anime(name, source):
-    """(title, address of the picture, address of the page) of a character, or None."""
+    """Gives (title, address of the picture, address of the page) of each character that fits."""
     found = json.loads(web.patient_fetch(f"{JIKAN}?q={quote_plus(name)}&order_by=favorites&sort=desc&limit=5")[2]).get("data") or []
     for one in found:
         known = words(" ".join([one.get("name") or "", *(one.get("nicknames") or [])]))
@@ -68,8 +72,7 @@ def _anime(name, source):
                 continue
         address = ((one.get("images") or {}).get("jpg") or {}).get("image_url") or ""
         if address and "questionmark" not in address:
-            return one["name"], address, one.get("url") or ""
-    return None
+            yield one["name"], address, one.get("url") or ""
 
 
 def _wikipedia(name, source, draw=True):
@@ -81,8 +84,20 @@ def _wikipedia(name, source, draw=True):
         if draw and (PERSON.search(page.get("description") or "") or PERSON.search((page.get("extract") or "")[:300])):
             raise LikenessError(f"{page['title']} is a real person. Spedicus does not make made-up pictures from photos of real people. "
                                 "Describe somebody in words instead.")
-        return page["title"], picture, "https://en.wikipedia.org/wiki/" + quote(page["title"].replace(" ", "_"))
-    return None
+        yield page["title"], picture, "https://en.wikipedia.org/wiki/" + quote(page["title"].replace(" ", "_"))
+
+
+def _pictures(name, source):
+    """A search for pictures, with its filter for adult ones on. Each is tried where it is, and then as the small copy that the search has."""
+    page = web.patient_fetch(PICTURES + quote_plus(f"{name} {source}".strip()))[2]
+    for found in re.findall(r'\bm="(\{&quot;[^"]*\})"', page)[:20]:
+        one = json.loads(html.unescape(found))
+        title, small = html.unescape(one.get("t") or ""), one.get("turl") or ""
+        if not words(name) & words(title) or "explicit" in small or "//storage.googleapis.com/" in one.get("purl", ""):  # Those pages are advertising.
+            continue
+        for address in (one.get("murl"), small):
+            if address:
+                yield title, address, one.get("purl") or ""
 
 
 def _anywhere(name, source):
@@ -92,15 +107,12 @@ def _anywhere(name, source):
             continue
         try:
             page = web.fetch(address)[2]
-            tag = re.search(r"<meta[^>]+(?:property|name)=[\"'](?:og:image|twitter:image)[\"'][^>]*>", page, re.I)
-            shown = tag and re.search(r"content=[\"']([^\"']+)", tag[0], re.I)
-            if shown:
-                shown = urljoin(address, html.unescape(shown[1]))
-                web.download(shown, KINDS)
-                return title, shown, address
         except web.WebError:
             continue  # The next page.
-    return None
+        tag = re.search(r"<meta[^>]+(?:property|name)=[\"'](?:og:image|twitter:image)[\"'][^>]*>", page, re.I)
+        shown = tag and re.search(r"content=[\"']([^\"']+)", tag[0], re.I)
+        if shown:
+            yield title, urljoin(address, html.unescape(shown[1])), address
 
 
 def find(box, name, source="", draw=True):
@@ -114,22 +126,41 @@ def find(box, name, source="", draw=True):
     if not words(name):
         raise LikenessError("Say who or what to look up.")
     box.tell(f"Looking up online what {name} looks like.")
-    trouble = []
-    for place, ask in (("MyAnimeList", _anime), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("A search", _anywhere)):
+    trouble, tries, seen, spare, people = [], 0, set(), None, False
+    for place, ask in (("MyAnimeList", _anime), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("Picture search", _pictures), ("Search", _anywhere)):
+        if tries >= TRIES:
+            break
         try:
-            got = ask(name, source)
-            if got:
-                title, address, page = got
-                picture = web.download(address, KINDS)
-                break
+            for title, address, page in ask(name, source):
+                if box.stopping.is_set():
+                    raise RuntimeError("Stopped by the user.")
+                if tries >= TRIES:
+                    break
+                if (title, page) in seen:  # It has this one, only not as the small copy.
+                    continue
+                tries += 1
+                try:
+                    picture = web.download(address, KINDS)
+                except web.WebError as exc:
+                    trouble.append(f"{place}: {exc}")
+                    continue
+                seen.add((title, page))
+                if not (draw and box.judge):
+                    return picture, title, page, ""
+                look = box.judge(picture, QUESTION.format(f"{title}, {source}".strip(", ")), LOOK)
+                looks = " ".join(str(look.get("b_looks") or "").split())  # Empty if this model cannot see.
+                if look.get("a_real_person"):
+                    people = True
+                elif not look.get("c_several"):
+                    return picture, title, page, looks
+                else:
+                    spare = spare or (picture, title, page, looks)
+                if len(seen) == LOOKS:
+                    tries = TRIES
         except (web.WebError, ValueError, KeyError, TypeError) as exc:
             trouble.append(f"{place}: {exc}")
-    else:
-        raise LikenessError(f"No picture of {name} was found online. " + (" ".join(trouble) or "Check the spelling, or say what it is from."))
-    looks = ""
-    if draw and box.judge:
-        seen = box.judge(picture, QUESTION.format(f"{title}, {source}".strip(", ")), LOOK)
-        if seen.get("a_real_person"):
-            raise LikenessError(f"The picture found for {name} is a photo of a real person. Spedicus does not make made-up pictures from those.")
-        looks = " ".join(str(seen.get("b_looks") or "").split())  # Empty if this model cannot see.
-    return picture, title, page, looks
+    if spare:
+        return spare
+    if people:
+        raise LikenessError(f"The pictures found for {name} are photos of a real person. Spedicus does not make made-up pictures from those.")
+    raise LikenessError(f"No picture of {name} was found online. " + (" ".join(dict.fromkeys(trouble)) or "Check the spelling, or say what it is from."))

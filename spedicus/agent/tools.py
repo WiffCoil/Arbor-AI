@@ -386,7 +386,7 @@ class Toolbox:
                 f"Story: {' '.join(l['say'] for l in made['lines'])}\n" + "\n".join(f"Tell the user: {note}" for note in film.notes))
 
     def make_picture(self, prompt, shape="square", file_name="", look_up="", look_up_from=""):
-        shape, like, source = shape.strip().lower() or "square", None, ""
+        shape, like, source, wanted = shape.strip().lower() or "square", None, "", prompt
         first, self.refused["no look up"] = self.refused.get("no look up") != self.turn, self.turn  # Ask for it once, not again and again.
         asked_for, missed = bool(look_up.strip()), ""
         if not asked_for and self.online and self.asker:
@@ -410,7 +410,7 @@ class Toolbox:
                              "and what that is from in look_up_from.")
         made, work, card = paint.paint(self, prompt, shape, like)
         try:
-            name = file_name.strip() or " ".join(re.findall(r"\w+", prompt)[:6])
+            name = file_name.strip() or " ".join(re.findall(r"\w+", wanted)[:6])
             target = self.free_name(re.sub(r"\.(png|jpe?g|webp)$", "", name, flags=re.I) + ".png")
             shutil.move(made, target)
         finally:
