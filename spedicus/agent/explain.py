@@ -62,7 +62,7 @@ CHAIN = """You find out how something really works, before a film is made about 
 {notes}The film is about: {topic}
 - "a_question": the one question about it that everybody has asked themselves. It begins with How or Why, and has at most 12 words.
 - "b_steps": how it really goes, 5 to 8 short sentences in the right order: what is there at the beginning, what that does, what happens because of it, and so on, \
-until the question is answered. Each names the thing or the part that does it. Only what you know for certain.
+until the question is answered. Each names the thing or the part that does it, and says where it is and what then happens. Only what you know for certain.
 - "c_surprise": the one thing about it that most people do not know or have wrong.
 - "d_moment": what you do with it at home or outside, and the strange or bad thing that then happens: "You ..., and ...", in the present tense, at most 14 words. \
 It names the thing the film is about."""
@@ -72,7 +72,8 @@ each line.
 Write {count} lines, each on its own line, with one or two short spoken sentences of everyday words.
 Line 1: a moment in the life of "you", in which something strange or bad happens. We are in the middle of it at once, and hear what thing it is about.
 Line 2: the question that everybody now asks, with a question mark. What one would think first is wrong.
-Then the answer as one story, never as a list of facts. Something has a job, something is in its way, it gets past it, and because of that the next thing happens. \
+Then the answer as one story, never as a list of facts. Each line tells one of the steps below, in their order, as if the part in it were somebody with a job: \
+what it wants, what is in its way, and what happens because of that. No other parts and no other events than in the steps. \
 When a part comes in, say its name and what it does. Compare only two or three times in all, and only with a thing from home that really does the same: "like a slide". \
 Each line follows from the one before: But, So, Now, Because.
 After the middle comes the surprise: "And here's the strange part".
@@ -81,7 +82,7 @@ The last line begins with So. It goes back to the moment of line 1 in new words,
 This is how you told why a toilet flushes without a pump:
 {example}
 
-Now another one, with other things and other comparisons. This is how it really goes, and nothing else is true:
+Now another one, with other things and other comparisons. These are the steps, and nothing else is true:
 {steps}
 What most people do not know: {surprise}
 The moment it begins with: {moment}
@@ -111,7 +112,15 @@ TRUTH = """{notes}{before}Sentence: "{say}"
 - "a_how": how this really goes, as an encyclopedia for children would say it, in one short sentence.
 - "b_true": is the sentence true, too? yes if it says the same in other or simpler words, or something else that is also true. \
 no if it says the opposite or something made up. A comparison ("like a slide") or a joke is fine if what it stands for is true."""  # Asked for mistakes first, a small model finds some in everything.
+FITS = """{notes}This is how it really goes, step by step:
+{steps}
+
+{before}Sentence: "{say}"
+- "a_how": what really happens at that point, in one short sentence: which part does what, and where the thing goes.
+- "b_true": yes if the sentence tells the same in other or simpler words, or fits with it. no if something in it goes the other way round, goes somewhere else, or is done by \
+a part that does not do that. A comparison ("like a slide") or a joke is fine if what it stands for is true."""  # Without the steps, it thinks of an oven when a line is about a fridge.
 COUNTED = re.compile(r"\d+|\b(?:hundred|thousand|[mb]illion|percent)", re.I)
+NO_NUMBER = "No source gives this number. Say it without a number."
 COVER = """These words are written big on the first picture of a short video that answers: {question}
 It begins: {first}
 Give them in two lines of 1 to 3 short words each, such as "NEVER" and "VACUUM IT", or "WHY RABBITS" and "HIDE BABIES". Use words of the question or the line."""
@@ -133,7 +142,7 @@ def built(text):
 class Film(cartoon.Cartoon):
     """One film. The steps before the camera are those of any other short video."""
     role, rules, shown, people, acts, moves, places = ROLE, DIRECT, FILMS["making"]["lines"], PEOPLE, ACTS, MOVES, PLACES
-    ending, solid, together, question, cover = cartoon.ENDING, True, 2, "", None
+    ending, solid, together, question, steps, cover = cartoon.ENDING, True, 2, "", "", None
 
     def script(self, topic, seconds, words=""):
         kind = self.ask(ROLE, f"A short film will be about: {topic}\n\nWhat kind of story is that?", KIND)["kind"]
@@ -154,8 +163,12 @@ class Film(cartoon.Cartoon):
         self.question, steps = " ".join(chain["a_question"].split())[:160], []
         for step in [*chain["b_steps"], chain["c_surprise"]]:
             self._go_on()
-            proof, how = self.holds(" ".join(step.split()))
-            steps.append(" ".join(step.split()) if proof else how)
+            step = " ".join(step.split())
+            if self.near(step):  # Where no source says anything about it, what he thought out as a whole is better than what he thinks of one sentence.
+                proof, how = self.holds(step, " ".join([self.question, *steps[-1:]]))
+                step = step if proof or how == NO_NUMBER else how
+            steps.append(step)
+        self.steps = "\n".join(f"- {s}" for s in steps)
         self.box.tell("3. Making a story of it.")
         told = self.ask(ROLE.split(" You do each")[0], STORY.format(count=count, example=EXAMPLE, steps="\n".join(f"- {s}" for s in steps[:-1]), surprise=steps[-1], moment=chain["d_moment"],
                                                                     question=self.question), None, steady=False)
@@ -174,8 +187,8 @@ class Film(cartoon.Cartoon):
             proof, why = self.holds(say, before)
             if not proof:  # Once more, now that it is known what was wrong.
                 again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {before}\n" if before else "") +
-                                          f"Then it says: {say}\nThat is not right. This is: {why}\nWrite that line again so that it is true and still follows on. One spoken sentence of "
-                                          "7 to 16 everyday words.", shorts.LINE)["say"].split())
+                                          f"Then it says: {say}\nThat is not right. This is: {why}\nWrite that line again so that it is true" + (" and still follows on. One spoken sentence of 7 to 16 everyday words." if lines else
+                                          ". It is the first line: a moment at home in which something strange happens, told to somebody: \"You ...\". One sentence of 7 to 16 everyday words."), shorts.LINE)["say"].split())
                 if not any(shorts.repeats(again, l["say"]) for l in lines):
                     say, proof = again, self.holds(again, before)[0]
             if proof:
@@ -193,7 +206,7 @@ class Film(cartoon.Cartoon):
                 lines.append({"say": end, "show": lines[0]["show"], "ok": True})
                 checked.append((end, proof))
         if len(lines) < max(4, count * 0.6):
-            self.question = ""
+            self.question = self.steps = ""
             return super().tell(topic, seconds, facts)
         script = {"title": " ".join(pack["d_title"].split()).strip('."')[:100], "caption": pack["e_post"].strip(), "hashtags": pack["f_hashtags"], "lines": lines}
         for part, instead in (("title", lines[0]["say"].rstrip(".")[:100]), ("caption", f"{lines[0]['say']} {self.question}")):
@@ -230,8 +243,8 @@ class Film(cartoon.Cartoon):
     def holds(self, say, before=""):
         """(what the line rests on, "") or (None, how it really is)."""
         notes = self.near(say)
-        found = self.ask("You check the sentences of a science show for children.", TRUTH.format(
-            say=say, before=f'They just said: "{before}"\n' if before else "", notes=f"What sources say:\n{notes}\n\n" if notes else ""),
+        found = self.ask("You check the sentences of a science show for children.", (FITS if self.steps else TRUTH).format(
+            say=say, steps=self.steps, before=f'They just said: "{before}"\n' if before else "", notes=f"What sources say:\n{notes}\n\n" if notes else ""),
             cartoon.form(a_how={"type": "string", "maxLength": 160}, b_true=["yes", "no"]))
         if found["b_true"] == "no":
             return None, found["a_how"]
@@ -239,7 +252,7 @@ class Film(cartoon.Cartoon):
             if not shorts.new_words(say, sentence, sentence):  # A source says it in nearly the same words.
                 return {"ok": True, "copied": sentence, "where": next((name for name, text in self.whole or self.sources if sentence[:60] in text), "The sources")}, ""
         if any(n not in shorts.bare(notes).split() for n in COUNTED.findall(say.lower())):  # A number is quickly made up.
-            return None, "No source gives this number. Say it without a number."
+            return None, NO_NUMBER
         return {"ok": True, "copied": found["a_how"], "where": COMMON}, ""
 
     def report(self):

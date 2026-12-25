@@ -100,7 +100,7 @@ class ExplainTests(Base):
     def test_the_story_is_made_of_steps_that_are_true(self):
         says = ["You bite into a cocoa bean, and it is bitter.", "Who would eat that?", "But farmers dry the beans in the sun for seven days.", "Now the beans go into bags and are shipped.",
                 "So a bitter bean becomes your chocolate."]
-        film, script, asked = self.story(says, {*says}, steps=("The beans are blue.",) * 4)
+        film, script, asked = self.story(says, {*says}, steps=("The beans dry in blue bags.",) * 4)
         self.assertEqual([l["say"] for l in script["lines"]], says)  # It asks already, so nothing is added.
         told = next(a for a in asked if a.startswith("You explain things so well"))
         self.assertIn("- it is not so\n", told)  # What was wrong goes into the story the right way.
