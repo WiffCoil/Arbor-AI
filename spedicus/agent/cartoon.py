@@ -149,8 +149,10 @@ How a good drawing is made:
 1. What makes everybody see at once what it is? Ears and a tail for a cat, a handle for a cup, wheels for a car. Make that big.
 2. Animals that walk, swim or crawl are drawn from the side, with the head on the left.
 3. Flat things that are seen from the side, such as a propeller, a table top or the brim of a hat, are long.
-4. First the big parts, then 3 or more small ones in other colors that lie on them: a belly, a stripe, a window, a button. They make it look real.
-5. 7 to 10 parts. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
+4. What sticks out all around, such as rays, flames or a mane, is one star or one furry oval that is bigger than the part, at its middle and behind it.
+5. What is built up, such as a tower or a tube with a wide end, is made of a few boxes, domes and bowls on top of each other or side by side.
+6. First the big parts, then 3 or more small ones in other colors that lie on them: a belly, a stripe, a window, a button. They make it look real.
+7. 7 to 10 parts, each with its own name. If it is a living thing, call its head "head" and draw no eyes, nose or mouth: the face is added later."""
 SIZES_OF = {"tiny": 36, "small": 75, "medium": 125, "big": 200, "huge": 290}
 FORMS = {"round": (1, 1), "wide": (1, 0.62), "tall": (0.62, 1), "long": (1, 0.24), "thin": (0.2, 1)}
 WHERE = {"middle": (0, 0), "top": (0, -1), "bottom": (0, 1), "left": (-1, 0), "right": (1, 0), "top left": (-1, -1), "top right": (1, -1),
@@ -323,7 +325,7 @@ This is what you can draw already:
 Fill in:
 - "a_like": the one of them that has nearly the same outline as a {name}. Look for the same kind of thing first.
 - "b_outline": the outline of a real {name}, in a few words: what is the biggest part, is it wide or tall, where is the head or the top?
-- "c_parts": 5 to 8 parts that a real {name} has, the one that everybody knows it by first. Names of one or two words, no colors."""
+- "c_parts": 5 to 8 parts that a real {name} has, the one that everybody knows it by first. Names of one or two words, no colors, no eyes, no mouth."""
 RESHAPE = """Look at each line. What is the least like a real {name}: a part with the wrong shape, color, size or place?
 - "a_wrong": what is wrong with it, in a few words.
 - "b_part": the name of that part.
@@ -461,15 +463,18 @@ def hangs_together(parts):
     return True
 
 
+def too_little(wanted, shapes):
+    """The first two parts that everybody knows it by, if they are too small to be noticed."""
+    room = {s["part"]: s["w"] * s["h"] for s in shapes}
+    return [w for w in wanted[:2] if room.get(w) and room[w] < 0.05 * max(room.values())]
+
+
 def mistaken(name, seen, noticed, wanted, shapes):
     """What to do about a drawing of a goblin that was taken for a duck."""
     drawn = " ".join(s["part"] for s in shapes)
-    room = {s["part"]: s["w"] * s["h"] for s in shapes}
     lines = [f"Somebody looked at it and saw: {noticed}. They thought it was: {seen}." if noticed else f"Somebody looked at it and thought it was: {seen}."]
     if missing := [w for w in wanted if not any(shorts.stem(p) in [shorts.stem(d) for d in drawn.split()] for p in w.split())]:
         lines.append(f"These parts of a {name} are missing: {', '.join(missing[:4])}.")
-    if little := [w for w in wanted[:2] if room.get(w) and room[w] < 0.08 * max(room.values())]:
-        lines.append(f"Too small to be noticed: {', '.join(little)}. Draw it big.")
     lines.append(f"What has a {name} that a {seen} never has? Make that the biggest thing after the first part, in a color of its own. "
                  f"Is the first part as wide or as tall as in a real {name}? Leave out what looks like a {seen}.")
     return "\n".join(lines)
@@ -672,7 +677,8 @@ class Cartoon(shorts.Line):
             self.box.tell(f"3. Drawing: {name}" + (f", try {number}" if number > 1 else "") + ".")
             parts = self.ask(ROLE, f"{DRAW}\n\n{examples}{wish}{advice}", DRAWING, steady=number == 1)["parts"]
             shapes = build(parts)
-            if faults := drawing_faults(shapes):
+            faults = drawing_faults(shapes) + [f'"{w}" is too small to be noticed, but everybody knows a {name} by it. Draw it big.' for w in too_little(wanted, shapes)]
+            if faults and (number < TRIES or len(shapes) < 3):  # The last one is looked at all the same: a hidden foot does not make it a bad dog.
                 best = best or shapes
                 if len(faced := [n for line in parts if FACE.search(n := line.split(":")[0].lower())]) > 1:
                     faults = [f"Leave out {', '.join(dict.fromkeys(faced))}: the face is added by itself later. Draw what else a {name} has."] + \
@@ -688,7 +694,9 @@ class Cartoon(shorts.Line):
                 self.book.keep(name, parts)
                 return build(parts), True
             best = shapes
-            advice = f"\n\nThis was a try: {told(parts)}\n" + mistaken(name, seen, noticed, wanted, shapes)
+            # Whoever sees the same drawing twice draws it a third time. So the last try starts from an empty sheet.
+            advice = (f"\n\nThis was a try: {told(parts)}\n" if number == 1 else "\n\nStart again, and draw it in quite another way than before.\n") + \
+                mistaken(name, seen, noticed, wanted, shapes)
         return best, False
 
     def detail(self, name, looks, parts, seen, alive=False):
