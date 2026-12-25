@@ -19,15 +19,13 @@ if __name__ == "__main__" and not os.environ.get("SPEDICUS_LAUNCHED"):
 
 from spedicus.agent import guard, savefile
 from spedicus.agent.chats import Chats
+from spedicus.agent.graphics import SMALL, Graphics, ollama_folder
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
 from spedicus.agent.llm import ModelError, Ollama
 from spedicus.agent.loop import Agent
 from spedicus.agent.server import make_server
 from spedicus.agent.tools import Toolbox
-
-
-BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
 
 
 def stop(message):
@@ -52,27 +50,6 @@ def keep_old_data(old, new):
             print(f"Could not rename {old} to {new}: {exc}")
 
 
-def graphics_memory():
-    """Memory of the largest NVIDIA graphics card in GB, or 0 if none is found."""
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total",
-                              "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=15, check=True).stdout
-        return max(float(line) for line in out.splitlines() if line.strip()) / 1024
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return 0
-
-
-def pick_model():
-    """The biggest model that fits entirely on the card. One that spills over onto
-    the processor is several times slower, which matters more than its size."""
-    memory = graphics_memory()
-    model = BIG if memory > 9 else SMALL
-    print(f"Graphics card: {f'{memory:.0f} GB' if memory else 'no NVIDIA card found'}. "
-          f"Using {model}.")
-    return model
-
-
 def own_address():
     """This computer's address on the home network. Nothing is sent."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
@@ -85,8 +62,8 @@ def own_address():
 
 def find_ollama():
     """Ollama's program, also if it was installed a moment ago and is not on the path yet."""
-    installed = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe"
-    return shutil.which("ollama") or (str(installed) if installed.is_file() else None)
+    folder = ollama_folder()
+    return folder and (shutil.which("ollama") or str(folder / "ollama.exe"))
 
 
 def install_ollama():
@@ -104,7 +81,7 @@ def install_ollama():
     return find_ollama()
 
 
-def ready(llm):
+def ready(llm, graphics, log):
     """Make sure the engine is running and the model is downloaded."""
     if not llm.running():
         program = find_ollama() or install_ollama()
@@ -112,14 +89,16 @@ def ready(llm):
             stop("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
                  "Install it from https://ollama.com/download, then start Spedicus again.")
         print("Starting Ollama...")
-        subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Ollama writes down which graphics card it finds, and nothing of what is said in chats.
+        with open(log, "wb") as notes:
+            subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL, stdout=notes, stderr=notes)
         for _ in range(60):
             time.sleep(0.5)
             if llm.running():
                 break
         else:
             stop("Ollama did not start. Open the Ollama app, then start Spedicus again.")
+    graphics.choose()
     if not llm.installed():
         print(f"Downloading {llm.model}. This is several GB and happens once.")
         for item in llm.pull():
@@ -141,8 +120,8 @@ def main():
     parser.add_argument("--guests", action="store_true",
                         help="let people on your network talk to it, without access to your PC")
     parser.add_argument("--guest-port", type=int, default=7861)
-    parser.add_argument("--context", type=int, default=16384,
-                        help="tokens the model can hold at once; lower it if replies are slow")
+    parser.add_argument("--context", type=int, default=None,
+                        help="tokens the model can hold at once; lower it if replies are slow (default: 16384 or more, see Graphics card in Settings)")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--ollama", default="http://127.0.0.1:11434")
     parser.add_argument("--no-browser", action="store_true")
@@ -156,7 +135,6 @@ def main():
     if in_use(args.port):  # Before anything of the other one is touched.
         stop(busy)
 
-    llm = Ollama(args.model or pick_model(), args.ollama, args.context)
     home = Path.home()
     keep_old_data(home / ".arbor", home / ".spedicus")
     keep_old_data(home / "Arbor-Workspace", home / "Spedicus-Workspace")
@@ -172,23 +150,20 @@ def main():
     except sqlite3.Error as exc:
         sys.exit(f"Could not open your saved chats: {exc}\nThey are in {home / '.spedicus' / 'chats.db'}. "
                  "To start with none, move that file somewhere else.")
+    llm = Ollama(args.model or SMALL, args.ollama, args.context or 16384)
+    graphics = Graphics(llm, home / ".spedicus", args.model, args.context)
     agent = Agent(llm, toolbox, chats)
     try:
-        ready(llm)
-        # Left over from last time, it would push this one off the graphics card.
-        for other in {BIG, SMALL} - {llm.model}:
-            llm.unload(other)
+        ready(llm, graphics, home / ".spedicus" / "ollama.log")
         print("Loading the model, so that your first message is quick...", flush=True)
         agent.warm()
     except ModelError as exc:
         sys.exit(f"\n{exc}")
-    if llm.on_graphics_card() is False:
-        print("Note: the model is not fully on a graphics card, so replies will be slow.\n"
-              "See \"If it is slow\" in docs/AGENT.md.")
+    print("\n".join(graphics.status()["text"]), flush=True)
     data, desk = home / ".spedicus", Desk()
     suggestions = Suggestions(data / "suggestions.json", shared_library(toolbox.library.folder, data))
     try:
-        server = make_server(agent, args.port, desk, suggestions)
+        server = make_server(agent, args.port, desk, suggestions, graphics)
     except OSError:
         stop(busy)
     toolbox.clear_private()

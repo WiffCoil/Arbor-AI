@@ -2,6 +2,7 @@
 import http.client
 import json
 import socket
+import time
 from urllib.parse import urlsplit
 
 # Low randomness suits tool use. The penalties are off because they push a model
@@ -21,6 +22,9 @@ class Ollama:
         parts = urlsplit(url)
         self.host, self.port = parts.hostname, parts.port or 11434
         self.speed = None  # Tokens written per second in the last reply.
+        self.keep = 5  # Minutes that the model stays on the graphics card after an answer.
+        self.before = None  # Called when the model has to be loaded; see graphics.py.
+        self.until = 0  # Until when the model is surely loaded.
         self._sock = None
         self._cancelled = False
 
@@ -59,8 +63,10 @@ class Ollama:
         """Yield pieces of the reply: dicts with thinking, content or tool_calls.
         With a shape (a JSON schema) the reply is JSON that fits it."""
         self._cancelled = False
+        if self.before and time.monotonic() > self.until:
+            self.before()
         body = {"model": self.model, "messages": messages, "tools": tools,
-                "stream": True, "think": think, "keep_alive": "1h",
+                "stream": True, "think": think, "keep_alive": f"{self.keep}m",
                 "options": {"num_ctx": self.context, **SAMPLING}}
         if shape:
             body["format"] = shape
@@ -69,8 +75,10 @@ class Ollama:
         if steady:  # The same question gets the same answer.
             body["options"]["temperature"] = 0
         for item in self._stream("POST", "/api/chat", body):
-            if item.get("done") and item.get("eval_count", 0) > 5 and item.get("eval_duration"):
-                self.speed = item["eval_count"] / item["eval_duration"] * 1e9
+            if item.get("done"):
+                self.until = time.monotonic() + self.keep * 60 - 10
+                if item.get("eval_count", 0) > 5 and item.get("eval_duration"):
+                    self.speed = item["eval_count"] / item["eval_duration"] * 1e9
             yield item.get("message", {})
 
     def cancel(self):
@@ -83,18 +91,34 @@ class Ollama:
             except OSError:
                 pass
 
+    def version(self):
+        """Ollama's version, or "" if it does not answer."""
+        try:
+            return next((str(item.get("version", "")) for item in self._stream("GET", "/api/version", timeout=5)), "")
+        except ModelError:
+            return ""
+
     def running(self):
         try:
             return bool(list(self._stream("GET", "/api/version", timeout=5)))
         except ModelError:
             return False
 
+    def loaded(self):
+        """The models in memory now: {name: (bytes in all, bytes on the graphics card)}."""
+        try:
+            return {m.get("name"): (m.get("size") or 0, m.get("size_vram") or 0)
+                    for item in self._stream("GET", "/api/ps", timeout=5) for m in item.get("models") or []}
+        except ModelError:
+            return {}
+
     def unload(self, model=None):
         """Free the memory a model is using. Does nothing if it is not loaded."""
         model = model or self.model
+        if model == self.model:
+            self.until = 0
         try:
-            loaded = {m.get("name") for item in self._stream("GET", "/api/ps", timeout=5)
-                      for m in item.get("models") or []}
+            loaded = self.loaded()
             if model in loaded or f"{model}:latest" in loaded:
                 for _ in self._stream("POST", "/api/generate",
                                       {"model": model, "keep_alive": 0}, timeout=15):
@@ -105,13 +129,9 @@ class Ollama:
     def on_graphics_card(self):
         """True if the loaded model is entirely on the graphics card, False if any
         of it runs on the (much slower) processor, None if that is not known."""
-        try:
-            for item in self._stream("GET", "/api/ps", timeout=5):
-                for m in item.get("models") or []:
-                    if m.get("name") in (self.model, f"{self.model}:latest") and m.get("size"):
-                        return m.get("size_vram", 0) >= 0.99 * m["size"]
-        except ModelError:
-            pass
+        for name, (size, vram) in self.loaded().items():
+            if name in (self.model, f"{self.model}:latest") and size:
+                return vram >= 0.99 * size
         return None
 
     def can_see(self):
@@ -119,10 +139,11 @@ class Ollama:
         return any("vision" in (item.get("capabilities") or [])
                    for item in self._stream("POST", "/api/show", {"model": self.model}, timeout=15))
 
-    def installed(self):
+    def installed(self, model=None):
+        model = model or self.model
         names = {m["name"] for item in self._stream("GET", "/api/tags", timeout=10)
                  for m in item.get("models") or []}
-        return self.model in names or f"{self.model}:latest" in names
+        return model in names or f"{model}:latest" in names
 
-    def pull(self):
-        yield from self._stream("POST", "/api/pull", {"model": self.model})
+    def pull(self, model=None):
+        yield from self._stream("POST", "/api/pull", {"model": model or self.model})
