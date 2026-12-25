@@ -97,7 +97,7 @@ def _anime(name, source):
 
 
 def _wikipedia(name, source, draw=True):
-    pages = json.loads(web.patient_fetch(WIKIPEDIA + quote_plus(f"{name} {source}".strip()))[2]).get("query", {}).get("pages", {})
+    pages = json.loads(web.fetch(WIKIPEDIA + quote_plus(f"{name} {source}".strip()))[2]).get("query", {}).get("pages", {})
     for page in sorted(pages.values(), key=lambda p: p.get("index", 99)):
         picture = (page.get("thumbnail") or {}).get("source")
         if not picture or not words(name) & words(page["title"]):
@@ -116,7 +116,8 @@ def _pictures(name, source):
         title, small = html.unescape(one.get("t") or ""), one.get("turl") or ""
         if not words(name) & words(title) or "explicit" in small or "//storage.googleapis.com/" in one.get("purl", ""):  # Those pages are advertising.
             continue
-        for address in (one.get("murl"), small):
+        # Its main address has the same copies. Only now, because the old address says which ones are for adults.
+        for address in (one.get("murl"), re.sub(r"^https?://[\w.]+\.bing\.net/", "https://www.bing.com/", small)):
             if address:
                 yield title, address, one.get("purl") or ""
 
@@ -136,8 +137,9 @@ def _anywhere(name, source):
             yield title, urljoin(address, html.unescape(shown[1])), address
 
 
-def find(box, name, source="", draw=True):
-    """Returns (picture, its title, where it is from, how it looks in words). draw: whether something is made from it, or it is only shown."""
+def find(box, name, source="", draw=True, character=True):
+    """Returns (picture, its title, where it is from, how it looks in words). draw: whether something is made from it, or it is only shown.
+    character: whether it may be one from an anime."""
     if not box.online:
         raise LikenessError("Spedicus was started offline, so it cannot look anything up.")
     name, source = " ".join(name.split()), " ".join(source.split())
@@ -148,7 +150,7 @@ def find(box, name, source="", draw=True):
         raise LikenessError("Say who or what to look up.")
     box.tell(f"Looking up online what {name} looks like.")
     trouble, tries, seen, spare, people = [], 0, set(), None, False
-    for place, ask in (("MyAnimeList", _anime), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("Picture search", _pictures), ("Search", _anywhere)):
+    for place, ask in (*([("MyAnimeList", _anime)] if character else []), ("Wikipedia", lambda *what: _wikipedia(*what, draw)), ("Picture search", _pictures), ("Search", _anywhere)):
         if tries >= TRIES:
             break
         try:

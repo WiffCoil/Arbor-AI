@@ -230,9 +230,24 @@ function fish(kind) { const c = FISH[kind], p = group(), body = group(), long = 
   body.add(ball(.24, c, {id: 251, size: [.72, .92, long]}), ball(.2, '#f4f7fa', {id: 249, at: [0, -.055, .03], size: [.74, .82, long]}), cone(.1, .24, c, {id: 250, at: [0, .26, -.02], turn: [-.5, 0, 0], size: [.25, 1, 1]}), tail); for (const s of [-1, 1]) body.add(cone(.07, .22, c, {id: 250, at: [s * .2, -.08, .08], turn: [-.6, 0, s * 2.1], size: [1, 1, .3]})); p.eyes = face4(body, .24 * long * .72, .06, .045, .11); if (kind == 'shark') body.add(...Array.from({length: 7}, (_, i) => cone(.02, .05, '#ffffff', {at: [-.075 + i * .025, -.075, .205 * long * 1.03 - Math.abs(i - 3) * Math.abs(i - 3) * .007], turn: [3.14, 0, 0], light: 1})));
   p.act = (T, going) => { tail.rotation.y = Math.sin(T * (going ? 13 : 5)) * .6; body.rotation.y = Math.sin(T * (going ? 13 : 5) + 1) * .08; body.position.y = .3 + Math.sin(T * 2) * .02; }; return Object.assign(p, {high: .62, size: long > 1.5 ? 1.6 : .9, beast: true, swims: true}); }
 
+// Takes away the plain color around a painted thing, from the edge inward, so a green leaf on a green ground stays if the ink goes around it.
+// l and t: where the picture begins. A picture that is already cut out stays as it is.
+function cutOut(g, N, l, t) {
+  const im = g.getImageData(0, 0, N, N), a = im.data, at = (x, y) => (y * N + x) * 4, R = N - 1 - l, B = N - 1 - t, rim = [];
+  for (let x = l; x <= R; x += 4) rim.push(at(x, t), at(x, B)); for (let y = t; y <= B; y += 4) rim.push(at(l, y), at(R, y));
+  if (rim.filter(i => a[i + 3] > 200).length < rim.length * .9) return;
+  const mid = k => rim.map(i => a[i + k]).sort((p, q) => p - q)[rim.length >> 1], c = [mid(0), mid(1), mid(2)], far = i => Math.hypot(a[i] - c[0], a[i + 1] - c[1], a[i + 2] - c[2]), hue = (r, u, b) => { const s = r + u + b + 1; return [r / s, u / s, b / s]; }, C = hue(...c);
+  const back = i => { const h = hue(a[i], a[i + 1], a[i + 2]); return far(i) < 70 || a[i] + a[i + 1] + a[i + 2] > 150 && Math.hypot(h[0] - C[0], h[1] - C[1], h[2] - C[2]) < .13; };  // The second one is its shadow.
+  const seen = new Uint8Array(N * N), todo = rim.filter(back).map(i => i / 4); for (const i of todo) seen[i] = 1; let gone = 0;
+  while (todo.length) { const i = todo.pop(), x = i % N, y = i / N | 0; gone++; for (const [p, q] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (p >= l && q >= t && p <= R && q <= B && !seen[q * N + p] && back(at(p, q))) { seen[q * N + p] = 1; todo.push(q * N + p); } }
+  const full = (R - l + 1) * (B - t + 1); if (gone < full * .1 || gone > full * .97) throw new Error('the thing could not be cut out');
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (x < l || x > R || y < t || y > B || seen[i]) a[i * 4 + 3] = 0; }
+  for (let y = t + 1; y < B; y++) for (let x = l + 1; x < R; x++) { const i = y * N + x; if (!seen[i] && (seen[i - 1] || seen[i + 1] || seen[i - N] || seen[i + N])) { const j = i * 4; a[j + 3] = 0; } }  // The rim has some of the color in it.
+  g.putImageData(im, 0, 0);
+}
 // A picture of anything, blown up like a cushion, so that it can stand among solid things.
 async function cushion(url) {
-  const im = new Image(); await new Promise((k, no) => { im.onload = k; im.onerror = () => no(new Error('a picture could not be opened')); im.src = url; }); const N = 512, M = 96, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', {willReadFrequently: true}), k = N * .94 / Math.max(im.width || N, im.height || N), w = (im.width || N) * k, h = (im.height || N) * k; g.drawImage(im, (N - w) / 2, (N - h) / 2, w, h);
+  const im = new Image(); await new Promise((k, no) => { im.onload = k; im.onerror = () => no(new Error('a picture could not be opened')); im.src = url; }); const N = 512, M = 96, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', {willReadFrequently: true}), k = N * .94 / Math.max(im.width || N, im.height || N), w = (im.width || N) * k, h = (im.height || N) * k; g.drawImage(im, (N - w) / 2, (N - h) / 2, w, h); cutOut(g, N, Math.ceil((N - w) / 2) + 2, Math.ceil((N - h) / 2) + 2);
   const a = g.getImageData(0, 0, N, N).data, inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N && a[(y * N + x) * 4 + 3] > 127, d = new Float32Array((M + 1) * (M + 1)), q = N / M; let top = N, bottom = 0, left = N, right = 0;
   for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const x = Math.round(i * q), y = Math.round(j * q); d[j * (M + 1) + i] = inside(x, y) ? 99 : 0; if (inside(x, y)) { top = Math.min(top, y); bottom = Math.max(bottom, y); left = Math.min(left, x); right = Math.max(right, x); } }
   const near = (i, j, di, dj, c) => { if (i + di >= 0 && i + di <= M && j + dj >= 0 && j + dj <= M) d[j * (M + 1) + i] = Math.min(d[j * (M + 1) + i], d[(j + dj) * (M + 1) + i + di] + c); else d[j * (M + 1) + i] = Math.min(d[j * (M + 1) + i], c); };

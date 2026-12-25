@@ -420,6 +420,9 @@ class SaveFileTests(Base):
                            "addons/big/x.json": "{}", "world/world-damaged.json": "{oops"}.items():
             savefile.put(text.encode(), self.home / name)
         savefile.put(b"glTF rest", self.home / "world/models/ab12.glb")
+        savefile.put(json.dumps([{"word": "flint", "means": "A stone.", "looks": "gray", "page": "", "seen": "flint-1.seen", "drawn": "", "about": [""], "thing": True}]).encode(),
+                     self.home / "words/words.json")
+        savefile.put(b"\xff\xd8\xff photo", self.home / "words/flint-1.seen")
         savefile.put("Ünï".encode(), self.library / "Sub" / "Nöte.md")
         savefile.put(b"x", self.library / "photo.jpg")
         self.file = self.root / "save.zip"
@@ -429,7 +432,7 @@ class SaveFileTests(Base):
         with zipfile.ZipFile(self.file) as z:
             self.assertEqual(set(z.namelist()), {
                 "spedicus.json", "chats.jsonl", "home/memory.json", "home/world/world.json", "home/world/self.json", "home/feedback.jsonl",
-                "home/world/models/ab12.glb", "library/Sub/Nöte.md", "damaged/world/world-damaged.json"})
+                "home/world/models/ab12.glb", "home/words/words.json", "home/words/flint-1.seen", "library/Sub/Nöte.md", "damaged/world/world-damaged.json"})
             self.assertEqual(z.read("home/feedback.jsonl"), b'{"good": true}\n')
         other, notes = self.root / "other", self.root / "notes"
         self.assertEqual(savefile.unpack(self.file, other, notes), {"look": {"hue": 5}})
@@ -444,6 +447,7 @@ class SaveFileTests(Base):
         self.assertEqual(Chats(other / "chats.db").load(self.chat), self.chats.load(self.chat))
         self.assertEqual(json.loads((other / "memory.json").read_text()), ["a"])
         self.assertFalse((other / "suggestions.json").exists())
+        self.assertEqual((other / "words/flint-1.seen").read_bytes(), b"\xff\xd8\xff photo")
         self.assertEqual((notes / "Sub" / "Nöte.md").read_text(encoding="utf-8"), "Ünï")
         self.assertFalse(savefile.finish(other, notes))
 
@@ -518,7 +522,8 @@ class SaveFileTests(Base):
                      "home/youtube.json", "home/addons/x.json", "library/evil.exe", "evil.txt", "home/chats.db", "home/world/models/a/b.glb"):
             self.assertIn("does not belong", self.refused(**{name: b"{}"}), name)
         for name, data in {"home/memory.json": b'[1]', "home/boss.json": b'{"rules": []}', "home/world/world.json": b"[]",
-                           "home/feedback.jsonl": b"no\n", "home/world/self.json": b"[" * 100_000}.items():
+                           "home/feedback.jsonl": b"no\n", "home/words/words.json": b'[{"word": "a", "means": "", "looks": "", "page": "", "seen": "../x.png", "drawn": "", "about": [], "thing": true}]',
+                           "home/world/self.json": b"[" * 100_000}.items():
             self.assertIn("damaged", self.refused(**{name: data}), name)
         self.assertIn("3D model", self.refused(**{"home/world/models/a.glb": b"MZ"}))
         self.assertIn("newer", self.refused(**{"spedicus.json": b'{"spedicus": "save file", "format": 99}'}))

@@ -2,7 +2,7 @@
 
 The words come from shorts.py, which checks them against sources. The steps and the sounds are those of cartoon.py. The places, things
 and people are built in stage/world.js, things.js and solid.js, and act.js moves them. A thing that is not among them is an emoji that is
-blown up like a cushion.
+blown up like a cushion, if a line really names it. What there is no emoji of is looked up, drawn and kept; see wordbook.py.
 """
 import base64
 import json
@@ -10,7 +10,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from . import art, cartoon, shorts, sound
+from . import addons, art, cartoon, likeness, paint, shorts, sound, web, wordbook
 
 WORKERS = ["farmer", "worker", "scientist", "cook", "king"]
 PEOPLE = [*cartoon.PEOPLE[:-1], *WORKERS, "nobody"]
@@ -24,10 +24,13 @@ COMMON = "COMMON KNOWLEDGE"
 CHECKED = f"Every line was checked. No source that was read says those marked {COMMON}, so look at them before you post the video."
 PLACES = [*cartoon.PLACES, "under the ground", "inside a machine"]
 HINTS = {"under the ground": "underground soil root roots burrow burrows tunnel tunnels dirt buried", "inside a machine": "gear gears piston pistons turbine generator motor",
-         **cartoon.HINTS}
+         **{place: " ".join(w for w in words.split() if w not in ("outside", "work", "wheel", "drives", "driving", "driver", "store", "living")) for place, words in cartoon.HINTS.items()}}
+# (A motor that drives a wheel is no car, and what works is no office.)
 INSIDE = re.compile(r"\b(inside|within|contains?|made (up )?of|full of|hidden|filled)\b", re.I)
 COMPARED = re.compile(r",?\s*\b(?:just )?(?:like|as if|as though)\b[^.,;!?]*|\s*\bas \w+ as [^.,;!?]*", re.I)
 ACTS = [a for a in cartoon.ACTS if a not in ("hugs", "is stuck", "locks the door", "hides", "cries")]
+LOUD = {"burns": r"\b(burn|fire|flame|ignit|blaz|lit\b)", "explodes": r"\b(explo|burst|bang|blow|blew|boom|pop)", "melts": r"\b(melt|thaw|soft|liquid|drip)",
+        "breaks": r"\b(break|broke|crack|smash|snap|split|shatter|fall apart)", "multiplies": r"\b(\d|many|more|thousand|million|billion|hundred|every|all|full|lots|dozen|two|three)"}
 LABEL = re.compile(r"\$?\d[\d,.]*\d ?%?|\$?\d ?%?")
 
 ROLE = "You make short films that explain something true, so that a child understands it. You do each task by filling in a form."
@@ -57,9 +60,14 @@ FILMS = json.loads((Path(__file__).with_name("stage") / "films.json").read_text(
 KIND = cartoon.form(kind=[f["kind"] for f in FILMS.values()])
 THINGS = """You choose the props for a short film. For each line, give 1 or 2 emoji of the things that it talks about, the most important first: the animal, plant, \
 food, tool, machine or stuff itself, not what it is only compared with. If the line says "it", show what "it" is. Show the same thing with the same emoji in every line. No faces, people, \
-hands, arrows, signs or symbols. "a_home" is the one place where people normally see the thing that the whole film is about."""
+hands, arrows, signs or symbols."""
 INNER = ("inside the body", "inside a machine", "under the ground")
-PROPS = cartoon.form(a_home=[p for p in PLACES if p not in INNER], lines={"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2}})
+HOME = """Think of {thing}, in a film that answers: {topic}
+- "a_who": who uses it or has it, and what for, in a few words.
+- "b_home": the one place of the list where people normally see it."""  # In one form with the props, he once put a fridge on a farm.
+LIVES = cartoon.form(a_who={"type": "string", "maxLength": 80}, b_home=[p for p in PLACES if p not in INNER])
+NEW = 3  # Things to look up and draw for one film, at most. Without a graphics card, one drawing takes some 10 minutes, so then it is 1.
+PROPS = cartoon.form(lines={"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2}})
 CHAIN = """You find out how something really works, before a film is made about it.
 {notes}The film is about: {topic}
 - "a_question": the one question about it that everybody has asked themselves. It begins with How or Why, and has at most 12 words.
@@ -139,6 +147,12 @@ def built(text):
     """The thing on the stage that a text names, the longest name first, or ""."""
     row = [shorts.stem(w).rstrip("e") for w in shorts.bare(text).split()]
     return next((CALLED[said] for size in (3, 2, 1) for n in range(len(row) - size + 1) if (said := tuple(row[n:n + size])) in CALLED), "")
+
+
+def says(say, name):
+    """Whether a line names a thing. The last word of its name counts: "hot gas" is no hot dog."""
+    words = [w for w in name.split() if w not in ("face", "sign", "symbol")]
+    return bool(words) and not shorts.new_words(words[-1], say, say)
 
 
 def plain(say):
@@ -285,9 +299,10 @@ class Film(cartoon.Cartoon):
         listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))
         made = self.ask(THINGS, f"The film is about: {self.topic}\n\nThe {len(lines)} lines:\n{listed}", PROPS)
         cast, animals, told = {}, art.subjects(self.topic), [plain(l["say"]) for l in lines]
+        whole = " ".join([self.topic, *(say for say, _ in told)])
         # A film about a fridge shows a fridge. It plays where that stands, unless the lines themselves go to several places.
         star = built(self.topic) or next((e for e in animals), "") or built(told[0][0])
-        self.home = made.get("a_home", "") if len({p for say, _ in told if (p := cartoon.place_of(say, HINTS)) and p not in INNER}) < 2 else ""
+        moves = len({p for say, _ in told if (p := cartoon.place_of(say, HINTS)) and p not in INNER}) > 1
 
         def fetched(name, emoji=""):
             """Whether it can be shown. If so, it is in the cast."""
@@ -306,17 +321,47 @@ class Film(cartoon.Cartoon):
         self.star = (star if star in BUILT else called(star)) if star else ""
         if not fetched(self.star, star):
             self.star = ""
+        self.home = "" if moves else self.ask("You know where things belong.", HOME.format(thing=self.star or self.topic, topic=self.question or self.topic), LIVES)["b_home"]
+        room = 1 if self.box.card_room() == 0 else NEW
+
+        def learned(word, say):
+            """The name of a thing that was looked up and drawn, or "". Nothing is put in its place."""
+            nonlocal room
+            if not word or not says(say, word):
+                return ""
+            try:
+                entry = self.words.learn(word, self.question or self.topic)
+                if not entry or not entry["thing"]:
+                    return ""
+                name = entry["word"]
+                if name not in cast:
+                    if not entry["drawn"]:
+                        if not room or not self.box.online:
+                            return ""
+                        room -= 1
+                    art_ = self.words.drawing(entry).read_bytes()
+                    cast[name], self.drawn[name] = {"alive": False, "looks": name}, {"own": True, "art": f"data:image/png;base64,{base64.b64encode(art_).decode()}"}
+                return name
+            except (RuntimeError, web.WebError, paint.PaintError, likeness.LikenessError, addons.AddonError, OSError) as exc:
+                self._go_on()  # Stopped by the user.
+                self.notes.append(f"{word} is not in the film, because it could not be looked up or drawn. {exc}")
+                return ""
+
         for number, (line, (say, like)) in enumerate(zip(lines, told)):
             wanted = [e for t in (made["lines"][number] if number < len(made["lines"]) else []) for e in art.EMOJI.findall(t) if not PERSON.match(e)][:2]
             jokes = [e for e in wanted if like and not shorts.new_words(called(e).split()[0], like, like)]
             wanted = [e for e in wanted if e not in jokes]
             show = line.get("show", "") if not like or not shorts.new_words(line.get("show", ""), say, say) else ""
             solid = built(show) or built(say)
-            chosen = art.cast(wanted, say, animals) or ([] if solid else list(filter(None, [art.by_name(show)])))
-            found = dict.fromkeys(name for name, emoji in ([(solid, "")] if solid else []) + [(called(e), e) for e in chosen] if fetched(name, emoji))
-            named = any(not shorts.new_words(word, say, say) for name in found for word in name.split())  # Not only what comes to mind, such as fire for heat.
+            # Only what the film talks about, never what a word of it brings to mind.
+            chosen = [e for e in [*art.cast(wanted, say, animals), *([] if solid else filter(None, [art.by_name(show)]))] if says(whole, called(e)) or e in animals]
+            pairs = ([(solid, "")] if solid else []) + [(built(called(e)) or called(e), e) for e in chosen]
+            if not built(show) and not any(says(show, name) for name, _ in pairs) and (new := learned(wordbook.tidy(show), say)):
+                pairs.insert(0, (new, ""))
+            found = dict.fromkeys(name for name, emoji in pairs if fetched(name, emoji))
+            named = any(says(say, name) for name in found)
             lead = [self.star] if self.star and (not named or say.endswith("?") or number in (0, len(lines) - 1)) else []
-            line["props"] = list(dict.fromkeys([*lead, *found]))
+            line["props"] = list(dict.fromkeys([*lead, *found])) or ([self.star] if self.star else [])
             joke = built(like) or (called(jokes[0]) if jokes else "")
             joke = joke if joke not in line["props"] and fetched(joke, jokes[0] if jokes else "") else ""
             line["joke"] = joke or (line["props"][1] if lead and len(line["props"]) > 1 else "")  # It stands beside the thing, never in its place.
@@ -339,6 +384,8 @@ class Film(cartoon.Cartoon):
         shot["shout"] = number[0].strip() if number and len(number[0]) <= 8 else ""
         if shot["thing_does"] in SILLY or shot["thing_does"] == "floats away" and not re.search(r"\b(float|ris|rose|fl[iy]|flew|drift|lift|carr|blow)", line["say"], re.I):
             shot["thing_does"] = "sits"  # A house stays where it is.
+        if shot["thing_does"] in LOUD and not re.search(LOUD[shot["thing_does"]], line["say"], re.I):
+            shot["thing_does"] = "sits"  # Warm gas does not set a fridge on fire.
         if not before and shot["who"] == "nobody" and re.match(r"\W*(if|when|every time|whenever)?\s*you\b", line["say"], re.I):
             shot.update(who="you", does="stands")  # What happens to "you" at the start is seen happening to somebody.
         if shot["thing"] and INSIDE.search(line["say"]):
@@ -354,7 +401,7 @@ class Film(cartoon.Cartoon):
         return shot
 
     def make(self, topic, seconds, words, place, voice, look="animated", music="auto", channel=""):
-        self.drawn, self.trouble, self.music, self.topic, self.named = {}, "", music, topic, set()
+        self.drawn, self.trouble, self.music, self.topic, self.named, self.words = {}, "", music, topic, set(), wordbook.Book(self.box)
         self.known(voice, music)
         for part in ("stage", "video", "voice"):  # First, so that hours of writing are not lost because a part cannot be fetched.
             self._addon(part)

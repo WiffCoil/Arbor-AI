@@ -19,7 +19,7 @@ On Mac or Linux, run `python3 Spedicus.py`.
 ## Updating
 
 **Is there no Update button in your Spedicus yet?** Then download it once more: close the black window of the old one,
-[download the new one](https://github.com/WiffCoil/Arbor-AI/archive/refs/heads/main.zip), unzip it and start
+[download the new one](https://github.com/WiffCoil/Spedicus-AI/archive/refs/heads/main.zip), unzip it and start
 `Spedicus.cmd` in the new folder. Your chats, memories and world are there, and in the same browser
 your colors too. From then on start Spedicus
 from the new folder. You can delete the old one, unless you put files of your own in it.
@@ -215,8 +215,13 @@ folder.
   their name written on them, and the camera moves and changes its view. The first picture shows what the video is about in a few
   large words. What the video is about
   has the leading part, the film stays in one place unless the story travels, and what something is only compared with stands beside it. It uses your graphics card if there is one, and draws without it if not, only slower.
-- **Things:** the most common ones are built in 3D. Any other is one of Google's free Noto drawings on a card. Their maker has to be
+- **Room for everything:** two things are never in the same place. Before a scene is filmed, each thing gets the nearest free spot that carries it, or becomes
+  smaller until it fits. Big things stand on the floor as high as they really are, and only what turns on them turns: the blades, not the windmill.
+- **Things:** 228 are built in 3D. For any other, he uses one of Google's free Noto drawings if the line really names it. Their maker has to be
   named, which `post.txt` does, so keep that part when you post.
+- **Things he does not know** he looks up: what the word means, and a real picture of it. He keeps both in his book of words, and draws his own version, which he
+  uses again in later videos. That needs the picture model (5 GB, once). A video gets up to 3 new things, or 1 without a graphics card, because one drawing then takes
+  about 10 minutes. If a thing cannot be found, it is left out. Nothing else is shown in its place.
 - **More films to learn from:** `spedicus/agent/stage/films.json` has eight, and Spedicus follows the one that is most like yours.
   You can add films of your own there, in the same form.
 - **Only pictures that move:** ask for icons. Then there are no people, only the things that each line talks about.
@@ -447,7 +452,8 @@ people say them. If his voice cannot be used, or you choose Browser, the voice o
 
 Spedicus can search the web and read pages, about anything. Say *"look it up"* or *"search online"* and it has to. It also goes looking by
 itself if it would otherwise say that it does not know. A character or
-known thing in a picture he looks up every time, without being told. *"Show me a real picture of a quokka"* finds one, saves it in
+known thing in a picture he looks up, without being told, and he keeps what he found. *"Learn what a theremin is"* does the same for
+any word: he keeps what it means and how it looks in the folder `words`, and it is part of his save file. *"Show me a real picture of a quokka"* finds one, saves it in
 the current folder and shows it. If he claims that he has no internet although he has, he is corrected before he goes on. No account or key is needed. Searches go to
 DuckDuckGo, or to Bing and Wikipedia if that does not answer, and those sites see the search words.
 DuckDuckGo sometimes decides a program is a robot and gives nothing. Spedicus then says so and has

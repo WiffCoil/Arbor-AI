@@ -24,13 +24,15 @@ class ExplainTests(Base):
                 return {"lines": [list(p) for p in props]}
             if shape is explain.KIND:
                 return {"kind": explain.FILMS["body"]["kind"]}
+            if shape is explain.LIVES:
+                return {"b_home": "kitchen"}
             self.assertNotIn("hugs", shape["properties"]["e_does"]["enum"])
             self.assertNotIn("talks", shape["properties"]["h_thing_does"]["enum"])
             return dict(SHOT)
         temp = self.root / "temp"
         temp.mkdir(exist_ok=True)
         film = explain.Film(self.box, ask, None, temp)
-        film.drawn, film.topic, film.named, film.box.tell = {}, "chocolate", set(), lambda text: None
+        film.drawn, film.topic, film.named, film.words, film.box.tell = {}, "chocolate", set(), mock.Mock(learn=lambda word, about: None), lambda text: None
         self.box.online = True
         return film
 
@@ -38,9 +40,8 @@ class ExplainTests(Base):
         film, lines = self.film(), [{**l, "who": "narrator"} for l in LINES]
         with mock.patch.object(web, "download", lambda address, kinds: b"<svg/>"):
             cast = film.props(lines)
-        self.assertEqual(list(cast), ["chocolate bar", "cocoa pod", "pretzel", "beans"])  # People act, so they are no props.
-        self.assertEqual(list(film.drawn), ["pretzel"])  # The others stand on the stage in 3D.
-        self.assertTrue(film.drawn["pretzel"]["art"].startswith("data:image/svg+xml;base64,"))
+        self.assertEqual(list(cast), ["chocolate bar", "cocoa pod", "beans"])  # People act, so they are no props. No line says pretzel.
+        self.assertEqual(list(film.drawn), [])  # All of them stand on the stage in 3D.
         shots = film.direct(lines, cast)
         self.assertEqual([s["thing"] for s in shots], ["chocolate bar", "beans", "chocolate bar"])  # What the line is about, whatever was chosen.
         self.assertEqual([s["shout"] for s in shots], ["", "7", ""])  # Numbers can be read as well.
@@ -172,7 +173,6 @@ class ExplainTests(Base):
     def test_a_film_about_a_fridge_shows_the_fridge(self):
         film = self.film((["\U0001f43b"], [], ["\U0001f388"], ["\U0001f525"], []))
         film.topic, ask = "how a fridge gets cold", film.ask
-        film.ask = lambda role, request, shape, **more: {**ask(role, request, shape, **more), "a_home": "kitchen"}
         says = ["You turn the knob, and it hums like a bear.", "How does it get cold?", "The gas gets squeezed like a balloon.", "So the farmer lets the heat out.", "So the cold is only heat that left."]
         lines = [{"say": s, "show": "bear" if not n else "", "who": "narrator"} for n, s in enumerate(says)]
         with mock.patch.object(web, "download", lambda address, kinds: b"<svg/>"):
@@ -184,14 +184,18 @@ class ExplainTests(Base):
         self.assertEqual(explain.plain("It goes up, like a slide, and stops."), ("It goes up, and stops.", ", like a slide"))
         self.assertEqual(explain.plain("Cats like milk."), ("Cats like milk.", ""))
 
+    def test_a_word_that_says_no_place_moves_nobody(self):
+        for say, place in (("You stand outside, and the wind blows.", ""), ("How does it work?", ""), ("A motor drives the wheel.", "inside a machine"), ("You walk down the street.", "street")):
+            self.assertEqual(cartoon.place_of(say, explain.HINTS), place, say)
+
     def test_nothing_is_shown_that_could_not_be_fetched(self):
         film = self.film(([], ["\U0001f968"], ["\U0001f36b"]))
         film.topic = "old things"
-        lines = [{"say": s, "show": "", "who": "narrator"} for s in ("It is old.", "People like it.", "So it is made every day.")]
+        lines = [{"say": s, "show": "", "who": "narrator"} for s in ("It is old.", "People like it.", "So chocolate is made every day.")]
         with mock.patch.object(web, "download", side_effect=web.WebError("no")):
             cast = film.props(lines)
         self.assertEqual((list(cast), film.drawn), (["chocolate bar"], {}))  # That one needs no picture.
-        self.assertEqual([s["thing"] for s in film.direct(lines, cast)], ["", "", "chocolate bar"])
+        self.assertEqual([s["thing"] for s in film.direct(lines, cast)], ["", "", "chocolate bar"])  # No line says pretzel.
 
     def test_things_are_found_by_what_people_call_them(self):
         for text, thing in (("The wind pushes the blades.", "wind turbine"), ("cocoa beans", "beans"), ("Your car's tires", "automobile"), ("toilet paper", "roll of paper"),

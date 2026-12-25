@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, cartoon, codecheck, explain, guard, guides, likeness, media, pages, paint, pictures, shorts, web, youtube
+from . import addons, cartoon, codecheck, explain, guard, guides, likeness, media, pages, paint, pictures, shorts, web, youtube, wordbook
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -161,6 +161,9 @@ WEB_SPECS = [
           "For when they want to see or have a real picture. To make a new one use make_picture.", ["what"],
           what=("string", "Who or what, such as Asuna or the Eiffel Tower, or the address of a picture."),
           what_from=("string", "For a character: the anime, game, film or book."), file_name=("string", "Short, without an ending.")),
+    _spec("learn_thing", "Find out what a word or thing is and what it looks like, and keep both for good. Use it when you do not know a thing, or are not "
+          "sure how it looks, before you explain or draw it. What was learned before is there at once.", ["what"],
+          what=("string", "One word or thing, such as theremin or expansion valve."), about=("string", "What is being talked about, such as fridges.")),
     _spec("study", "Learn about a topic: searches, reads several web pages and saves notes with "
           "sources to the library. Takes a few minutes.", ["topic"],
           topic=("string", "The topic, as specific as possible.")),
@@ -395,7 +398,7 @@ class Toolbox:
                 pass
         if look_up.strip():
             try:
-                like, title, page, looks = likeness.find(self, look_up, look_up_from)
+                like, title, page, looks = wordbook.Book(self).look(look_up, look_up_from)
             except likeness.LikenessError as exc:
                 if asked_for:
                     raise
@@ -429,6 +432,13 @@ class Toolbox:
         target.write_bytes(picture)
         self.made.append(target)
         return f"Found a picture of {title} online, saved it and showed it to the user: {target}\nIt is from {page or 'the internet'}. Tell the user that."
+
+    def learn_thing(self, what, about=""):
+        entry = wordbook.Book(self).learn(what, about)
+        if not entry:
+            raise ValueError(f"Nothing could be found out about {what}. " + ("" if self.online else "Spedicus was started offline."))
+        return (f"{FROM_WEB}{entry['word']}: {entry['means']}\nIt looks like this: {entry['looks']}\nThis is kept, so next time you know it."
+                + (f"\nThe picture was on {entry['page']}." if entry["page"] else ""))
 
     def enlarge_picture(self, path, times=4, kind="photo"):
         source = self._path(path)

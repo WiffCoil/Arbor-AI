@@ -10,7 +10,7 @@ around there and talk to it.
 
 ## Get it (Windows)
 
-1. [Download it](https://github.com/WiffCoil/Arbor-AI/archive/refs/heads/main.zip). Right-click the
+1. [Download it](https://github.com/WiffCoil/Spedicus-AI/archive/refs/heads/main.zip). Right-click the
    file, choose **Extract All**, and open the new folder.
 2. Double-click `Spedicus.cmd`. If Windows warns about an unknown program, choose **More info**,
    then **Run anyway**.
@@ -205,7 +205,7 @@ the `checkpoints/` folder to avoid uploading large files or private data.
 
 ## Repository
 
-Source code is maintained at [WiffCoil/Arbor-AI](https://github.com/WiffCoil/Arbor-AI).
+Source code is maintained at [WiffCoil/Spedicus-AI](https://github.com/WiffCoil/Spedicus-AI).
 Checkpoints, generated curricula, metrics, and personal training data should remain local and are not committed.
 
 ## License

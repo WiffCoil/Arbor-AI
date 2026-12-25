@@ -43,19 +43,19 @@ const actLines = () => { const g = actBits(9, () => box(.02, .3, .02, '#ffd23f',
 
 // How a thing moves: it changes the thing g, whose place is o.home and whose size is o.big.
 const DEEDS = {
-  sits(g, t, T, E) { const k = hop((t - E) / .4); g.scale.multiplyScalar(1 + k * .1); g.rotation.y += .16 * wob(T, .16); }, falls(g, t, T, E) { const k = clamp((t - E + .45) / .45); g.position.y += 3.2 * (1 - k * k) + .16 * hop((t - E) / .3); g.rotation.z = (1 - k) * .7; g.visible = k > 0; },
+  sits(g, t, T, E) { const k = hop((t - E) / .4); g.scale.multiplyScalar(1 + k * .06); }, falls(g, t, T, E) { const k = clamp((t - E + .45) / .45); g.position.y += 3.2 * (1 - k * k) + .16 * hop((t - E) / .3); g.rotation.z = (1 - k) * .7; g.visible = k > 0; },
   'flies in'(g, t, T, E) { const k = ease((t - E + .5) / .5); g.position.x += 2.6 * (1 - k); g.position.y += 1.1 * (1 - k) + .15 * hop((t - E) / .3); g.rotation.y += (1 - k) * 4; }, grows(g, t, T, E) { const k = later(t, E - .1, .5); g.scale.multiplyScalar(mix(.3, 1.35, k) + .12 * hop((t - E - .3) / .35)); },
-  shrinks(g, t, T, E) { g.scale.multiplyScalar(mix(1.25, .32, later(t, E - .1, .5))); }, shakes(g, t, T, E) { if (t > E - .1) { g.position.x += .025 * wob(T, 12); g.rotation.z = .05 * wob(T, 10); } }, spins(g, t, T, E) { if (g.thing.turns) DEEDS.sits(g, t, T, E); /* Its blades turn, not the house. */ else g.rotation.y += T * 1.2 + Math.max(0, t - E) * 5; },
+  shrinks(g, t, T, E) { g.scale.multiplyScalar(mix(1.25, .32, later(t, E - .1, .5))); }, shakes(g, t, T, E) { if (t > E - .1) { g.position.x += .025 * wob(T, 12); g.rotation.z = .05 * wob(T, 10); } }, spins(g, t, T, E, o) { if (g.thing.turns || o.stands) DEEDS.sits(g, t, T, E); /* Its blades turn, not the mast. */ else g.rotation.y += T * 1.2 + Math.max(0, t - E) * 5; },
   'floats away'(g, t, T, E) { const k = Math.max(0, t - E); g.position.y += .5 * k * k + .06 * wob(T, .7); g.rotation.z = .16 * wob(T, .5); }, melts(g, t, T, E, o) { const k = later(t, E - .1, 1.3); g.scale.set(g.scale.x * (1 + k * .6), g.scale.y * (1 - k * .8), g.scale.z * (1 + k * .6)); o.pool(k); },
   hides(g, t, T, E) { const k = later(t, E, .4); g.scale.multiplyScalar(1 - k * .9); g.visible = k < .98; }, multiplies(g, t, T, E, o) { o.more.forEach((m, i) => { const k = later(t, E + i * .09, .22); m.visible = k > 0; m.scale.setScalar(m.big * k * (1 + .2 * hop((t - E - i * .09) / .35))); }); },
   explodes(g, t, T, E, o) { const k = clamp((t - E) / .9); g.scale.multiplyScalar(t < E ? 1 + .1 * clamp(1 - (E - t) / .5) * (1 + wob(T, 12)) : .01); g.visible = t < E; o.burst.go(k); }, breaks(g, t, T, E, o) { const k = clamp((t - E) / .8); g.rotation.z = k ? .5 * ease(k * 3) : .03 * wob(T, 9) * clamp(1 - (E - t) / .4); g.position.y -= .08 * ease(k * 3); o.burst.go(k); if (g.thing.open) g.thing.open(ease(k * 3)); },
   burns(g, t, T, E, o) { o.fire.visible = t > E - .2; o.fire.go(T); }, splashes(g, t, T, E, o) { g.position.y += .2 * hop((t - E) / .4); o.burst.go(((t - E) % 1.1) / 1.1); }, jumps(g, t, T, E) { g.position.y += .75 * hop((t - E) / .55) + .35 * hop((t - E - .6) / .4); g.rotation.z = .2 * hop((t - E) / .55); },
-  runs(g, t, T, E, o) { g.position.x += mix(-.5, .55, t / o.long); g.rotation.y = 1.4; if (!g.thing.beast) g.position.y += Math.abs(wob(T, 2.4)) * .06; }, glows(g, t, T, E, o) { g.scale.multiplyScalar(1 + .04 * wob(T, 1.2)); o.rays.go(T, later(t, E, .2)); }, 'climbs on'(g, t, T, E) { g.position.y += .2 * later(t, E, .5); },
-  'is cut open'(g, t, T, E) { if (g.thing.open) g.thing.open(later(t, E - .15, .7)); g.scale.multiplyScalar(1.12); g.rotation.y += .22 * wob(T, .13); }};
+  runs(g, t, T, E, o) { g.position.x += mix(-.1, .7, t / o.long); g.rotation.y = 1.4; if (!g.thing.beast) g.position.y += Math.abs(wob(T, 2.4)) * .06; }, glows(g, t, T, E, o) { g.scale.multiplyScalar(1 + .04 * wob(T, 1.2)); o.rays.go(T, later(t, E, .2)); }, 'climbs on'(g, t, T, E) { g.position.y += .2 * later(t, E, .5); },
+  'is cut open'(g, t, T, E) { if (g.thing.open) g.thing.open(later(t, E - .15, .7)); g.scale.multiplyScalar(1.12); }};
 
 function actThing(name) {
-  let g = typeof solidThing == 'function' ? solidThing(name) : null;
-  if (!g) { const w = name.split(/[ -]/), k = w.find(q => BEASTS[q]) || w.find(q => BIRDS[q]) || w.find(q => FISH[q]); g = k ? BEASTS[k] ? beast(k) : BIRDS[k] ? bird(k) : fish(k) : actBook[name] ? actBook[name]() : null; }
+  let g = actBook[name] ? actBook[name]() : typeof solidThing == 'function' ? solidThing(name) : null;  // What he drew himself comes first.
+  if (!g) { const w = name.split(/[ -]/), k = w.find(q => BEASTS[q]) || w.find(q => BIRDS[q]) || w.find(q => FISH[q]); g = k ? BEASTS[k] ? beast(k) : BIRDS[k] ? bird(k) : fish(k) : null; }
   if (!g) return null;
   const wrap = group(g), beastly = !!g.beast; wrap.thing = g; wrap.high = g.high || 1; if (beastly) { const k = 1 / Math.max(1, g.high); g.scale.multiplyScalar(k); wrap.high = g.high * k; }
   wrap.live = (T, going) => { if (g.act) g.act(T, going); if (g.tick) g.tick(T); }; return wrap;
@@ -64,7 +64,37 @@ const actPlace = (s) => { const make = typeof WORLD == 'object' && (WORLD[s.plac
   const w = TOON.scene({night: s.night}); w.add(mesh(new THREE.BoxGeometry(30, .2, 30), meadow('#8ccb5e', '#5e9c3c', [12, 12]), {at: [0, -.1, 0]})); return {tick: null, stand: [-.5, 0], thing: [.55, 0, .1], cam: {at: [0, 1.5, 6], look: [0, 1.05, 0]}}; };
 
 // What nobody can carry stands on the floor, in front of the furniture, as high as it really is. People are about 1.9 high here.
-const REAL = {refrigerator: 1.8, 'washing machine': 1.05, toilet: 1, bathtub: .85, shower: 2.1, door: 2.1, bed: .95, 'couch and lamp': 1.35, chair: 1.1, ladder: 2, 'fuel pump': 1.7, 'traffic light': 2.4, 'oil drum': 1.05, engine: 1};
+const FIXED = new Set(['runs', 'jumps', 'flies in', 'floats away', 'grows', 'shrinks', 'spins', 'multiplies', 'splashes']);  // What no fridge does.
+const REAL = {refrigerator: 1.8, 'wind turbine': 4.2, 'washing machine': 1.05, toilet: 1, bathtub: .85, shower: 2.1, door: 2.1, bed: .95, 'couch and lamp': 1.35, chair: 1.1, ladder: 2, 'fuel pump': 1.7, 'traffic light': 2.4, 'oil drum': 1.05, engine: 1};
+
+// Two things are never in the same place, and nothing hangs in the air. What stands in the room is taken as the triangles it is made of.
+function actRoom(w) {
+  const out = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); w.updateMatrixWorld(true);
+  w.traverseVisible(m => { if (!m.isMesh || [m.material].flat()[0].transparent) return; const v = m.geometry.attributes.position, i = m.geometry.index, n = i ? i.count : v.count;
+    for (let k = 0; k < n; k += 3) { [a, b, c].forEach((q, j) => q.fromBufferAttribute(v, i ? i.getX(k + j) : k + j).applyMatrix4(m.matrixWorld)); const box = new THREE.Box3().setFromPoints([a, b, c]);
+      if (box.max.x > -2.4 && box.min.x < 2.8 && box.max.z > -5 && box.min.z < 2.6 && box.min.y < 4.6 && box.max.y > -.3) out.push({t: new THREE.Triangle(a.clone(), b.clone(), c.clone()), box}); } });
+  return out;
+}
+const actOver = (t, x, z) => { const {a, b, c} = t, d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-9) return null; const u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; return u < 0 || v < 0 || u + v > 1 ? null : u * a.y + v * b.y + (1 - u - v) * c.y; };
+// The free place nearest to `want` where g fits as big as it gets, and which carries it. `taken` are the boxes of what else is there.
+function actSpot(g, want, turn, big, most, room, taken) {
+  const door = most.open && g.thing.open; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); if (door) g.thing.open(1);
+  g.scale.setScalar(1); g.updateMatrixWorld(true); const own = new THREE.Box3().setFromObject(g, true); if (door) g.thing.open(0);
+  const spots = []; for (let i = -8; i <= 8; i++) for (let j = -7; j <= 17; j++) spots.push([want[0] + i * .1, want[2] + j * .1, Math.hypot(i, j > 0 ? j * 2.5 : j)]);  // Rather beside somebody than in front of them.
+  spots.sort((p, q) => p[2] - q[2]); const under = (x, z, y) => room.reduce((top, {t, box}) => { if (box.min.x > x || box.max.x < x || box.min.z > z || box.max.z < z || box.min.y > y) return top; const h = actOver(t, x, z); return h !== null && h <= y && h > top ? h : top; }, -9);
+  const c = Math.cos(turn), s = Math.sin(turn), tri = new THREE.Triangle(), box = new THREE.Box3(), round = new THREE.Box3();
+  for (const less of [1, .85, .7, .55, .4]) for (const [x, z] of spots) {
+    if (x < -1.3 || x > 1.35 || z > 1.5) continue; const k = big * less, y = under(x, z, want[1] + .3); if (y < -.2) continue;
+    const half = [(own.max.x - own.min.x) * k * .3, (own.max.z - own.min.z) * k * .3]; if ([[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([p, q]) => Math.abs(under(x + c * half[0] * p + s * half[1] * q, z - s * half[0] * p + c * half[1] * q, y + .1) - y) > .06)) continue;
+    const m = k * most.size; box.copy(own); box.min.multiplyScalar(m); box.max.multiplyScalar(m); box.min.y = .05; box.expandByVector(new THREE.Vector3(-.015, 0, -.015));
+    round.makeEmpty(); for (const p of [box.min.x, box.max.x]) for (const q of [box.min.z, box.max.z]) for (const h of [box.min.y, box.max.y]) round.expandByPoint(new THREE.Vector3(x + c * p + s * q, y + h, z - s * p + c * q));
+    if (taken.some(q => q.intersectsBox(round))) continue;
+    const local = (q, to) => to.set(c * (q.x - x) - s * (q.z - z), q.y - y, s * (q.x - x) + c * (q.z - z));
+    if (room.some(({t, box: b}) => b.intersectsBox(round) && (local(t.a, tri.a), local(t.b, tri.b), local(t.c, tri.c), box.intersectsTriangle(tri)))) continue;
+    return {at: [x, y, z], big: k, round: round.clone()};
+  }
+  return null;
+}
 
 // Everything that is needed for one picture of the film. It is built when its line begins and thrown away after it.
 function actBuild(s) {
@@ -73,15 +103,21 @@ function actBuild(s) {
   const hold = !alone && HELD.has(s.does) && s.thing_does != 'is cut open', big = {small: .62, big: 1, giant: 1.75}[s.size] || 1;
   if (!alone) { const p = a.p = person(s.who); w.add(p); a.stand = [r.stand[0], 0, r.stand[1]]; a.turn = s.thing && !hold ? .5 : .12; if (r.helmet) p.head.add(ball(.47, '#bfe6ff', {see: .22, at: [0, .28, 0]}), ring(.3, .05, '#e8ecf2', {turn: [1.57, 0, 0], at: [0, -.05, 0]})); }
   if (name && (a.g = actThing(name))) {
-    const g = a.g, size = real ? Math.min(real, below ? .8 : 9) / g.high : hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : alone && !below ? [0, r.thing[1], r.thing[2]] : [...r.thing];
+    const g = a.g; let size = real ? Math.min(real, below ? .8 : 9) / g.high : hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : [...r.thing];
     if (a.home && s.does == 'sleeps' && r.lie && !alone) { const k = new THREE.Vector3(0, 0, .95 * a.p.tall).applyAxisAngle(new THREE.Vector3(0, 1, 0), r.lie[3] || 0); a.home = [r.lie[0] + k.x, r.lie[1], r.lie[2] + k.z]; g.big = Math.min(size, .5 / Math.max(.6, g.high)); }  // At the foot of the bed.
-    if (real && a.home && !below) { a.home = [alone ? 0 : r.thing[0] + .12, 0, r.thing[2] + (r.thing[1] > .3 ? 1 : 0)]; }
-    else if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += alone ? 0 : .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; w.add(g);
-    if (s.thing_does == 'multiplies' && a.home) a.more = [[-.62, .1], [.62, .05], [-.3, .62], [.36, .6], [0, -.7], [-.8, -.6], [.85, -.65]].map(([x, z], i) => { const m = actThing(name); m.big = size * .62; m.position.set(a.home[0] + x, a.home[1] > .3 ? 0 : a.home[1], a.home[2] + z); m.rotation.y = i * 1.3; m.visible = false; w.add(m); return m; });
+    if (real && a.home && !below) { a.home = [r.thing[0] + .12, 0, r.thing[2] + (real > 3 ? -2.6 : r.thing[1] > .3 ? 1 : 0)]; }  // What is higher than a house door stands behind.
+    else if (a.home && s.size == 'giant' && r.thing[1] > .3 && g.high * size < 1.9) g.big = size = Math.min(size, 1.15 / g.high);  // It is on the table, as big as that can carry.
+    else if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; const turn = g.thing.flat ? .12 : a.p ? -.55 : -.4, loose = a.home && !below && !r.sits && !g.thing.swims && s.does != 'sleeps';
+    if (loose) {
+      a.room = actRoom(w); a.taken = a.p ? [new THREE.Box3(new THREE.Vector3(a.stand[0] - .3, .05, a.stand[2] - .26), new THREE.Vector3(a.stand[0] + (['hugs', 'climbs'].includes(s.does) ? .2 : ['pushes', 'pulls'].includes(s.does) ? .38 : .3), 1.9, a.stand[2] + .26))] : [];
+      if (r.busy) a.taken.push(new THREE.Box3(new THREE.Vector3(-9, 0, r.busy[0]), new THREE.Vector3(9, 1.7, r.busy[1])));
+      const spot = actSpot(g, a.home, turn, size, {size: {grows: 1.35, 'is cut open': 1.12}[s.thing_does] || 1.06, open: s.thing_does == 'is cut open'}, a.room, a.taken); if (spot) { a.home = spot.at; g.big = size = spot.big; a.taken.push(spot.round); }
+    } w.add(g);
+    if (s.thing_does == 'multiplies' && a.home) a.more = [[-.62, .1], [.62, .05], [-.3, .62], [.36, .6], [0, -.7], [-.8, -.6], [.85, -.65]].map(([x, z], i) => { const m = actThing(name); m.big = size * .62; m.position.set(a.home[0] + x, a.home[1] > .3 ? 0 : a.home[1], a.home[2] + z); const spot = loose && actSpot(m, m.position.toArray(), i * 1.3, m.big, {size: 1.2}, a.room, a.taken); if (spot) { m.position.set(...spot.at); m.big = spot.big; a.taken.push(spot.round); } m.rotation.y = i * 1.3; m.visible = false; w.add(m); return m; });
     a.burst = actBurst(s.thing_does == 'splashes' ? '#6fc6ff' : s.thing_does == 'explodes' ? '#ff9a2b' : '#c9b79c'); a.burst.go(0); w.add(a.burst); a.fire = actFire(g.high * size); a.fire.visible = false; w.add(a.fire); a.rays = actLines(); a.rays.go(0, 0); w.add(a.rays);
     const pool = can(.6, .6, .02, '#9fd8ff', {see: .75}); pool.visible = false; w.add(pool); a.pool = k => { pool.visible = k > .05; pool.scale.set(k * size, 1, k * size); if (a.home) pool.position.set(a.home[0], a.home[1] + .012, a.home[2]); };
   }
-  if (s.also && s.also != name && (a.also = actThing(s.also))) { const h = a.home || r.thing; a.also.position.set(h[0] - (real ? alone ? .7 : .42 : alone ? .75 : -.1), h[1], h[2] + (real ? .85 : .35)); a.also.scale.setScalar(real ? .55 : .7); if (alone && a.home) a.home[0] += .35; w.add(a.also); }
+  if (s.also && s.also != name && (a.also = actThing(s.also))) { const h = a.home || r.thing; a.also.position.set(h[0] - (real ? alone ? .7 : .42 : alone ? .75 : -.1), h[1], h[2] + (real ? .85 : .35)); let k = real ? .55 : .7; const spot = a.room && actSpot(a.also, a.also.position.toArray(), 0, k, {size: 1}, a.room, a.taken); if (spot) { a.also.position.set(...spot.at); k = spot.big; } a.also.scale.setScalar(k); w.add(a.also); }
   return a;
 }
 
@@ -90,7 +126,7 @@ function actCamera(a, t, T, E) {
   const near = (v, d, turn, up) => { const q = from.clone().sub(look).normalize().multiplyScalar(d); q.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); return [v.clone().add(q).add(new THREE.Vector3(0, up, 0)), v.clone()]; };
   if (p && s.does == 'sleeps' && r.lie) { const m = new THREE.Vector3(...r.lie); from.set(m.x + 1.9 * (a.n % 2 ? 1 : -1), m.y + 2.1, m.z + 2.6); look.copy(m).add(new THREE.Vector3(0, .1, -.1)); }  // From above, or only the soles are seen.
   else if (p && !g && !a.below) { const d = (a.stand[0] - look.x) * .75; from.x += d; look.x += d; }  // Whoever is alone stands in the middle.
-  if (!p && !a.below) look.lerp(focus, .8);  // Nobody stands beside it, so it may fill the picture.
+  if (!p && !a.below) { from.x += (focus.x - look.x) * .8; look.lerp(focus, .8); }  // Nobody stands beside it, so it may fill the picture.
   const far = from.distanceTo(look), wide = !p && !a.below ? Math.min(far, Math.max(2.6, size * 3.3)) : far, late = a.long > 3.6 && t > a.long * .56, half_ = late ? (t - a.long * .56) / (a.long * .44) : a.long > 3.6 ? t / (a.long * .56) : t / a.long;
   let half = half_, kind = s.camera; if (late) kind = {'close on thing': 'push in', 'close on face': 'zoom out', 'push in': g ? 'close on thing' : 'close on face', 'zoom in': 'zoom out', 'zoom out': g ? 'close on thing' : 'close on face', shake: 'close on face'}[kind] || kind;  // Nothing is looked at from one side for long.
   if (kind == 'close on face' && !p) kind = 'close on thing'; if (kind == 'close on thing' && (!g || !a.home)) kind = p ? 'close on face' : 'push in';
@@ -118,7 +154,7 @@ function actFrame(n) {
     const before = t < E - .15 && ['scared', 'surprised'].includes(s.feels); p.face(p.shut ? 'asleep' : before ? 'calm' : s.feels, T, p.gaze || (g && a.home ? [.7, a.home[1] < .4 ? -.7 : -.2] : [0, 0]));
   }
   if (g) {
-    const o = {long, burst: a.burst, fire: a.fire, rays: a.rays, more: a.more || [], pool: a.pool}, deed = s.thing_does == 'multiplies' && !a.more ? 'sits' : s.thing_does; g.visible = true; g.scale.setScalar(g.big);
+    const o = {long, stands: REAL[s.thing], burst: a.burst, fire: a.fire, rays: a.rays, more: a.more || [], pool: a.pool}, deed = s.thing_does == 'multiplies' && !a.more || REAL[s.thing] && FIXED.has(s.thing_does) ? 'sits' : s.thing_does; g.visible = true; g.scale.setScalar(g.big);
     if (a.home) { g.position.set(...a.home); g.rotation.set(0, g.thing.flat ? .12 : p ? -.55 : -.4, 0); }
     else { p.updateMatrixWorld(true); const l = p.arms[0].hand.getWorldPosition(new THREE.Vector3()), q = p.arms[1].hand.getWorldPosition(new THREE.Vector3()), one = s.does == 'throws'; g.position.copy(one ? q : l.add(q).multiplyScalar(.5)); g.position.y -= g.high * g.big * .32; g.position.z += .06; g.rotation.set(0, a.turn, 0); if (one && t > E) { const k = t - E; g.position.x += k * 2.6; g.position.y += k * 1.9 - k * k * 2.2; g.rotation.z = -k * 7; } if (s.does == 'eats') g.scale.multiplyScalar(1 - .45 * clamp((t - E) / 2)); }
     for (const m of [a.burst, a.fire, a.rays]) m.position.copy(g.position); a.rays.position.z -= .3; (DEEDS[deed] || DEEDS.sits)(g, t, T, E, o); g.live(T, ['runs', 'flies in', 'jumps'].includes(deed)); (a.more || []).forEach(m => m.live(T, false));
@@ -133,7 +169,7 @@ function actFrame(n) {
 let actJob = null;
 async function actOpen(job) {
   actJob = job; TOON.start(actGL); actShots.length = 0; actShots.push(...job.shots);
-  for (const [name, d] of Object.entries(job.book || {})) if (d.art && !(typeof solidThing == 'function' && solidThing(name))) { try { actBook[name] = await cushion(d.art); } catch (e) { /* It is left out, which is better than no film. */ } }
+  for (const [name, d] of Object.entries(job.book || {})) if (d.art && (d.own || !(typeof solidThing == 'function' && solidThing(name)))) { try { actBook[name] = await cushion(d.art); } catch (e) { /* It is left out, which is better than no film. */ } }
   for (const s of job.shots) if (s.picture) { const im = new Image(); await new Promise(k => { im.onload = im.onerror = k; im.src = s.picture; }); if (im.width) s.im = im; }
 }
 window.open_ = actOpen; window.frame = actFrame;
