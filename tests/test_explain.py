@@ -64,16 +64,19 @@ class ExplainTests(Base):
             self.assertIn("goes off like a whale", film.script("why we hiccup", 30)["lines"][0]["say"])
         self.assertEqual(film.shown, explain.FILMS["body"]["lines"])
 
-    def story(self, says, fine, again="Workers roast them until they smell sweet and turn brown."):
+    def story(self, says, fine, again="Workers roast them until they smell sweet and turn brown.", steps=("The beans dry.",) * 4):
         """A film that is told, where only the lines in `fine` hold up. Returns the script and what was asked."""
         film, asked = self.film(), []
         film.sources = film.whole = [("Cocoa, https://example.org", "Farmers dry the beans in the sun for seven days. Then they are packed in bags and shipped.")]
 
         def ask(role, request, shape, **more):
             asked.append(request)
-            if "c_lines" in shape["properties"]:
-                return {"a_question": "How is chocolate made?", "b_steps": ["x"] * 4, "c_lines": [{"say": s, "show": "beans"} for s in says], "d_title": "A sweet lie",
-                        "e_post": "Made up.", "f_hashtags": ["a"] * 3}
+            if shape is None:
+                return "\n".join(f"{n}. {say}" for n, say in enumerate(says, 1))
+            if "b_steps" in shape["properties"]:
+                return {"a_question": "How is chocolate made?", "b_steps": list(steps), "c_surprise": "The beans are bitter.", "d_moment": "You bite into a cocoa bean, and it is bitter."}
+            if "a_shows" in shape["properties"]:
+                return {"a_shows": ["beans"] * shape["properties"]["a_shows"]["maxItems"], "d_title": "A sweet lie", "e_post": "Made up.", "f_hashtags": ["a"] * 3}
             if shape is shorts.LINE:
                 return {"say": again, "show": "beans"}
             line = request.split('Sentence: "')[1].split('"\n')[0]
@@ -86,13 +89,34 @@ class ExplainTests(Base):
                 "Then a machine grinds them into a paste.", "And that's how a bitter bean becomes chocolate."]
         again = "Workers roast them until they smell sweet and turn brown."
         film, script, asked = self.story(says, {says[0], says[1], says[3], says[4], again})
-        self.assertEqual([l["say"] for l in script["lines"]], [says[0], says[1], again, says[3], says[4]])
+        self.assertEqual([l["say"] for l in script["lines"]], [says[0], "So how is chocolate made?", says[1], again, says[3], says[4]])  # The question comes in any case.
         self.assertIn("it is not so", next(a for a in asked if "Write that line again" in a))
         self.assertEqual((script["title"], script["caption"]), (says[0].rstrip("."), f"{says[0]} How is chocolate made?"))  # What was made up is not posted.
         report = film.report()
         self.assertTrue(film.sure and report.startswith(explain.CHECKED))
         self.assertIn(f"OK: {says[1]}\n    Cocoa, https://example.org: Farmers dry", report)
         self.assertIn(f"OK: {says[3]}\n    {explain.COMMON}: ", report)
+
+    def test_the_story_is_made_of_steps_that_are_true(self):
+        says = ["You bite into a cocoa bean, and it is bitter.", "Who would eat that?", "But farmers dry the beans in the sun for seven days.", "Now the beans go into bags and are shipped.",
+                "So a bitter bean becomes your chocolate."]
+        film, script, asked = self.story(says, {*says}, steps=("The beans are blue.",) * 4)
+        self.assertEqual([l["say"] for l in script["lines"]], says)  # It asks already, so nothing is added.
+        told = next(a for a in asked if a.startswith("You explain things so well"))
+        self.assertIn("- it is not so\n", told)  # What was wrong goes into the story the right way.
+        self.assertNotIn("blue", told.split("Now another one")[1])
+
+    def test_a_story_has_a_whole_question_and_an_end(self):
+        says = ["You bite into a cocoa bean, and it is bitter.", "Why?", "But farmers dry the beans in the sun for seven days.", "Then the beans go into bags and are shipped."]
+        end = "So your chocolate began as something nobody would eat."
+        film, script, asked = self.story(says, {*says, end}, again=end)
+        self.assertEqual([l["say"] for l in script["lines"]], [says[0], "So how is chocolate made?", *says[2:], end])
+
+    def test_the_lines_of_a_story_are_told_apart(self):
+        film = self.film()
+        long = "The warm milk goes into a round copper kettle, where a farmer stirs it slowly for an hour. Then the curds sink to the bottom, and somebody cuts them with a wire harp."
+        self.assertEqual(film.spoken_lines("**1. You open the cheese.**\n\nLine 2: Who made the holes?\n- You open the cheese.\n" + long, 9), ["You open the cheese.", "Who made the holes?", *shorts.split_script(long)])
+        self.assertEqual(film.spoken_lines("\n".join(f"Word{n} thing{n} place{n}." for n in range(9)), 4)[-1], "Word8 thing8 place8.")  # The end is always told.
 
     def test_a_number_that_no_source_gives_is_not_told(self):
         film = self.film()

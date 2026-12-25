@@ -58,34 +58,59 @@ THINGS = """You choose the props for a short film. For each line, give 1 or 2 em
 food, tool, machine or stuff itself. If the line says "it", show what "it" is. Show the same thing with the same emoji in every line. No faces, people, \
 hands, arrows, signs or symbols."""
 PROPS = cartoon.form(lines={"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2}})
-STORY = """You explain how something works or why something happens, in a short film that a child understands and that everybody watches to the end.
-Fill in:
-- "a_question": the one question that the film answers. It begins with How or Why.
-- "b_steps": first think. How does it really go, from the beginning to the end? 5 to 9 short notes in the right order: what is there first, what that does, \
-what is still missing or goes wrong, what solves that, until the question is answered. Only what you know for certain.
-- "c_lines": what the voice says, one line for each picture. "say" is a spoken sentence of 7 to 16 everyday words, "show" is the thing that a photo of it would show, 1 to 3 words.
-  Line 1 puts "you" in the middle of it: "If you ..." or "When you ...", something you do or have at home, and the surprising or bad thing that then happens to you.
-  Then the story, one step at a time. Each line follows from the one before: But, So, Now, And, Then. A problem, how it is solved, the next problem. Name each \
-part when it comes in, and say what it does and why. Say it, do not hint at it. No jokes, no question, no other topic.
-  The last line closes the circle: "And that's how ..." or "And that's why ...".
-- "d_title": at most 8 words. "e_post": one or two sentences to post with it, which say only what the film says. "f_hashtags": 3 to 5 words without #.
+CHAIN = """You find out how something really works, before a film is made about it.
+{notes}The film is about: {topic}
+- "a_question": the one question about it that everybody has asked themselves. It begins with How or Why, and has at most 12 words.
+- "b_steps": how it really goes, 5 to 8 short sentences in the right order: what is there at the beginning, what that does, what happens because of it, and so on, \
+until the question is answered. Each names the thing or the part that does it. Only what you know for certain.
+- "c_surprise": the one thing about it that most people do not know or have wrong.
+- "d_moment": what you do with it at home or outside, and the strange or bad thing that then happens: "You ..., and ...", in the present tense, at most 14 words. \
+It names the thing the film is about."""
+STORY = """You explain things so well that nobody stops watching. You talk to one person, like a funny friend who knows a secret. A film shows what you say, one picture for \
+each line.
 
-This is such a film. It answers: How does a toilet flush without a pump?
-{example}"""
-EXAMPLE = """If you pour one bucket of water into a toilet, it flushes all by itself.
-There's no pump and no motor. The secret is a bend in the pipe behind the bowl.
-That bend always keeps some water in it, so the smell of the sewer can't come up.
-But now the water in the bowl can't get out either.
-So you press the lever, and the whole tank falls into the bowl at once.
-The water climbs over the top of the bend and fills the pipe behind it.
-And as it falls down the other side, it pulls everything else along with it.
-It pulls until some air gets in. That's the gurgle that you hear.
-Then the tank fills up again, and a float shuts off the water.
-And that's how a toilet empties itself with nothing but falling water."""
+Write {count} lines, each on its own line, with one or two short spoken sentences of everyday words.
+Line 1: a moment in the life of "you", in which something strange or bad happens. We are in the middle of it at once, and hear what thing it is about.
+Line 2: the question that everybody now asks, with a question mark. What one would think first is wrong.
+Then the answer as one story, never as a list of facts. Something has a job, something is in its way, it gets past it, and because of that the next thing happens. \
+When a part comes in, say its name and what it does. Compare only two or three times in all, and only with a thing from home that really does the same: "like a slide". \
+Each line follows from the one before: But, So, Now, Because.
+After the middle comes the surprise: "And here's the strange part".
+The last line begins with So. It goes back to the moment of line 1 in new words, and now we see it differently. Nothing about what we learn, and no goodbye.
+
+This is how you told why a toilet flushes without a pump:
+{example}
+
+Now another one, with other things and other comparisons. This is how it really goes, and nothing else is true:
+{steps}
+What most people do not know: {surprise}
+The moment it begins with: {moment}
+
+Only the {count} lines, each on its own line. The question is: {question}"""
+EXAMPLE = """You pour one bucket of water into a toilet, and it flushes all by itself.
+No pump, no motor, no power. So who is pulling?
+Look behind the bowl. The pipe goes up, bends over and drops down again, like a slide.
+Some water always sits in that bend. It's a plug that keeps the smell of the sewer out of your bathroom.
+But that plug has a problem. It keeps your water in, too.
+So the tank throws everything it has into the bowl at once.
+Now the water climbs over the top of the bend and slides down the other side.
+And here's the strange part: falling water pulls the water behind it along, like a chain.
+It drags the whole bowl down with it, until it swallows some air. Gulp! That's the noise you hear.
+So nobody pushes your toilet empty. The water pulls itself out, and leaves a little behind to guard the door."""
+END = """A short film answers: {question}
+{lines}
+
+Only its last line is missing. "say": one spoken sentence of 8 to 18 everyday words that begins with "So". It goes back to the first moment in new words, and now that \
+we know the answer it looks different, a little funny. Like: "So nobody pushes your toilet empty. The water pulls itself out." Nothing new, no lesson and no goodbye."""
+PACK = """This is what a short film says:
+{lines}
+
+- "a_shows": for each of the {count} lines the thing that a photo of it would show, 1 to 3 words of the line.
+- "d_title": at most 8 words, a question or a riddle. "e_post": one or two sentences to post with it, which say only what the film says. "f_hashtags": 3 to 5 words without #."""
 TRUTH = """{notes}{before}Sentence: "{say}"
 - "a_how": how this really goes, as an encyclopedia for children would say it, in one short sentence.
 - "b_true": is the sentence true, too? yes if it says the same in other or simpler words, or something else that is also true. \
-no if it says the opposite or something made up."""  # Asked for mistakes first, a small model finds some in everything.
+no if it says the opposite or something made up. A comparison ("like a slide") or a joke is fine if what it stands for is true."""  # Asked for mistakes first, a small model finds some in everything.
 COUNTED = re.compile(r"\d+|\b(?:hundred|thousand|[mb]illion|percent)", re.I)
 COVER = """These words are written big on the first picture of a short video that answers: {question}
 It begins: {first}
@@ -119,23 +144,33 @@ class Film(cartoon.Cartoon):
         return script
 
     def tell(self, topic, seconds, facts):
-        """The whole story first, so that it hangs together, and then every line of it is checked. The other way round, a small model
-        picks whatever is odd in the sources and tells things that have nothing to do with each other."""
-        self.box.tell("2. Writing the story.")
-        count = max(5, round(seconds * shorts.PACE / 12.5))
-        row = {"type": "object", "required": ["say", "show"], "properties": {"say": {"type": "string", "maxLength": 130}, "show": {"type": "string", "maxLength": 40}}}
-        text = {"type": "string", "maxLength": 110}  # Without an end, a small model sometimes writes one note forever.
-        made = self.ask(ROLE, f"{STORY.format(example=EXAMPLE)}\n\nNow a film about: {topic}\nWrite {count} lines.", cartoon.form(
-            a_question=text, b_steps=cartoon.rows(text, 4, 9), c_lines=cartoon.rows(row, max(4, count - 1), count + 2), d_title=text, e_post={"type": "string", "maxLength": 260}, f_hashtags=cartoon.rows(text, 3, 5)))
-        self.question, lines, checked = " ".join(made["a_question"].split())[:160], [], []
-        for number, line in enumerate(made["c_lines"], 1):
+        """First how it really goes, step by step and checked, then a story made of that, and then every line of it is checked again.
+        Written in one go, a small model either lists facts that have nothing to do with each other, or tells something lively and wrong."""
+        self.box.tell("2. Finding out how it really goes.")
+        count = max(6, round(seconds * shorts.PACE / 14))
+        text = {"type": "string", "maxLength": 130}  # Without an end, a small model sometimes writes one note forever.
+        chain = self.ask("You explain how things work, only with what is true.", CHAIN.format(topic=topic, notes=f"What sources say:\n{facts[:6000]}\n\n" if facts else ""),
+                         cartoon.form(a_question=text, b_steps=cartoon.rows(text, 4, 8), c_surprise=text, d_moment=text))
+        self.question, steps = " ".join(chain["a_question"].split())[:160], []
+        for step in [*chain["b_steps"], chain["c_surprise"]]:
             self._go_on()
-            self.box.tell(f"3. Checking line {number} of {len(made['c_lines'])}.")
-            say = " ".join(line["say"].split())
-            last = number == len(made["c_lines"])
-            if not re.search(r"\w", say) or not last and any(shorts.repeats(say, l["say"]) for l in lines):
-                continue
+            proof, how = self.holds(" ".join(step.split()))
+            steps.append(" ".join(step.split()) if proof else how)
+        self.box.tell("3. Making a story of it.")
+        told = self.ask(ROLE.split(" You do each")[0], STORY.format(count=count, example=EXAMPLE, steps="\n".join(f"- {s}" for s in steps[:-1]), surprise=steps[-1], moment=chain["d_moment"],
+                                                                    question=self.question), None, steady=False)
+        says = self.spoken_lines(told, count + 3)
+        pack = self.ask(ROLE, PACK.format(lines="\n".join(f"{n}. {s}" for n, s in enumerate(says, 1)), count=len(says)), cartoon.form(
+            a_shows={**cartoon.rows({"type": "string", "maxLength": 40}, len(says), len(says))}, d_title=text, e_post={"type": "string", "maxLength": 260}, f_hashtags=cartoon.rows(text, 3, 5)))
+        lines, checked = [], []
+        for number, say in enumerate(says, 1):
+            self._go_on()
+            self.box.tell(f"3. Checking line {number} of {len(says)}.")
+            line = {"show": pack["a_shows"][number - 1] if number <= len(pack["a_shows"]) else "", "ok": True}
             before = lines[-1]["say"] if lines else ""
+            if say.endswith("?"):  # A question claims nothing.
+                lines.append({**line, "say": say})
+                continue
             proof, why = self.holds(say, before)
             if not proof:  # Once more, now that it is known what was wrong.
                 again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {before}\n" if before else "") +
@@ -144,12 +179,23 @@ class Film(cartoon.Cartoon):
                 if not any(shorts.repeats(again, l["say"]) for l in lines):
                     say, proof = again, self.holds(again, before)[0]
             if proof:
-                lines.append({"say": say, "show": line["show"], "ok": True})
+                lines.append({**line, "say": say})
                 checked.append((say, proof))
+        asks = next((l for l in lines[:3] if "?" in l["say"]), None)  # The question is what makes one want to see the end.
+        whole = f"So {self.question[:1].lower()}{self.question[1:].rstrip('?.')}?"
+        if asks and len(asks["say"].split()) < 3:
+            asks["say"] = whole
+        elif lines and not asks:
+            lines.insert(1, {"say": whole, "show": lines[0]["show"], "ok": True})
+        if len(lines) > 3 and not re.match(r"(so|and that|next time|now you)\b", lines[-1]["say"], re.I):  # Without an end, it just stops.
+            end = " ".join(self.ask(ROLE, END.format(question=self.question, lines="\n".join(l["say"] for l in lines)), shorts.LINE)["say"].split())
+            if not any(shorts.repeats(end, l["say"]) for l in lines) and (proof := self.holds(end, lines[-1]["say"])[0]):
+                lines.append({"say": end, "show": lines[0]["show"], "ok": True})
+                checked.append((end, proof))
         if len(lines) < max(4, count * 0.6):
             self.question = ""
             return super().tell(topic, seconds, facts)
-        script = {"title": " ".join(made["d_title"].split()).strip('."')[:100], "caption": made["e_post"].strip(), "hashtags": made["f_hashtags"], "lines": lines}
+        script = {"title": " ".join(pack["d_title"].split()).strip('."')[:100], "caption": pack["e_post"].strip(), "hashtags": pack["f_hashtags"], "lines": lines}
         for part, instead in (("title", lines[0]["say"].rstrip(".")[:100]), ("caption", f"{lines[0]['say']} {self.question}")):
             proof = self.holds(script[part])[0] if script[part] else None
             if proof:
@@ -160,6 +206,17 @@ class Film(cartoon.Cartoon):
         if common := [say for say, proof in checked if proof["where"] == COMMON]:
             self.notes.append(f"{len(common)} of {len(checked)} lines are common knowledge that no source I read says in these words. facts.txt shows which.")
         return script
+
+    def spoken_lines(self, told, most):
+        """What he told, one line for each picture."""
+        says = []
+        for line in told.replace("**", "").splitlines():
+            line = re.sub(r"^\W*(line )?\d+\s*[.:)]\s*|^[-*\u2022]\s*", "", line.strip(), flags=re.I).strip().strip('"')
+            half = shorts.split_script(line)
+            for say in [line] if len(line) <= 130 or len(half) < 2 else [" ".join(half[:len(half) // 2]), " ".join(half[len(half) // 2:])]:
+                if re.search(r"\w", say) and not any(shorts.repeats(say, known) for known in [*says, *EXAMPLE.splitlines()]):
+                    says.append(say)
+        return says[:most - 1] + says[-1:] if len(says) > most else says
 
     def near(self, say, most=4):
         """The sentences of the sources that have most to do with this line, in their own order. Words that are rare in the sources count for more."""

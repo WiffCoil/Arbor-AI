@@ -205,10 +205,12 @@ animation, make the music and sounds, edit, and check the finished video. You ge
 the voice, and `post.txt` with a title, caption and hashtags. Both are in `Shorts` in the current
 folder.
 
-- **Story:** a video answers one question from start to end. It opens with you: "If you ...". Then comes one step after another,
-  each with what goes wrong and what solves it, and it closes the circle: "And that's how ...". Spedicus thinks the whole story out
-  first and then checks every line of it. The voice takes its time, about 130 words a minute.
-- **Animation:** solid 3D people act out every line, drawn like a cartoon with ink lines: a farmer digs, a cook stirs, a worker pushes,
+- **Story:** a video begins in the middle of a moment that "you" know, and then asks the question it is about. The answer is a story, not
+  a list of facts: something has a job, something is in its way, and one thing leads to the next. After the middle comes a surprise, and the
+  last line goes back to the first moment. Spedicus first finds out step by step how it really goes and checks that, then tells it, and
+  then checks every line again. The voice takes its time, about 130 words a minute.
+- **Animation:** solid 3D people act out every line, drawn like a cartoon with ink lines and lit like a film, with soft
+  shadows, shine and a background that is out of focus: a farmer digs, a cook stirs, a worker pushes,
   in 26 places, from a kitchen to the inside of the body, a machine or the ground. Things are cut open to show what is inside and get
   their name written on them, and the camera moves and changes its view. The first picture shows what the video is about in a few
   large words. It uses your graphics card if there is one, and draws without it if not, only slower.

@@ -15,7 +15,12 @@ const TOON = (() => {
     m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       float lit = dot(reflectedLight.directDiffuse, vec3(1.)) / max(dot(diffuseColor.rgb, vec3(1.)), .02) * 3.1416;
       vec2 at = gl_FragCoord.xy / ${scale.toFixed(3)};
-      if (lit < 1.4) outgoingLight *= mix(1., .87, smoothstep(.5, .8, sin((at.x + at.y * .55 + sin(at.y * .02) * 6.) * .5)));
+      if (lit < 1.4) outgoingLight *= vec3(.9, .88, 1.06) * mix(1., .92, smoothstep(.5, .8, sin((at.x + at.y * .55 + sin(at.y * .02) * 6.) * .5)));  // Shadows are a little blue, never grey.
+      ${o.map || o.see ? '' : `vec3 eye = normalize(vViewPosition);  // Round things catch the light: a bright edge towards the sky, and a small shine.
+      outgoingLight += diffuseColor.rgb * smoothstep(.58, .74, 1. - abs(dot(normal, eye))) * smoothstep(-.1, .7, normal.y + normal.x * .4) * .3;
+      #if NUM_DIR_LIGHTS > 0
+        outgoingLight += smoothstep(.972, .982, dot(normal, normalize(directionalLights[0].direction + eye))) * step(1.4, lit) * .16;
+      #endif`}
       #include <opaque_fragment>`); };
     if (key) mats.set(key, m);
     return m;
@@ -35,14 +40,15 @@ const TOON = (() => {
     scale = T.slow ? .667 : 1; gl.setPixelRatio(1); gl.setSize(Math.round(W * scale), Math.round(H * scale), false);
     gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
     const w = Math.round(W * scale), h = Math.round(H * scale);
-    colour = new THREE.WebGLRenderTarget(w, h, {samples: 4}); colour.texture.colorSpace = THREE.SRGBColorSpace;
+    colour = new THREE.WebGLRenderTarget(w, h, {samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}); colour.texture.colorSpace = THREE.SRGBColorSpace;
     normals = new THREE.WebGLRenderTarget(w, h, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter});
     quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quadScene = new THREE.Scene();
-    quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {c: {value: colour.texture}, n: {value: normals.texture}, px: {value: new THREE.Vector2(1 / w, 1 / h)}, s: {value: scale}},
+    quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {c: {value: colour.texture}, n: {value: normals.texture}, px: {value: new THREE.Vector2(1 / w, 1 / h)}, s: {value: scale}, far: {value: 6}, pairs: {value: T.slow ? 6 : 10}},
       vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `varying vec2 u; uniform sampler2D c, n; uniform vec2 px; uniform float s;
+      fragmentShader: `varying vec2 u; uniform sampler2D c, n; uniform vec2 px; uniform float s, far; uniform int pairs;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        float deep(vec2 p){ float z = texture2D(n, p).z; return z < .01 ? 60. : z; }
         void main(){
           vec2 q = u + (vec2(vn(u * vec2(50., 89.)), vn(u * vec2(50., 89.) + 9.)) - .5) * px * 3.4 * s;  // A hand is never quite steady.
           vec4 a = texture2D(n, q); float e = 0.;
@@ -50,8 +56,23 @@ const TOON = (() => {
             float near = min(a.z, b.z); near = near < .01 ? max(a.z, b.z) : near;
             float k = max(max(step(.004, abs(a.w - b.w)), smoothstep(.05, .09, abs(a.z - b.z) / max(near, .01))), .8 * smoothstep(.5, .75, length(a.xy - b.xy)));
             e += k * (i < 8 ? .3 : .09); }
-          vec3 col = texture2D(c, u).rgb; col *= .975 + .05 * vn(u * vec2(540., 960.));
-          gl_FragColor = vec4(mix(col, vec3(.02, .016, .025), min(1., e) * .93), 1.);
+          float z = deep(u), away = smoothstep(far * 1.35, far * 3.2, z), dark = 0.;
+          // Where something touches the floor or a corner folds in, less light gets there. On a flat surface 1/depth is straight, so both sides cancel out.
+          if (z < 59.) for (int i = 0; i < pairs; i++) { float w = float(i) * 2.4 + h(gl_FragCoord.xy) * .9, r = .34 * sqrt((float(i) + .6) / float(pairs)) / z * 1.54; vec2 o = vec2(cos(w) * px.x / px.y, sin(w)) * r;
+            float l = z * z * (1. / deep(u + o) - 1. / z), m = z * z * (1. / deep(u - o) - 1. / z); // Something far in front only hides it.
+            dark += smoothstep(.02, .24, l + m) * (1. - smoothstep(.22, .5, max(abs(l), abs(m)))) / float(pairs); }
+          vec3 col = texture2D(c, u).rgb;
+          // What is far behind is out of focus, as in a film, so one looks at what matters.
+          if (away > .02) { vec3 soft = vec3(0.); float all = 0.; for (int i = 0; i < 12; i++) { float w = float(i) * 2.4, r = sqrt((float(i) + .5) / 12.) * 11. * away * s; vec2 o = u + vec2(cos(w), sin(w)) * px * r;
+              float k = deep(o) < z * .72 ? .02 : 1.; soft += textureLod(c, o, away * 2.2).rgb * k; all += k; } col = soft / all; }
+          col *= mix(vec3(1.), vec3(.42, .36, .56), dark * .85 * (1. - away));
+          col = mix(col, vec3(.02, .016, .025), min(1., e) * .93 * (1. - away * .8));
+          vec3 glow = (textureLod(c, u, 4.).rgb + textureLod(c, u + px * 24. * s, 5.).rgb + textureLod(c, u - px * 24. * s, 5.).rgb + textureLod(c, u, 6.).rgb) * .25;
+          col += max(glow - .55, 0.) * .16;  // Bright things shine a little into what is around them.
+          float light = dot(col, vec3(.3, .59, .11)); col = mix(vec3(light), col, 1.1);
+          col *= mix(vec3(.94, .93, 1.08), vec3(1.05, 1.01, .94), smoothstep(.04, .6, light)); col = mix(col, col * col * (3. - 2. * col), .22);
+          vec2 v = (u - vec2(.5, .52)) * vec2(.95, 1.); col *= 1. - .36 * smoothstep(.34, .84, length(v)); col *= .985 + .03 * vn(u * vec2(540., 960.));
+          gl_FragColor = vec4(max(col, 0.), 1.);
           #include <colorspace_fragment>
         }`})); quadScene.add(quad);
   };
@@ -71,7 +92,7 @@ const TOON = (() => {
     s.background = null; s.traverse(m => { if (m.isMesh) { kept.push([m, m.material, m.layers.mask]); if (m.userData.noline || m.material.transparent) m.layers.mask = 0; else m.material = lineMat(m.userData.id, m.material.alphaTest ? m.material.map : null); } });
     gl.shadowMap.autoUpdate = false; gl.setRenderTarget(normals); gl.setClearColor(0, 0); gl.clear(); gl.render(s, T.cam); gl.shadowMap.autoUpdate = true;
     for (const [m, a, l] of kept) { m.material = a; m.layers.mask = l; }
-    s.background = bg; gl.setRenderTarget(null); gl.render(quadScene, quadCam);
+    s.background = bg; quad.material.uniforms.far.value = T.focus || 6; gl.setRenderTarget(null); gl.render(quadScene, quadCam);
   };
   T.id = () => (count = count % 250 + 1);
   T.mesh = (geo, color, o = {}) => { const m = new THREE.Mesh(geo, color.isMaterial ? color : T.mat(color, {both: o.both, see: o.see, glow: o.glow})); m.castShadow = !o.see && !o.light; m.receiveShadow = !o.light; m.userData = {id: o.id || T.id(), noline: o.noline};
@@ -98,14 +119,17 @@ const meadow = (color, dark, times = [8, 8]) => painted(color, (g, w, r) => { g.
 const FEELS = {happy: {brow: -.25, mouth: 'smile'}, scared: {brow: -.55, up: .03, eye: 1.25, dot: .7, mouth: 'scream', sweat: 1}, angry: {brow: .5, up: -.03, mouth: 'grit'}, sad: {brow: -.6, lid: .35, mouth: 'down', tear: 1},
   surprised: {brow: -.3, up: .06, eye: 1.3, dot: .75, mouth: 'o'}, tired: {brow: -.2, lid: .6, mouth: 'flat'}, disgusted: {brow: .3, lid: .4, mouth: 'down', skin: 1}, proud: {brow: .15, lid: .25, mouth: 'smile'},
   embarrassed: {brow: -.5, mouth: 'flat', blush: 1}, calm: {brow: -.1, mouth: 'smile'}, asleep: {brow: -.2, lid: 1, mouth: 'smile'}};
-const LOOK_OF = {you: {shirt: '#f6f3ea', pants: '#3b5f9c', hair: '#5b3420'}, mom: {shirt: '#e8737a', pants: '#4a4f7a', hair: '#7a3b22', style: 'long'}, dad: {shirt: '#4f8a5b', pants: '#5a4a3c', hair: '#2e2320', beard: 1, skin: '#e8a77c'},
-  grandma: {shirt: '#a88bd0', pants: '#6a5a86', hair: '#d9d9e0', style: 'bun', glasses: 1}, kid: {shirt: '#ffd23f', pants: '#3f7fd0', hair: '#b5652b', tall: .72}, friend: {shirt: '#3aa7a0', pants: '#39404f', hair: '#1f1a1c', skin: '#9a6242'},
-  boss: {shirt: '#39404f', pants: '#2c313d', hair: '#6d6a70', tie: 1}, farmer: {shirt: '#d9573f', pants: '#41639c', hair: '#a86a35', hat: 'straw', bib: 1}, worker: {shirt: '#ff9d2e', pants: '#4a5468', hair: '#3a2820', hat: 'helmet', skin: '#c98a5e'},
-  scientist: {shirt: '#fbfdff', pants: '#5b6b80', hair: '#2b2430', glasses: 1, coat: 1, skin: '#d99b74'}, cook: {shirt: '#ffffff', pants: '#454b57', hair: '#4b2f22', hat: 'cook'}, king: {shirt: '#a63048', pants: '#6a2338', hair: '#8a5a2c', hat: 'crown', beard: 1}};
+const LOOK_OF = {you: {shirt: '#ff8038', pants: '#34507f', hair: '#5b3420', wear: 'hoodie', shoe: '#f6f3ea'}, mom: {shirt: '#e8737a', pants: '#4a4f7a', hair: '#7a3b22', style: 'long', wear: 'dots', lash: 1}, dad: {shirt: '#4f8a5b', pants: '#5a4a3c', hair: '#2e2320', beard: 1, skin: '#e8a77c', wear: 'check', shoe: '#7a4a2c'},
+  grandma: {shirt: '#a88bd0', pants: '#6a5a86', hair: '#d9d9e0', style: 'bun', glasses: 1, wear: 'cardigan', lash: 1, shoe: '#5b4a78'}, kid: {shirt: '#ffd23f', pants: '#3f7fd0', hair: '#b5652b', tall: .72, wear: 'stripes'}, friend: {shirt: '#3aa7a0', pants: '#39404f', hair: '#2a2024', skin: '#9a6242', wear: 'band', style: 'curls', shoe: '#ffd23f'},
+  boss: {shirt: '#39404f', pants: '#2c313d', hair: '#6d6a70', tie: 1, shoe: '#2a2024'}, farmer: {shirt: '#d9573f', pants: '#41639c', hair: '#a86a35', hat: 'straw', bib: 1, wear: 'check', shoe: '#6a4a30'}, worker: {shirt: '#ff9d2e', pants: '#4a5468', hair: '#3a2820', hat: 'helmet', skin: '#c98a5e', wear: 'vest', shoe: '#b98a4a'},
+  scientist: {shirt: '#fbfdff', pants: '#5b6b80', hair: '#2b2430', glasses: 1, coat: 1, skin: '#d99b74'}, cook: {shirt: '#ffffff', pants: '#454b57', hair: '#4b2f22', hat: 'cook', wear: 'buttons', shoe: '#2a2024'}, king: {shirt: '#a63048', pants: '#6a2338', hair: '#8a5a2c', hat: 'crown', beard: 1, wear: 'buttons', shoe: '#ffcf2e'}};
+// The pattern of a shirt.
+const CLOTH = {stripes: c => painted(c, (g, w) => { g.fillStyle = '#ff7a3a'; for (let i = 0; i < 4; i++) g.fillRect(0, (i + .3) * w / 4, w, w / 11); }), dots: c => painted(c, (g, w) => { g.fillStyle = '#fff3e8'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc((i % 5 + (i / 5 | 0) % 2 * .5 + .25) * w / 5, ((i / 5 | 0) + .5) * w / 8, w / 38, 0, TAU_); g.fill(); } }, [3, 1]),
+  check: c => painted(c, (g, w) => { for (let i = 0; i < 4; i++) { g.fillStyle = '#1a1c3044'; g.fillRect(i * w / 4, 0, w / 8, w); g.fillRect(0, i * w / 4, w, w / 8); g.fillStyle = '#fff3d066'; g.fillRect((i + .72) * w / 4, 0, w / 60, w); g.fillRect(0, (i + .72) * w / 4, w, w / 60); } }, [2, 1.4]), band: c => painted(c, (g, w) => { g.fillStyle = '#fff3e0'; g.fillRect(0, w * .4, w, w * .16); g.fillStyle = '#ffb52e'; g.fillRect(0, w * .45, w, w * .06); })};
 function person(who) {
   const q = LOOK_OF[who] || LOOK_OF.you, skin = q.skin || '#f2b98f', hair = q.hair, p = group(), hips = group(), chest = group(), head = group(), I = {skin: 251, shirt: 252, pants: 253, hair: 254};
   hips.position.y = .82; p.add(hips); chest.position.y = .02; hips.add(lathe([[0, -.12], [.19, -.12], [.23, 0], [.2, .1], [0, .1]], q.pants, {id: I.pants, size: [1, 1, .78]}), chest);
-  chest.add(lathe([[0, 0], [.21, 0], [.235, .12], [.25, .34], [.2, .48], [.08, .55], [0, .55]], q.shirt, {id: I.shirt, size: [1, 1, .74]}), can(.07, .08, .14, skin, {id: I.skin, at: [0, .58, 0]}), head); head.position.y = .62;
+  chest.add(lathe([[0, 0], [.21, 0], [.235, .12], [.25, .34], [.2, .48], [.08, .55], [0, .55]], CLOTH[q.wear] ? CLOTH[q.wear](q.shirt) : q.shirt, {id: I.shirt, size: [1, 1, .74]}), can(.07, .08, .14, skin, {id: I.skin, at: [0, .58, 0]}), head); head.position.y = .62;
   const parts = {q, skins: []}, S = (m) => { parts.skins.push(m); return m; };
   head.add(S(ball(.3, skin, {id: I.skin, at: [0, .27, 0], size: [1, 1.05, .94]})), S(ball(.034, skin, {at: [0, .215, .287]})));
   parts.eyes = [-1, 1].map(s => { const e = group(ball(.085, '#ffffff', {id: 240, size: [.86, 1.15, .5]})), d = group(ball(.043, '#241a1a', {id: 241, size: [1, 1.2, .5]}), ball(.013, '#ffffff', {id: 242, noline: 1, at: [.016, .024, .024]})), lid = mesh(new THREE.SphereGeometry(.093, 20, 12, 0, TAU_, 0, 1.57), skin, {id: 243, size: [.9, 1.2, .56]});
@@ -113,11 +137,15 @@ function person(who) {
   parts.brows = [-1, 1].map(s => { const b = pill(.016, .09, hair, {id: 244, at: [s * .12, .44, .284]}); head.add(b); return b; });
   const mouths = parts.mouths = {smile: mesh(new THREE.CircleGeometry(.065, 24, Math.PI, Math.PI), '#7a2430', {both: 1}), o: mesh(new THREE.CircleGeometry(.04, 20), '#7a2430', {both: 1, size: [1, 1.25, 1]}), scream: mesh(new THREE.CircleGeometry(.075, 24), '#7a2430', {both: 1, size: [1, 1.15, 1]}),
     flat: pill(.009, .08, '#4a2020', {turn: [0, 0, 1.57]}), down: ring(.05, .009, '#4a2020', {arc: Math.PI}), grit: box(.13, .055, .02, '#ffffff', {r: .008})};
-  for (const [k, m] of Object.entries(mouths)) { m.position.set(0, k == 'down' ? .125 : k == 'smile' ? .165 : .145, .29); m.rotation.x = .16; head.add(m); }
+  mouths.smile = group(mouths.smile, mesh(new THREE.CircleGeometry(.03, 16), '#f0707a', {both: 1, id: 239, at: [0, -.042, .003], size: [1, .6, 1]}), box(.085, .016, .006, '#ffffff', {id: 238, at: [0, -.011, .004], r: .003})); mouths.scream = group(mouths.scream, mesh(new THREE.CircleGeometry(.042, 18), '#f0707a', {both: 1, id: 239, at: [0, -.045, .003], size: [1, .62, 1]}), box(.08, .02, .006, '#ffffff', {id: 238, at: [0, .06, .004], r: .004}));
+  for (const [k, m] of Object.entries(mouths)) { m.position.set(0, k == 'down' ? .125 : k == 'smile' ? .165 : k == 'scream' ? .1 : .145, k == 'scream' ? .282 : .29); m.rotation.x = .16; head.add(m); }
   for (const s of [-1, 1]) for (const k of ['tear', 'blush']) { const m = k == 'tear' ? ball(.026, '#7fd0ff', {at: [s * .13, .17, .275], size: [1, 1.5, 1]}) : mesh(new THREE.CircleGeometry(.045, 16), '#f0826f', {noline: 1, at: [s * .19, .19, .245], turn: [0, s * .75, 0]}); (parts[k] ||= []).push(m); head.add(m); }
+  for (const s of [-1, 1]) { head.add(mesh(new THREE.CircleGeometry(.04, 18), '#' + new THREE.Color(skin).lerp(new THREE.Color('#ff5a4a'), .32).getHexString(), {noline: 1, at: [s * .185, .185, .248], turn: [0, s * .72, 0], size: [1.15, .8, 1]})); if (q.lash) for (let i = 0; i < 3; i++) head.add(pill(.007, .035, '#241a1a', {at: [s * (.15 + i * .022), .372 - i * .016, .268 - i * .014], turn: [0, 0, -s * (.45 + i * .35)]})); }
   parts.sweat = ball(.03, '#8fd8ff', {at: [.24, .43, .19], size: [1, 1.6, 1]}); head.add(parts.sweat);
   head.add(mesh(new THREE.SphereGeometry(.325, 30, 18, 0, TAU_, 0, 1.5), hair, {id: I.hair, at: [0, .29, -.035], turn: [-.42, 0, 0], both: 1}));
-  if (!q.hat || q.hat == 'crown') for (let i = 0; i < 6; i++) head.add(cone(.085, .17, hair, {id: I.hair, at: [-.2 + i * .08, .555 - Math.abs(i - 2.5) * .025, .15], turn: [1.95, 0, .5 - i * .2]}));
+  if (q.style == 'curls') for (let i = 0; i < 34; i++) { const a = i * 2.4, u = 1 - i / 42; head.add(ball(.085, hair, {id: 200 + i % 7, at: [Math.sin(a) * Math.sqrt(1 - u * u) * .3, .32 + u * .29, Math.cos(a) * Math.sqrt(1 - u * u) * .29 - .05]})); }
+  else if (!q.hat || q.hat == 'crown') { for (let i = 0; i < 6; i++) head.add(cone(.09, .2, hair, {id: 210 + i % 2, at: [-.21 + i * .084, .55 - Math.abs(i - 2.5) * .028, .16], turn: [1.95, 0, .55 - i * .22]}));  // The fringe, and tufts that stand up.
+    if (!q.style && !q.hat) for (const [x, y, z, a, b] of [[-.1, .635, -.02, -.35, .35], [.03, .66, -.03, -.3, -.05], [.14, .62, -.04, -.4, -.45], [0, .6, -.2, -1.0, .1]]) head.add(cone(.07, .17, hair, {id: I.hair, at: [x, y, z], turn: [a, 0, b]})); }
   if (q.style == 'long') head.add(...[-1, 1].map(s => pill(.075, .34, hair, {id: I.hair, at: [s * .285, .16, .04], turn: [0, 0, s * .06]})), lathe([[0, .1], [.3, .05], [.33, -.25], [.26, -.42], [0, -.42]], hair, {id: I.hair, at: [0, .3, -.1], size: [1, 1, .75]}));
   if (q.style == 'bun') head.add(ball(.14, hair, {id: I.hair, at: [0, .62, -.1]}));
   if (q.beard) head.add(mesh(new THREE.SphereGeometry(.31, 24, 14, 0, TAU_, 2.0, 1.2), hair, {id: I.hair, at: [0, .27, .01], turn: [.12, 0, 0]}));
@@ -126,12 +154,20 @@ function person(who) {
   if (q.hat == 'helmet') head.add(mesh(new THREE.SphereGeometry(.36, 28, 14, 0, TAU_, 0, 1.5), '#ffcf2e', {at: [0, .34, -.02], turn: [-.12, 0, 0], both: 1}), can(.4, .41, .03, '#ffcf2e', {at: [0, .37, .03]}));
   if (q.hat == 'cook') head.add(can(.25, .26, .16, '#ffffff', {at: [0, .58, -.03]}), ball(.3, '#ffffff', {at: [0, .74, -.03], size: [1, .62, 1]}));
   if (q.hat == 'crown') { head.add(can(.27, .26, .1, '#ffcf2e', {at: [0, .56, -.02], open: 1, both: 1})); for (let i = 0; i < 8; i++) head.add(cone(.06, .13, '#ffcf2e', {at: [Math.sin(i * .785) * .26, .66, Math.cos(i * .785) * .26 - .02]})); }
-  if (q.tie) chest.add(mesh(new THREE.ConeGeometry(.045, .28, 4), '#d8392b', {at: [0, .3, .19], size: [1, 1, .4]}));
+  const dark = '#' + new THREE.Color(q.shirt).multiplyScalar(.62).getHexString(), front = (y, z = 0) => .74 * (y < .34 ? mix(.235, .25, (y - .12) / .22) : mix(.25, .2, (y - .34) / .14)) + z, button = y => ball(.017, '#fff3d8', {at: [0, y, front(y, .004)], size: [1, 1, .6]});
+  hips.add(can(.226, .226, .045, q.belt || '#4a3226', {at: [0, .035, 0], size: [1, 1, .79]}), box(.07, .055, .02, '#ffcf4a', {at: [0, .035, .182], r: .012}));
+  if (q.wear == 'hoodie') chest.add(ring(.125, .052, q.shirt, {id: I.shirt, at: [0, .53, -.03], turn: [1.25, 0, 0], size: [1.15, 1, 1.1]}), ball(.13, q.shirt, {id: I.shirt, at: [0, .47, -.17], size: [1.2, .95, .7]}), box(.25, .13, .03, dark, {at: [0, .14, front(.14, .002)], turn: [-.05, 0, 0], r: .03}),
+    ...[-1, 1].map(s => tube([[s * .05, .5, .125], [s * .055, .42, front(.42, .014)], [s * .05, .33, front(.33, .012)]], .009, '#fff6e8')), can(.232, .222, .05, dark, {at: [0, .035, 0], size: [1, 1, .77]}));
+  if (q.wear == 'cardigan') chest.add(box(.075, .46, .02, '#f7ead6', {at: [0, .25, front(.25, .004)], r: .01}), ...[.12, .24, .36].map(y => ball(.016, '#ffcf4a', {at: [.055, y, front(y, .012)]})), ...Array.from({length: 9}, (_, i) => ball(.02, '#fff8ee', {at: [Math.sin((i - 4) * .3) * .13, .48 - Math.cos((i - 4) * .3) * .035, front(.45, .016) - Math.abs(i - 4) * .012]})));
+  if (q.wear == 'vest') chest.add(...[-1, 1].map(s => box(.05, .5, .02, '#f4ff5a', {at: [s * .12, .26, front(.26, -.012)], turn: [0, s * .5, 0], r: .008})), can(.251, .251, .05, '#f4ff5a', {at: [0, .2, 0], size: [1, 1, .75]}));
+  if (q.wear == 'buttons') chest.add(...[.1, .2, .3, .4].map(button)); if (q.coat) chest.add(...[.12, .24].map(button), ...[-1, 1].map(s => box(.05, .24, .014, '#e3e9f2', {at: [s * .06, .4, front(.4, .002)], turn: [-.14, s * .2, s * .28], r: .006})), box(.09, .09, .016, '#e3e9f2', {at: [.12, .3, front(.3, -.018)], turn: [0, .45, 0], r: .008}), pill(.008, .06, '#3f7fd0', {at: [.12, .355, front(.35, -.008)]}));
+  if (['dots', 'check', 'stripes', 'band'].includes(q.wear)) chest.add(ring(.098, .021, q.wear == 'check' ? q.shirt : '#fff3e8', {at: [0, .525, 0], turn: [1.5, 0, 0], size: [1.1, .95, 1]}));
+  if (q.tie) chest.add(...[-1, 1].map(s => box(.1, .05, .016, '#ffffff', {at: [s * .05, .5, .125], turn: [-.5, 0, s * -.5], r: .006})), mesh(new THREE.ConeGeometry(.045, .28, 4), '#d8392b', {at: [0, .3, .2], size: [1, 1, .4]}));
   if (q.bib) chest.add(box(.26, .24, .03, q.pants, {id: I.pants, at: [0, .16, .178]}), ...[-1, 1].map(s => box(.05, .24, .03, q.pants, {id: I.pants, at: [s * .1, .36, .165], turn: [-.2, 0, 0]})));
   if (q.coat) hips.add(lathe([[.24, .1], [.29, -.3]], q.shirt, {id: I.shirt, both: 1, size: [1, 1, .8]}));
   const limb = (r1, r2, a, b, up, low, i, j) => { const g = group(), k = group(pill(r2, b - r2, low, {id: j, at: [0, -b / 2, 0]})); g.add(pill(r1, a - r1, up, {id: i, at: [0, -a / 2, 0]}), k); k.position.y = -a; g.k = k; g.a = a; g.b = b; return g; };
-  p.arms = [-1, 1].map(s => { const g = limb(.068, .055, .31, .29, q.shirt, q.coat || q.tie ? q.shirt : skin, 245, 246), h = group(ball(.078, skin, {id: 247}), pill(.024, .05, skin, {id: 247, at: [-s * .06, .01, .04], turn: [.5, 0, s * .7]})); h.position.y = -.33; g.k.add(h); g.hand = h; g.position.set(s * .25, .44, 0); g.side = s; chest.add(g); return g; });
-  p.legs = [-1, 1].map(s => { const g = limb(.092, .078, .38, .36, q.pants, q.pants, 248, 248); g.k.add(box(.17, .12, .3, '#d8392b', {at: [0, -.37, .05], r: .05}), box(.18, .04, .31, '#ffffff', {at: [0, -.42, .05], r: .015})); g.position.set(s * .11, -.02, 0); hips.add(g); return g; });
+  p.arms = [-1, 1].map(s => { const g = limb(.068, .055, .31, .29, q.shirt, q.coat || q.tie || q.wear == 'hoodie' ? q.shirt : skin, 245, 246), h = group(ball(.078, skin, {id: 247}), pill(.024, .05, skin, {id: 247, at: [-s * .06, .01, .04], turn: [.5, 0, s * .7]})); h.position.y = -.33; g.k.add(h, can(.066, .064, .035, q.wear == 'hoodie' ? dark : '#fff3e8', {at: [0, q.wear == 'hoodie' || q.coat || q.tie ? -.27 : -.02, 0]})); g.hand = h; g.position.set(s * .25, .44, 0); g.side = s; chest.add(g); return g; });
+  p.legs = [-1, 1].map(s => { const g = limb(.092, .078, .38, .36, q.pants, q.pants, 248, 248); g.k.add(box(.17, .12, .3, q.shoe || '#e0402e', {at: [0, -.37, .05], r: .05}), box(.182, .045, .315, q.shoe == '#f6f3ea' ? '#ff8038' : '#ffffff', {at: [0, -.42, .05], r: .015}), can(.09, .092, .05, q.pants, {at: [0, -.3, 0]}), ...[.06, .1].map(z => pill(.009, .07, q.shoe == '#f6f3ea' ? '#ff8038' : '#fff6e8', {at: [0, -.305 - (z - .06) * .35, z + .02], turn: [0, 0, 1.57]}))); g.position.set(s * .11, -.02, 0); hips.add(g); return g; });
   p.scale.setScalar(q.tall || 1);
   p.reach = (i, x, y, z) => { // Puts a hand where it should be, with the elbow down and outwards: in the space of the chest.
     const g = p.arms[i], a = g.a, b = g.b + .04, v = new THREE.Vector3(x, y, z).sub(g.position), d = clamp(v.length(), .08, a + b - .002), dir = v.normalize(), pole = new THREE.Vector3(g.side * .5, -1, -.35), A = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));

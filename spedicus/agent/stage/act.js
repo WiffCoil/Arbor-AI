@@ -94,7 +94,7 @@ function actCamera(a, t, T, E) {
   let c, l; if (kind == 'close on face') { p.updateMatrixWorld(true); const f = p.head.localToWorld(new THREE.Vector3(0, .27, 0)); [c, l] = near(f, mix(2.5, 2.15, half), turn * .8, .05); } else if (kind == 'close on thing') [c, l] = near(focus, Math.max(inside ? 1.2 : 1.5, size * (inside ? 2.65 : 2.5)) * mix(1.06, .92, half), inside ? side * mix(.12, -.06, half) : turn * 1.7, size * .22);
   else { const k = kind == 'zoom in' ? mix(1, .62, late ? 1 : later(t, E - .1, .3)) : kind == 'zoom out' ? mix(.6, 1.06, late ? 1 : later(t, E - .1, .55)) : mix(1.04, .88, half); [c, l] = near(look.clone().lerp(focus, clamp(1.05 - k) * (a.below ? .5 : .9)), wide * k, turn, 0); }
   if (kind == 'shake' || ['explodes', 'falls', 'breaks'].includes(s.thing_does) && !late) { const k = t > E ? Math.exp(-(t - E) * 5) * .07 : 0; c.x += k * wob(T, 11); c.y += k * wob(T, 13, 1); }
-  c.y = Math.max(a.below ? -9 : .25, c.y); TOON.cam.position.copy(c); TOON.cam.lookAt(l); TOON.cam.updateMatrixWorld();
+  c.y = Math.max(a.below ? -9 : .25, c.y); TOON.cam.position.copy(c); TOON.cam.lookAt(l); TOON.focus = c.distanceTo(l); TOON.cam.updateMatrixWorld();
 }
 
 function actText(text, x, y, size, fill, line = '#111', width = 940) { pen.save(); pen.font = `900 ${size}px "Arial Black", "Archivo Black", Arial, sans-serif`; pen.textAlign = 'center'; pen.textBaseline = 'middle'; const w = pen.measureText(text).width, k = Math.min(1, width / w); pen.translate(x, y); pen.scale(k, k); pen.lineJoin = 'round'; pen.lineWidth = size * .2; pen.strokeStyle = line; pen.strokeText(text, 0, 0); pen.fillStyle = fill; pen.fillText(text, 0, 0); pen.restore(); }
