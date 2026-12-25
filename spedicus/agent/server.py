@@ -156,7 +156,9 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 # Only files that Spedicus made and showed in this chat.
                 path = parse_qs(url.query).get("path", [""])[0]
                 if path in {m["path"] for m in list(agent.shown) if m["role"] == "file"}:
-                    self._send_file(Path(path))
+                    # A page that it made gets no scripts, no internet and no way to use this server.
+                    self._send_file(Path(path), **({"Content_Security_Policy": "sandbox allow-popups; default-src 'none'; img-src data:; "
+                                                    "style-src 'unsafe-inline'"} if path.lower().endswith((".html", ".htm")) else {}))
                 else:
                     self._send(404, {"error": "Not found"})
             elif url.path == "/api/search" and agent.chats:

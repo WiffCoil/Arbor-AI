@@ -55,6 +55,14 @@ ADDONS["paint-model"] = {"about": "picture model FLUX.2 klein", "packages": [], 
      "a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/full_encoder_small_decoder.safetensors",
      "ea4273f02d1fafbf8e1d1c2cf6018ed8748652eb0bf34f2dd91171f16f15ab62", 249519092)]}
 
+ENLARGE = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-"
+ADDONS["enlarge"] = {"about": "picture enlarger Real-ESRGAN, 45 MB", "packages": [], "files": {}, "zip": {
+    "win32": (ENLARGE + "windows.zip", "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"),
+    "linux": (ENLARGE + "ubuntu.zip", "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96")}.get(sys.platform, ())}
+ADDONS["finder"] = {"about": "photo finder YOLOX, 70 MB", "packages": ["onnxruntime==1.23.2", "numpy==2.2.6", "pillow==12.3.0"], "files": {
+    "yolox_s.onnx": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"},
+    "from": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/"}
+
 
 class AddonError(Exception):
     pass
@@ -195,7 +203,7 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
                 run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
                      "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, 1200)
         for file, digest in wanted["files"].items():
-            _download(VOICES + file, draft / file, digest, stopping, _title(wanted))
+            _download(wanted.get("from", VOICES) + file, draft / file, digest, stopping, _title(wanted))
         if "zip" in wanted:
             _download(wanted["zip"][0], draft / "it.zip", wanted["zip"][1], stopping, _title(wanted))
             with zipfile.ZipFile(draft / "it.zip") as packed:

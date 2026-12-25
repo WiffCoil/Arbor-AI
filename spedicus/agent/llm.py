@@ -139,10 +139,13 @@ class Ollama:
         return any("vision" in (item.get("capabilities") or [])
                    for item in self._stream("POST", "/api/show", {"model": self.model}, timeout=15))
 
+    def models(self):
+        """The names of all models that the server has."""
+        return sorted({m["name"] for item in self._stream("GET", "/api/tags", timeout=10) for m in item.get("models") or []})
+
     def installed(self, model=None):
         model = model or self.model
-        names = {m["name"] for item in self._stream("GET", "/api/tags", timeout=10)
-                 for m in item.get("models") or []}
+        names = self.models()
         return model in names or f"{model}:latest" in names
 
     def pull(self, model=None):

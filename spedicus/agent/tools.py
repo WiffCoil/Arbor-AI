@@ -1,4 +1,5 @@
 """The actions Spedicus can take. Every one goes through Toolbox.run."""
+import collections
 import datetime
 import json
 import os
@@ -14,7 +15,7 @@ import time
 from pathlib import Path
 
 from ..basics import solve
-from . import addons, cartoon, guard, paint, shorts, web, youtube
+from . import addons, cartoon, codecheck, guard, guides, pages, paint, pictures, shorts, web, youtube
 from .library import Library, relevant
 
 WINDOWS = os.name == "nt"
@@ -96,6 +97,23 @@ SPECS = [
                        "words that should be in the picture in quotes."),
           shape=("string", "square (default), tall or wide."),
           file_name=("string", "Short, without an ending.")),
+    _spec("enlarge_picture", "Make an existing picture larger and sharper. Saves a new file next to it. Only when the user asks for it.",
+          ["path"], path=("string", "File path."), times=("integer", "4 (default) or 2."),
+          kind=("string", "photo (default), or drawing for drawings, cartoons, logos and anime.")),
+    _spec("find_things", "Find and count things such as people, animals, cars and objects in a photo, or in every photo of a folder. "
+          "Much faster than look_at for many photos. Use it to sort photos by what is in them.", ["path"],
+          path=("string", "One picture, or a folder."),
+          what=("string", "What to look for, such as: dogs, cars. Leave out for everything.")),
+    _spec("make_page", "Make a finished, good-looking web page (one html file) for a business, project, event or person. Use this instead of "
+          "writing HTML yourself. To change a page later, use read_file and edit_file on it.", ["about"],
+          about=("string", "Everything the user said about the page and every fact for it: name, what it is, prices, address, opening hours, contact."),
+          mood=("string", "classic, calm, bold or playful. Leave out unless the user said how it should feel."),
+          pictures=("string", "File names of pictures to use, separated by commas. The first becomes the large one. Make them first with make_picture if the user wants pictures."),
+          file_name=("string", "Such as bakery.html.")),
+    _spec("find_guide", "Look up a how-to guide by professionals, for a larger task that you are not sure how to do well, such as writing a business "
+          "plan, planning a game or improving a website. Gives steps and mistakes to avoid.", ["task"], task=("string", "The task, in a few exact words.")),
+    _spec("check_code", "Check the user's own program code for security holes, and save a report. Reads one file or a whole folder. Changes nothing.",
+          ["path"], path=("string", "File or folder.")),
     _spec("post_video", "Post a finished video to the user's YouTube channel. Only when the user asked for it to "
           "be posted. The title and text come from post.txt next to the video.", ["video", "visibility"],
           video=("string", "The video file, such as Shorts/Title/video.mp4."),
@@ -358,6 +376,80 @@ class Toolbox:
         self.made.append(target)
         return (f"Made the picture and showed it to the user: {target}"
                 + ("" if card else "\nTell the user: no graphics card could be used, so it was slow and the picture is small."))
+
+    def enlarge_picture(self, path, times=4, kind="photo"):
+        source = self._path(path)
+        if not source.is_file():
+            raise FileNotFoundError(f"There is no file {source}")
+        made, work, wide, high = pictures.enlarge(self, source, int(times), kind.strip().lower() or "photo")
+        try:
+            target = self.free_name(f"{source.stem} larger{made.suffix}")
+            shutil.move(made, target)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        self.made.append(target)
+        return f"Made a larger copy of {wide} by {high} pixels and showed it to the user: {target}"
+
+    def find_things(self, path, what=""):
+        target = self._path(path)
+        if not target.exists():
+            raise FileNotFoundError(f"There is nothing at {target}")
+        marked = None if target.is_dir() else self.free_name(f"{target.stem} found.jpg")
+        results, wanted = pictures.find(self, target, what, marked)
+        lines, total, broken = [], collections.Counter(), 0
+        for result in results:
+            here = collections.Counter(name for name, _ in result.get("found", []) if not wanted or name in wanted)
+            broken += "problem" in result
+            total.update(here.keys())
+            if here:
+                lines.append(f"{Path(result['file']).name}: " + ", ".join(f"{count} {name}" for name, count in here.most_common()))
+        if marked:
+            if "problem" in results[0]:
+                raise RuntimeError(f"The picture could not be opened: {results[0]['problem']}")
+            if not lines:
+                marked.unlink(missing_ok=True)
+                return "Found nothing" + (" of that kind." if wanted else " that it knows.")
+            self.made.append(marked)
+            return f"{lines[0]}\nShowed the user a copy with frames around them: {marked}"
+        text = f"{len(lines)} of {len(results)} pictures in {target} have " + ("that" if wanted else "something it knows") + ".\n"
+        text += "Pictures with each thing: " + ", ".join(f"{name} {count}" for name, count in total.most_common()) + "\n" if total else ""
+        if broken:
+            text += f"{broken} could not be opened.\n"
+        kept, room = [], LIMIT - 800
+        for line in lines:
+            if room < len(line):
+                kept.append(f"... and {len(lines) - len(kept)} more. To handle all of them, ask for one thing at a time.")
+                break
+            kept.append(line)
+            room -= len(line) + 1
+        return text + "\n".join(kept)
+
+    def make_page(self, about, mood="", pictures="", file_name=""):
+        used = [self._path(name.strip()) for name in pictures.split(",") if name.strip()]
+        plan, page, notes = pages.make(self, about, mood.strip().lower(), used)
+        target = self.free_name(re.sub(r"\.html?$", "", file_name.strip() or plan["name"], flags=re.I) + ".html")
+        target.write_text(page, encoding="utf-8")
+        self.made.append(target)
+        return (f"Made the page and showed the user a button to open it: {target}\nHeadline: {plan['headline']}\n"
+                + "\n".join(f"Tell the user: {note}" for note in notes)).strip()
+
+    def find_guide(self, task):
+        if not self.online:
+            raise ValueError("Guides come from the internet, and Spedicus was started offline.")
+        name, steps, mistakes, others = guides.look_up(self, task)
+        return (FROM_WEB + f"From the guide '{name}' of Agentic Awesome Skills:\n" + "\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1))
+                + ("\nMistakes to avoid:\n" + "\n".join(f"- {m}" for m in mistakes) if mistakes else "")
+                + (f"\nOther guides: {', '.join(others)}" if others else ""))
+
+    def check_code(self, path):
+        target = self._path(path)
+        found, looked, total, count = codecheck.check(self, target)
+        saved = self.free_name(f"Security check of {target.stem}.md")
+        saved.write_text(codecheck.report(target, found, looked, total, count), encoding="utf-8")
+        lines = [f"- {f['weight']}{'' if f['sure'] else ', not sure'}: {f['file']}, line {f['line']}: {f['problem']} Fix: {f['fix']}" for f in found]
+        return (f"Searched {count} files and looked closely at {looked} places" + (f", out of {total}" if total > looked else "")
+                + f". Found {len(found)} security holes. The report is saved in {saved}\n" + shorten("\n".join(lines), LIMIT - 800)
+                + "\nTell the user that a small model did this check and can miss things.")
 
     def _agreed(self, what):
         """Whether the user has spoken since this was refused. The model cannot agree for them."""

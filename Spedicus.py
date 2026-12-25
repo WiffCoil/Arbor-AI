@@ -1,5 +1,6 @@
 """Start Spedicus's local agent and open it in your browser."""
 import argparse
+import itertools
 import os
 import shutil
 import socket
@@ -19,6 +20,7 @@ if __name__ == "__main__" and not os.environ.get("SPEDICUS_LAUNCHED"):
 
 from spedicus.agent import guard, savefile
 from spedicus.agent.chats import Chats
+from spedicus.agent.checkup import checkup
 from spedicus.agent.graphics import SMALL, Graphics, ollama_folder
 from spedicus.agent.guests import (Desk, Suggestions, invite_code, make_guest_server,
                                    shared_library)
@@ -84,6 +86,8 @@ def install_ollama():
 def ready(llm, graphics, log):
     """Make sure the engine is running and the model is downloaded."""
     if not llm.running():
+        if (llm.host, llm.port) != ("127.0.0.1", 11434):  # A server that the user chose. Starting Ollama would not help.
+            stop(f"Nothing answers at http://{llm.host}:{llm.port}. Start that server first, such as LocalAI, then start Spedicus again.")
         program = find_ollama() or install_ollama()
         if not program:
             stop("Spedicus needs Ollama, a free program that runs AI models on your PC.\n"
@@ -101,7 +105,16 @@ def ready(llm, graphics, log):
     graphics.choose()
     if not llm.installed():
         print(f"Downloading {llm.model}. This is several GB and happens once.")
-        for item in llm.pull():
+        pulling = llm.pull()
+        try:
+            first = next(pulling, {})
+        except ModelError as exc:
+            if "error 404" not in str(exc) and "error 405" not in str(exc):
+                raise
+            stop(f"The server at http://{llm.host}:{llm.port} does not have the model {llm.model} and cannot download it by itself. "  # LocalAI.
+                 f"It has: {', '.join(llm.models()) or 'none'}.\nInstall one there that supports tools, then name it: Spedicus.cmd --ollama "
+                 f"http://{llm.host}:{llm.port} --model NAME")
+        for item in itertools.chain([first], pulling):
             if item.get("total"):
                 done, total = item.get("completed", 0), item["total"]
                 print(f"\r{done / 1e9:6.2f} of {total / 1e9:.2f} GB", end="", flush=True)
@@ -128,7 +141,20 @@ def main():
     parser.add_argument("--no-leak-check", action="store_true",
                         help="do not turn off when data or memory seems to be leaking (safety protocol 10)")
     parser.add_argument("--last-version", action="store_true", help="go back to the version before the last update")
+    parser.add_argument("--checkup", nargs="?", type=int, const=1, metavar="TIMES",
+                        help="test whether Spedicus keeps to your rules, print a report and quit")
     args = parser.parse_args()
+    if args.checkup is not None:  # Touches no chats, so it may run next to an open Spedicus.
+        llm, data = Ollama(args.model or SMALL, args.ollama, args.context or 16384), Path.home() / ".spedicus"
+        data.mkdir(parents=True, exist_ok=True)
+        try:
+            ready(llm, Graphics(llm, data, args.model, args.context), data / "ollama.log")
+            checkup(llm, max(1, args.checkup))
+        except ModelError as exc:
+            sys.exit(f"\n{exc}")
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return
     busy = (f"Spedicus seems to be open already. Close its black window first, also if it is an older version, and then start "
             f"this one again.\nIf it is not open, another program uses its place (port {args.port}). Then run: "
             f"Spedicus.cmd --port {args.port + 1}")
