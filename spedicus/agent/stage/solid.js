@@ -97,7 +97,7 @@ const meadow = (color, dark, times = [8, 8]) => painted(color, (g, w, r) => { g.
 // ---- people ----
 const FEELS = {happy: {brow: -.25, mouth: 'smile'}, scared: {brow: -.55, up: .03, eye: 1.25, dot: .7, mouth: 'scream', sweat: 1}, angry: {brow: .5, up: -.03, mouth: 'grit'}, sad: {brow: -.6, lid: .35, mouth: 'down', tear: 1},
   surprised: {brow: -.3, up: .06, eye: 1.3, dot: .75, mouth: 'o'}, tired: {brow: -.2, lid: .6, mouth: 'flat'}, disgusted: {brow: .3, lid: .4, mouth: 'down', skin: 1}, proud: {brow: .15, lid: .25, mouth: 'smile'},
-  embarrassed: {brow: -.5, mouth: 'flat', blush: 1}, calm: {brow: -.1, mouth: 'smile'}};
+  embarrassed: {brow: -.5, mouth: 'flat', blush: 1}, calm: {brow: -.1, mouth: 'smile'}, asleep: {brow: -.2, lid: 1, mouth: 'smile'}};
 const LOOK_OF = {you: {shirt: '#f6f3ea', pants: '#3b5f9c', hair: '#5b3420'}, mom: {shirt: '#e8737a', pants: '#4a4f7a', hair: '#7a3b22', style: 'long'}, dad: {shirt: '#4f8a5b', pants: '#5a4a3c', hair: '#2e2320', beard: 1, skin: '#e8a77c'},
   grandma: {shirt: '#a88bd0', pants: '#6a5a86', hair: '#d9d9e0', style: 'bun', glasses: 1}, kid: {shirt: '#ffd23f', pants: '#3f7fd0', hair: '#b5652b', tall: .72}, friend: {shirt: '#3aa7a0', pants: '#39404f', hair: '#1f1a1c', skin: '#9a6242'},
   boss: {shirt: '#39404f', pants: '#2c313d', hair: '#6d6a70', tie: 1}, farmer: {shirt: '#d9573f', pants: '#41639c', hair: '#a86a35', hat: 'straw', bib: 1}, worker: {shirt: '#ff9d2e', pants: '#4a5468', hair: '#3a2820', hat: 'helmet', skin: '#c98a5e'},

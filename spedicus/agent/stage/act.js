@@ -70,6 +70,7 @@ function actBuild(s) {
   if (!alone) { const p = a.p = person(s.who); w.add(p); a.stand = [r.stand[0], 0, r.stand[1]]; a.turn = s.thing && !hold ? .5 : .12; if (r.helmet) p.head.add(ball(.47, '#bfe6ff', {see: .22, at: [0, .28, 0]}), ring(.3, .05, '#e8ecf2', {turn: [1.57, 0, 0], at: [0, -.05, 0]})); }
   if (name && (a.g = actThing(name))) {
     const g = a.g, size = hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : alone && !below ? [0, r.thing[1], r.thing[2]] : [...r.thing];
+    if (a.home && s.does == 'sleeps' && r.lie && !alone) { const k = new THREE.Vector3(0, 0, .95 * a.p.tall).applyAxisAngle(new THREE.Vector3(0, 1, 0), r.lie[3] || 0); a.home = [r.lie[0] + k.x, r.lie[1], r.lie[2] + k.z]; g.big = Math.min(size, .5 / Math.max(.6, g.high)); }  // At the foot of the bed.
     if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += alone ? 0 : .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; w.add(g);
     if (s.thing_does == 'multiplies' && a.home) a.more = [[-.62, .1], [.62, .05], [-.3, .62], [.36, .6], [0, -.7], [-.8, -.6], [.85, -.65]].map(([x, z], i) => { const m = actThing(name); m.big = size * .62; m.position.set(a.home[0] + x, a.home[1] > .3 ? 0 : a.home[1], a.home[2] + z); m.rotation.y = i * 1.3; m.visible = false; w.add(m); return m; });
     a.burst = actBurst(s.thing_does == 'splashes' ? '#6fc6ff' : s.thing_does == 'explodes' ? '#ff9a2b' : '#c9b79c'); a.burst.go(0); w.add(a.burst); a.fire = actFire(g.high * size); a.fire.visible = false; w.add(a.fire); a.rays = actLines(); a.rays.go(0, 0); w.add(a.rays);
@@ -82,6 +83,8 @@ function actBuild(s) {
 function actCamera(a, t, T, E) {
   const {s, r, p, g} = a, from = new THREE.Vector3(...r.cam.at), look = new THREE.Vector3(...r.cam.look), focus = g && a.home ? new THREE.Vector3(a.home[0], a.home[1] + g.high * g.big * .5, a.home[2]) : p ? new THREE.Vector3(a.stand[0], 1.35 * p.tall, a.stand[2]) : look.clone(), size = g && a.home ? Math.max(.75, g.high * g.big) : .8;
   const near = (v, d, turn, up) => { const q = from.clone().sub(look).normalize().multiplyScalar(d); q.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); return [v.clone().add(q).add(new THREE.Vector3(0, up, 0)), v.clone()]; };
+  if (p && s.does == 'sleeps' && r.lie) { const m = new THREE.Vector3(...r.lie); from.set(m.x + 1.9 * (a.n % 2 ? 1 : -1), m.y + 2.1, m.z + 2.6); look.copy(m).add(new THREE.Vector3(0, .1, -.1)); }  // From above, or only the soles are seen.
+  else if (p && !g && !a.below) { const d = (a.stand[0] - look.x) * .75; from.x += d; look.x += d; }  // Whoever is alone stands in the middle.
   if (!p && !a.below) look.lerp(focus, .8);  // Nobody stands beside it, so it may fill the picture.
   const far = from.distanceTo(look), wide = !p && !a.below ? Math.min(far, Math.max(2.6, size * 3.3)) : far, late = a.long > 3.6 && t > a.long * .56, half = late ? (t - a.long * .56) / (a.long * .44) : a.long > 3.6 ? t / (a.long * .56) : t / a.long;
   let kind = s.camera; if (late) kind = {'close on thing': 'push in', 'close on face': 'zoom out', 'push in': g ? 'close on thing' : 'close on face', 'zoom in': 'zoom out', 'zoom out': g ? 'close on thing' : 'close on face', shake: 'close on face'}[kind] || kind;  // Nothing is looked at from one side for long.
@@ -105,7 +108,8 @@ function actFrame(n) {
     p.position.set(...a.stand); p.rotation.set(0, a.turn, 0, 'XYZ'); p.hips.position.y = .82; p.chest.rotation.set(0, 0, 0); p.head.rotation.set(.03 * wob(T, .4), 0, 0); p.legs.forEach(l => { l.rotation.set(0, 0, 0); l.k.rotation.set(0, 0, 0); }); p.shut = 0; p.gaze = null;
     if (g && a.home) p.head.rotation.y = .18; if (a.r.swims) { p.position.y += .35 + .06 * wob(T, .35); p.legs.forEach((l, j) => l.rotation.x = .3 * wob(T, .7, j * 3)); }
     (POSES[s.does] || POSES.stands)(p, t, T, E, {long, lie: a.r.lie, h: clamp(a.home ? a.home[1] - .5 : .35, .05, .6)});
-    const before = t < E - .15 && ['scared', 'surprised'].includes(s.feels); p.face(p.shut ? 'tired' : before ? 'calm' : s.feels, T, p.gaze || (g && a.home ? [.7, a.home[1] < .4 ? -.7 : -.2] : [0, 0]));
+    if (a.r.sits) { p.hips.position.y = .82; p.rotation.y = 0; p.legs.forEach(l => { l.rotation.x = -1.45; l.k.rotation.x = 1.2; }); if (!g || a.home) { p.reach(0, -.2, .3, .42); p.reach(1, .2, .3, .42); } }
+    const before = t < E - .15 && ['scared', 'surprised'].includes(s.feels); p.face(p.shut ? 'asleep' : before ? 'calm' : s.feels, T, p.gaze || (g && a.home ? [.7, a.home[1] < .4 ? -.7 : -.2] : [0, 0]));
   }
   if (g) {
     const o = {long, burst: a.burst, fire: a.fire, rays: a.rays, more: a.more || [], pool: a.pool}, deed = s.thing_does == 'multiplies' && !a.more ? 'sits' : s.thing_does; g.visible = true; g.scale.setScalar(g.big);
