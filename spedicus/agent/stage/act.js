@@ -63,20 +63,25 @@ function actThing(name) {
 const actPlace = (s) => { const make = typeof WORLD == 'object' && (WORLD[s.place] || WORLD.nowhere); if (make) return make({night: !!s.night});
   const w = TOON.scene({night: s.night}); w.add(mesh(new THREE.BoxGeometry(30, .2, 30), meadow('#8ccb5e', '#5e9c3c', [12, 12]), {at: [0, -.1, 0]})); return {tick: null, stand: [-.5, 0], thing: [.55, 0, .1], cam: {at: [0, 1.5, 6], look: [0, 1.05, 0]}}; };
 
+// What nobody can carry stands on the floor, in front of the furniture, as high as it really is. People are about 1.9 high here.
+const REAL = {refrigerator: 1.8, 'washing machine': 1.05, toilet: 1, bathtub: .85, shower: 2.1, door: 2.1, bed: .95, 'couch and lamp': 1.35, chair: 1.1, ladder: 2, 'fuel pump': 1.7, 'traffic light': 2.4, 'oil drum': 1.05, engine: 1};
+
 // Everything that is needed for one picture of the film. It is built when its line begins and thrown away after it.
 function actBuild(s) {
   TOON.clear(); const r = actPlace(s), w = TOON.world, below = r.thing[1] < -.3, alone = s.who == 'nobody' || !s.who, a = {s, r, below};
-  const name = s.thing, hold = !alone && HELD.has(s.does) && s.thing_does != 'is cut open', big = {small: .62, big: 1, giant: 1.75}[s.size] || 1;
+  const name = s.thing, real = REAL[name]; if (real && HELD.has(s.does)) s.does = 'points';
+  const hold = !alone && HELD.has(s.does) && s.thing_does != 'is cut open', big = {small: .62, big: 1, giant: 1.75}[s.size] || 1;
   if (!alone) { const p = a.p = person(s.who); w.add(p); a.stand = [r.stand[0], 0, r.stand[1]]; a.turn = s.thing && !hold ? .5 : .12; if (r.helmet) p.head.add(ball(.47, '#bfe6ff', {see: .22, at: [0, .28, 0]}), ring(.3, .05, '#e8ecf2', {turn: [1.57, 0, 0], at: [0, -.05, 0]})); }
   if (name && (a.g = actThing(name))) {
-    const g = a.g, size = hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : alone && !below ? [0, r.thing[1], r.thing[2]] : [...r.thing];
+    const g = a.g, size = real ? Math.min(real, below ? .8 : 9) / g.high : hold ? .46 / Math.max(.6, g.high) : below ? Math.min(.8, big) : big; g.big = size; a.home = hold ? null : alone && !below ? [0, r.thing[1], r.thing[2]] : [...r.thing];
     if (a.home && s.does == 'sleeps' && r.lie && !alone) { const k = new THREE.Vector3(0, 0, .95 * a.p.tall).applyAxisAngle(new THREE.Vector3(0, 1, 0), r.lie[3] || 0); a.home = [r.lie[0] + k.x, r.lie[1], r.lie[2] + k.z]; g.big = Math.min(size, .5 / Math.max(.6, g.high)); }  // At the foot of the bed.
-    if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += alone ? 0 : .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; w.add(g);
+    if (real && a.home && !below) { a.home = [alone ? 0 : r.thing[0] + .12, 0, r.thing[2] + (r.thing[1] > .3 ? 1 : 0)]; }
+    else if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += alone ? 0 : .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; w.add(g);
     if (s.thing_does == 'multiplies' && a.home) a.more = [[-.62, .1], [.62, .05], [-.3, .62], [.36, .6], [0, -.7], [-.8, -.6], [.85, -.65]].map(([x, z], i) => { const m = actThing(name); m.big = size * .62; m.position.set(a.home[0] + x, a.home[1] > .3 ? 0 : a.home[1], a.home[2] + z); m.rotation.y = i * 1.3; m.visible = false; w.add(m); return m; });
     a.burst = actBurst(s.thing_does == 'splashes' ? '#6fc6ff' : s.thing_does == 'explodes' ? '#ff9a2b' : '#c9b79c'); a.burst.go(0); w.add(a.burst); a.fire = actFire(g.high * size); a.fire.visible = false; w.add(a.fire); a.rays = actLines(); a.rays.go(0, 0); w.add(a.rays);
     const pool = can(.6, .6, .02, '#9fd8ff', {see: .75}); pool.visible = false; w.add(pool); a.pool = k => { pool.visible = k > .05; pool.scale.set(k * size, 1, k * size); if (a.home) pool.position.set(a.home[0], a.home[1] + .012, a.home[2]); };
   }
-  if (s.also && s.also != name && (a.also = actThing(s.also))) { const h = a.home || r.thing; a.also.position.set(h[0] - (alone ? .75 : -.1), h[1], h[2] + .35); a.also.scale.setScalar(.7); if (alone && a.home) a.home[0] += .35; w.add(a.also); }
+  if (s.also && s.also != name && (a.also = actThing(s.also))) { const h = a.home || r.thing; a.also.position.set(h[0] - (real ? alone ? .7 : .42 : alone ? .75 : -.1), h[1], h[2] + (real ? .85 : .35)); a.also.scale.setScalar(real ? .55 : .7); if (alone && a.home) a.home[0] += .35; w.add(a.also); }
   return a;
 }
 
