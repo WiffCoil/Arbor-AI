@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 from . import guard
+from .transfers import Transfer
 
 VOICES = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 ADDONS = {
@@ -94,21 +95,23 @@ def _settle(draft, folder):
             time.sleep(1)
 
 
-def _download(address, target, expected, stopping):
+def _download(address, target, expected, stopping, title):
     digest = hashlib.sha256()
-    with urllib.request.urlopen(address, timeout=60) as source, open(target, "wb") as out:
+    with Transfer(title, address.rsplit("/", 1)[1]) as shown, urllib.request.urlopen(address, timeout=60) as source, open(target, "wb") as out:
+        shown.total = int(source.headers.get("Content-Length") or 0)
         while piece := source.read(1 << 18):
             if stopping.is_set():
                 raise AddonError("Stopped by the user.")
             digest.update(piece)
             out.write(piece)
-    if digest.hexdigest() != expected:
-        raise AddonError(f"{target.name} did not arrive as expected, so it was thrown away. Try again.")
+            shown.add(len(piece))
+        if digest.hexdigest() != expected:
+            raise AddonError(f"{target.name} did not arrive as expected, so it was thrown away. Try again.")
 
 
-def _download_large(address, target, expected, size, stopping, tell):
+def _download_large(address, target, expected, size, stopping, shown):
     """Fetch a file of several GB. What has arrived stays, for the next try."""
-    part, last = target.with_name(target.name + ".part"), -1
+    part = target.with_name(target.name + ".part")
     for attempt in range(6):
         have = part.stat().st_size if part.exists() else 0
         if have >= size:
@@ -118,18 +121,19 @@ def _download_large(address, target, expected, size, stopping, tell):
             with urllib.request.urlopen(request, timeout=60) as source, open(
                     part, "ab" if source.status == 206 else "wb") as out:
                 have = out.tell()
+                shown.mark = time.monotonic(), have  # What was there already does not count as speed.
                 while piece := source.read(1 << 20):
                     if stopping.is_set():
                         raise AddonError("Stopped by the user. What has arrived is kept.")
                     out.write(piece)
                     have += len(piece)
-                    if (tenth := have * 10 // size) != last:
-                        last = tenth
-                        tell(f"Downloading: {have / 1e9:.1f} of {size / 1e9:.1f} GB.")
+                    shown.at(have)
         except (OSError, http.client.HTTPException) as exc:
             if attempt == 5 or isinstance(exc, urllib.error.HTTPError) and exc.code < 500 and exc.code != 429:
                 raise AddonError(f"{exc}. What has arrived is kept, so ask again to carry on.") from exc
             stopping.wait(2 ** attempt)
+    shown.at(size)
+    shown.checking()
     digest = hashlib.sha256()
     with open(part, "rb") as file:
         while piece := file.read(1 << 22):
@@ -138,6 +142,12 @@ def _download_large(address, target, expected, size, stopping, tell):
         part.unlink()
         raise AddonError(f"{target.name} did not arrive as expected, so it was thrown away. Try again.")
     part.replace(target)
+
+
+def _title(wanted):
+    """"picture program stable-diffusion.cpp, 33 MB" is "Picture program stable-diffusion.cpp"."""
+    name = wanted["about"].split(", ")[0]
+    return name[0].upper() + name[1:]
 
 
 def _get_large(folder, wanted, stopping, tell):
@@ -149,8 +159,11 @@ def _get_large(folder, wanted, stopping, tell):
     if free < need + 2_000_000_000:
         raise AddonError(f"The {wanted['about']} needs {need / 1e9 + 2:.0f} GB of free disk space, and there is {free / 1e9:.0f} GB.")
     tell(f"Downloading the {wanted['about']}, {need / 1e9:.1f} GB. This happens once and can take a while.")
-    for name, address, digest, size in missing:
-        _download_large(address, draft / name, digest, size, stopping, tell)
+    for number, (name, address, digest, size) in enumerate(wanted["large"], 1):
+        if (name, address, digest, size) in missing:
+            title = f"{_title(wanted)}, file {number} of {len(wanted['large'])}"
+            with Transfer(title, address.rsplit("/", 1)[1], size) as shown:
+                _download_large(address, draft / name, digest, size, stopping, shown)
     _settle(draft, folder)
     return folder
 
@@ -178,12 +191,13 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
     draft = Path(tempfile.mkdtemp(prefix="new-", dir=base))
     try:
         if wanted["packages"]:
-            run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
-                 "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, 1200)
+            with Transfer(_title(wanted), ", ".join(wanted["packages"]).replace("==", " ")):  # pip does not say how far it is.
+                run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
+                     "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, 1200)
         for file, digest in wanted["files"].items():
-            _download(VOICES + file, draft / file, digest, stopping)
+            _download(VOICES + file, draft / file, digest, stopping, _title(wanted))
         if "zip" in wanted:
-            _download(wanted["zip"][0], draft / "it.zip", wanted["zip"][1], stopping)
+            _download(wanted["zip"][0], draft / "it.zip", wanted["zip"][1], stopping, _title(wanted))
             with zipfile.ZipFile(draft / "it.zip") as packed:
                 packed.extractall(draft)
             (draft / "it.zip").unlink()

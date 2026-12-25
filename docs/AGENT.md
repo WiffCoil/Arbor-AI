@@ -88,6 +88,15 @@ the examples you saved with *Good answer*. Files it made for you stay, and so do
 remembered; ask it to forget that. **Settings** has a button that deletes every chat. Log entries
 from before this feature are only removed by *Delete all chats*.
 
+## Downloads and uploads
+
+While Spedicus fetches something, the chat shows the exact name of the file with a bar, how much of it
+has arrived, how fast it goes and about how long it still takes. **Downloads**, next to **Add file**,
+lists everything that was downloaded or uploaded since Spedicus started: add-ons, the models, videos sent
+to YouTube and files you added. Files added in a private chat are left out, and the list is gone when
+Spedicus closes. For small add-ons that come from Python's own shop the bar only moves back and
+forth, because that shop's program does not say how far it is.
+
 ## Pictures and PDFs
 
 Press **Add file**, or drop a file on the page, and ask about it: *"What does this letter want from

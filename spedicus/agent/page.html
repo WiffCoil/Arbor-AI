@@ -69,6 +69,18 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .row{display:flex;align-items:center;gap:10px;margin-top:10px}
 label{flex:1;color:var(--dim);font-size:14px}
 #talkto[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
+/* A file on its way. */
+.moving{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;margin-block:14px;font-size:14px}
+.moving p{margin:0;overflow-wrap:anywhere}.moving b{font-weight:650;font-size:15px}.moving .file{font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--dim)}
+.moving .far{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--dim);font-variant-numeric:tabular-nums}.moving .far :first-child{flex:1;color:var(--text)}.moving .bad{color:var(--bad)}
+progress{appearance:none;display:block;width:100%;height:10px;margin:8px 0 6px;border:0;border-radius:5px;background:var(--line);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--leaf);border-radius:5px;transition:width .6s linear}progress::-moz-progress-bar{background:var(--leaf)}
+progress:indeterminate{background:linear-gradient(90deg,var(--line) 30%,var(--leaf) 50%,var(--line) 70%) 0/300% 100%;animation:slide 1.6s linear infinite}
+progress:indeterminate::-webkit-progress-bar{background:none}progress:indeterminate::-moz-progress-bar{background:none}
+@keyframes slide{from{background-position:150% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none}progress::-webkit-progress-value{transition:none}}
+progress[hidden]{display:none}main>.moving{width:calc(100% - 36px);max-width:784px}
+#traffic.on{border-color:var(--leaf);color:var(--leaf)}#moves{width:min(600px,94vw);max-height:88dvh;overflow-y:auto}#moves h2{font-size:20px;margin:0;flex:1}#moves h3{font-size:14px;color:var(--dim);margin:18px 0 0}#moves .moving{background:var(--bg);margin-block:8px}
 #send,#keep{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
 </style>
 <script>
@@ -87,10 +99,11 @@ paint();day.onchange=paint;
 <iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main>
 <form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
 <div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
-<button id="addfile" type="button">Add file</button><input id="files" type="file" multiple hidden><button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
+<button id="addfile" type="button">Add file</button><input id="files" type="file" multiple hidden><button id="traffic" type="button" title="Downloads and uploads">Downloads</button><button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
+<dialog id="moves" aria-labelledby="mt"><div class="row" style="margin:0"><h2 id="mt">Downloads and uploads</h2><button id="moveshut" type="button">Close</button></div><div id="moving"></div></dialog>
 <dialog id="settings" aria-labelledby="st"><div class="row" style="margin:0"><h2 id="st">Settings</h2><button id="shut" type="button">Close</button></div>
 <h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
 <div id="colors" role="group" aria-label="Colors"></div>
@@ -136,7 +149,7 @@ function say(text){show(add('div','say'),text)}
 function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
   b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
 let current=null,chats=[],secret=false,answering=false;
-function working(on){answering=on;for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on||$('newer').disabled;$('stop').disabled=!on}
+function working(on){answering=on;if(on)watch();for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on||$('newer').disabled;$('stop').disabled=!on}
 async function post(path,body={}){const r=await fetch(path,{method:'POST',keepalive:path=='/api/close',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw new Error('Spedicus is not running. Start it again, then reload this page.')});
   if(!r.ok)throw new Error((await r.json()).error);return r}
 let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
@@ -173,10 +186,33 @@ async function send(){const text=$('prompt').value.trim();if(!text||$('send').di
   wait?.remove();if(finished&&!secret)rate();working(false);$('prompt').focus();state().catch(()=>{})}
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
-async function upload(files){for(const f of files){if($('send').disabled)return;const n=add('div','note','Adding '+f.name+'…');
+async function upload(files){for(const f of files){if($('send').disabled)return;setTimeout(watch,300);const n=add('div','note','Adding '+f.name+'…');
   try{const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),a=await r.json();if(!r.ok)throw new Error(a.error);
     n.textContent='Added '+a.name;const p=$('prompt');p.value=(p.value.trim()+' "'+a.name+'" ').trimStart()}
   catch(e){n.className='note bad';n.textContent=e.message=='Failed to fetch'?'Spedicus is not running.':e.message}}$('prompt').focus()}
+// Downloads and uploads. A card in the chat for what Spedicus fetches while it answers, and all of them behind the button.
+const cards=new Map(),bytes=(n,of=n)=>of>=1e9?(n/1e9).toFixed(n<1e10?2:1)+' GB':of>=1e6?(n/1e6).toFixed(n<1e7?1:0)+' MB':Math.ceil(n/1e3)+' KB',
+  long=s=>s<60?Math.max(1,s)+' seconds':s<5400?Math.round(s/60)+(s<90?' minute':' minutes'):(s/3600).toFixed(1)+' hours';
+function moving(e,t){if(!e.firstChild){const p=(cls,tag='p')=>{const x=document.createElement(tag);x.className=cls;return x},far=p('far');e.className='moving';e.setAttribute('aria-live','off');
+    far.append(document.createElement('span'),document.createElement('span'),document.createElement('span'));const title=p('title');title.append(document.createElement('b'));e.append(title,p('file'),document.createElement('progress'),far)}
+  const [title,file,bar,far]=e.children,[much,speed,left]=far.children,on=t.state=='running',part=t.total?t.have/t.total:0;
+  title.firstChild.textContent=(t.way=='up'?'↑ ':'↓ ')+t.title;file.textContent=t.file;bar.hidden=!!t.ended;bar.setAttribute('aria-label',t.title);if(t.total)bar.value=part;else bar.removeAttribute('value');
+  much.className=t.state=='failed'?'bad':'';
+  much.textContent={running:t.total?`${Math.floor(part*100)}%, ${bytes(t.have,t.total)} of ${bytes(t.total)}`:t.have?bytes(t.have)+' so far':'Working on it…',checking:'All here. Checking that the file is complete…',
+    done:(t.own?'Added':t.way=='up'?'Sent':'Finished')+(t.total?', '+bytes(t.total):'')+', '+new Date(t.ended*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),stopped:'Stopped',failed:'Did not work: '+t.problem}[t.state];
+  speed.textContent=on&&t.speed?bytes(t.speed)+' a second':'';left.textContent=on&&t.left!=null?`about ${long(t.left)} left`:'';return e}
+function traffic(all){const live=all.filter(t=>!t.ended),b=$('traffic');b.classList.toggle('on',!!live.length);
+  const one=live.find(t=>t.total);b.textContent='Downloads'+(live.length?` (${one?Math.floor(one.have/one.total*100)+'%':live.length})`:'');
+  for(const t of all){let e=cards.get(t.id);if(!t.own&&answering&&!t.ended&&!e?.isConnected){cards.set(t.id,e=add('div','moving'));if(wait)log.append(wait)}
+    if(e?.isConnected&&!e.over){moving(e,t);e.over=!!t.ended}}
+  if($('moves').open){const box=$('moving'),order=all.map(t=>t.id+(t.ended?'e':'')).join()+'.';
+    if(box.dataset.order!=order){box.dataset.order=order;box.textContent=all.length?'':'Nothing has been downloaded or uploaded since Spedicus started.';
+      for(const [name,some] of [['Now',live],['Finished',all.filter(t=>t.ended)]])if(some.length){const h=document.createElement('h3');h.textContent=name;box.append(h,...some.map(t=>{const e=document.createElement('div');e.dataset.id=t.id;return e}))}}
+    for(const t of all)moving(box.querySelector(`[data-id="${t.id}"]`),t)}
+  return live.length}
+let watching=false;async function watch(){if(watching)return;watching=true;
+  try{while(traffic(await(await fetch('/api/transfers')).json())||answering||$('moves').open)await new Promise(r=>setTimeout(r,700))}catch{}watching=false}
+$('traffic').onclick=()=>{$('moves').showModal();watch()};$('moveshut').onclick=()=>$('moves').close();
 $('addfile').onclick=()=>$('files').click();$('files').onchange=()=>{upload([...$('files').files]).then(()=>$('files').value='')};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();upload([...e.dataTransfer.files])});
 $('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
@@ -195,7 +231,7 @@ $('gear').onclick=()=>{see_versions().catch(()=>{});see_card();settings();$('set
 // The graphics card: what it does, and how much of it Spedicus may use.
 function card(s){$('card').textContent=[...s.text,s.fixed?`Spedicus was started with the model ${s.fixed}, so a choice here changes only how long it stays on the card.`:'',s.doing,s.problem].filter(Boolean).join(' ');
   for(const r of $('level').querySelectorAll('input')){r.checked=r.value==s.level;r.disabled=!!s.doing;r.onchange=()=>use_card({level:r.value})}
-  if(s.doing&&$('settings').open)setTimeout(see_card,1500);return s}
+  if(s.doing)watch();if(s.doing&&$('settings').open)setTimeout(see_card,1500);return s}
 const see_card=()=>fetch('/api/graphics').then(r=>r.json()).then(s=>{if(s.text)card(s)}).catch(()=>{});
 async function use_card(body){try{const s=card(await(await post('/api/graphics',body)).json());
   if(s.download&&confirm(`This needs another model, a download of ${s.download} GB. It happens once. Download it now?`))use_card({...body,download:true})}catch(e){await see_card();$('card').textContent+=' '+e.message}}
@@ -353,5 +389,5 @@ async function start_talk(){if($('send').disabled)return;$('talkto').disabled=tr
     silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
 $('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
 state().then(async s=>{if(s.private){await post('/api/close');s=await state()} // Left open by a page that is gone.
-  show_all(s);$('stop').disabled=!s.busy;await again()});
+  show_all(s);$('stop').disabled=!s.busy;watch();await again()});
 </script></body></html>
