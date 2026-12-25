@@ -29,12 +29,13 @@ QUESTION = """This picture was found online for: {}.
 - "b_looks": describe what can be seen of it, for a painter who cannot see the picture, in at most 50 words: hair and its color, eyes, face, \
 clothes and their colors, what it carries. For a thing or place: its form, colors and parts. No names, no story, nothing about the background.
 - "c_several": true if it shows a group or several different characters, false if it shows one."""
-KINDS_OF = ["object or tool", "part of a machine", "plant or food", "animal", "building or place", "gas, liquid or powder", "person", "idea, action or feeling"]
-ALIVE = {"plant or food", "animal", "person"}  # Nobody takes one of these for another, or for a thing.
+# Single words that it would say itself. With "object or tool" to choose from, a small model called everything an animal.
+THINGS = [{"machine", "tool", "object", "vehicle", "building", "place", "material"}, {"plant", "food"}, {"animal"}, {"person"}]
+KINDS_OF = ["machine", "tool", "object", "vehicle", "building", "place", "material", "plant", "food", "animal", "person", "gas", "liquid", "idea", "action", "feeling"]
 WHAT = {"type": "object", "additionalProperties": False, "required": ["a_kind"], "properties": {"a_kind": {"enum": KINDS_OF}}}
 # The word itself is left out: once a small model reads "crane", a steel tower is an animal to it too.
 KIND = """Something is described like this: "{}"
-"a_kind": what kind of thing it is."""
+Is it a machine, a tool, another object, a vehicle, a building, a place, a material, a plant, food, an animal, a person, a gas, a liquid, an idea, an action or a feeling?"""
 SHOWS = """
 - "d_shows": what this is a picture of. {}"""
 NAMED = {"type": "object", "additionalProperties": False, "required": ["a_shows", "b_title", "c_name"], "properties": {
@@ -151,16 +152,17 @@ def _anywhere(name, source):
 
 
 def kind_of(box, word, text):
+    """The kinds that one like this can be mistaken for, or None if it cannot be drawn as a thing."""
     without = re.sub(rf"\b{re.escape(word)}(s|es)?\b", "thing", text, flags=re.I)
-    return box.asker("You know what things are.", KIND.format(without), WHAT)["a_kind"]
+    kind = box.asker("You know what things are.", KIND.format(without), WHAT)["a_kind"]
+    return next((kinds for kinds in THINGS if kind in kinds), None)
 
 
 def alike(box, word, means, looks):
     """Whether a picture that is described like this can show what is meant. A crane is a bird and a machine."""
     if not (box.asker and means and looks):
         return True
-    kinds = {kind_of(box, word, means), kind_of(box, word, looks)}
-    return len(kinds) == 1 or not ALIVE & kinds
+    return kind_of(box, word, means) == kind_of(box, word, looks)
 
 
 def find(box, name, source="", draw=True, character=True, thing="", means="", within=""):

@@ -10,7 +10,7 @@ PAGES = json.dumps({"query": {"pages": {"1": {"index": 1, "title": "Compressor",
 class WordbookTests(Base):
     def setUp(self):
         super().setUp()
-        self.asked, self.looked, self.painted, self.kind, self.number = [], [], [], "part of a machine", 1
+        self.asked, self.looked, self.painted, self.kind, self.number = [], [], [], "machine", 1
         self.box.online, self.box.tell, self.box.asker = True, lambda text: None, self.ask
         self.book = wordbook.Book(self.box)
         for thing, name, instead in ((web, "fetch", lambda url: (url, "", PAGES)), (likeness, "find", self.find), (paint, "paint", self.paint)):
@@ -26,7 +26,7 @@ class WordbookTests(Base):
             return {"a_number": 1, "b_means": f"It is {len(self.asked)}."}
         if shape is likeness.WHAT:
             self.asked.pop()  # Counted with the meaning.
-            return {"a_kind": "gas, liquid or powder" if '"hot gas"' in self.asked[-1] else self.kind}
+            return {"a_kind": "gas" if '"hot gas"' in self.asked[-1] else self.kind}
         return {"b_search": "compressor of a fridge", "c_part_of": "a fridge"}
 
     def find(self, box, name, source="", draw=True, character=True, thing="", means="", within=""):

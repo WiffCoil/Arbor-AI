@@ -206,7 +206,7 @@ class LikenessTests(Base):
         asked = []
         def ask(role, request, shape):
             asked.append(request)
-            return {"a_kind": "animal" if "beak" in request or "bird" in request else "object or tool"}
+            return {"a_kind": "animal" if "beak" in request or "bird" in request else "machine"}
         self.box.asker = ask
         self.box.judge = lambda picture, question, shape: {"a_real_person": False, "b_looks": "a crane with a beak" if b"/0" in picture else "tall Cranes of steel", "c_several": False, "d_shows": "crane"}
         pages = [("Crane", "https://pictures.example/0", "bird"), ("Crane", "https://pictures.example/1", "machine")]
