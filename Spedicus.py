@@ -178,12 +178,18 @@ def main():
                  "To start with none, move that file somewhere else.")
     llm = Ollama(args.model or SMALL, args.ollama, args.context or 16384)
     graphics = Graphics(llm, home / ".spedicus", args.model, args.context)
+    toolbox.card_room = lambda: graphics.for_pictures(toolbox.stopping, toolbox.tell)
     agent = Agent(llm, toolbox, chats)
     agent.manner = personality.load(toolbox.home)
     try:
         ready(llm, graphics, home / ".spedicus" / "ollama.log")
-        print("Loading the model, so that your first message is quick...", flush=True)
-        agent.warm()
+        graphics.warm = agent.warm
+        if graphics.known:
+            print("Loading the model, so that your first message is quick...", flush=True)
+            agent.warm()
+        else:
+            print("Getting to know this computer. This happens once for each graphics card.", flush=True)
+            graphics.meet(lambda text: print(f"  {text}", flush=True))
     except ModelError as exc:
         sys.exit(f"\n{exc}")
     print("\n".join(graphics.status()["text"]), flush=True)

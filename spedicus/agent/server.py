@@ -134,7 +134,10 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
             elif url.path == "/api/transfers":
                 self._send(200, transfers.view())
             elif url.path == "/api/graphics" and graphics:
-                self._send(200, self._card())
+                try:
+                    self._send(200, self._card())
+                except Exception as exc:  # The page shows it. An empty page would say nothing.
+                    self._send(500, {"error": f"Looking at the graphics card failed: {type(exc).__name__}: {exc}"})
             elif url.path == "/api/save":
                 self._send_file(saves / "outgoing.zip", Cache_Control="no-store",
                                 Content_Disposition=f'attachment; filename="Spedicus save {datetime.date.today()}.zip"')
@@ -323,6 +326,13 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     if world.wanted:  # It would load the model again at once.
                         world.live(False)
                     graphics.free(desk)
+                elif data.get("check") is True:
+                    if world.wanted:
+                        world.live(False)
+                    graphics.check(desk)
+                elif data.get("seen") is True:
+                    graphics.seen = True
+                    graphics._save()
                 elif isinstance(data.get("level"), str):
                     download = graphics.set(data["level"], desk, data.get("download") is True)
                 self._send(200, {**self._card(), "download": download})

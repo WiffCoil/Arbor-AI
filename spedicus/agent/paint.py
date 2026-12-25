@@ -45,11 +45,14 @@ def paint(box, description, shape):
         raise PaintError(f"The shape is one of: {', '.join(SIZES)}")
     program = addons.get(box.home, "paint", box.stopping, box.online, box.tell)
     model = addons.get(box.home, "paint-model", box.stopping, box.online, box.tell)
-    cards = devices(program, box.stopping)
-    wide, high = (SIZES if cards else SLOW)[shape]
-    box.tell(f"Making the picture on {cards[0]}." if cards else
-             "Making the picture without a graphics card. This takes 5 to 15 minutes, and the picture is smaller.")
     box.rest()  # The chat model and the picture model rarely fit on one card. It loads again by itself.
+    room = box.card_room()
+    cards = devices(program, box.stopping) if room != 0 else []
+    wide, high = (SIZES if cards else SLOW)[shape]
+    # The program keeps to this many GB: what does not fit waits in the memory of the computer.
+    limit = ["--backend", "cpu"] if not cards else [] if room is None else ["--max-vram", room]
+    box.tell(f"Making the picture on {cards[0]}." if cards else
+             "Making the picture on the processor, without the graphics card. This takes 5 to 15 minutes, and the picture is smaller.")
     # Short names, seen from the addons folder: the program cannot open every name that Windows allows.
     base = program.parent
     work = Path(tempfile.mkdtemp(prefix="new-", dir=base))
@@ -59,7 +62,7 @@ def paint(box, description, shape):
             program / PROGRAM, "--diffusion-model", f"{model.name}/picture.gguf", "--llm", f"{model.name}/words.gguf",
             "--vae", f"{model.name}/colors.safetensors", "--prompt-file", f"{work.name}/text.txt",
             "-o", f"{work.name}/picture.png", "-W", wide, "-H", high, "--steps", STEPS, "--cfg-scale", "1.0",
-            "--sampling-method", "euler", "-s", secrets.randbelow(2 ** 31), "--offload-to-cpu", "--attn-type", "flash",
+            "--sampling-method", "euler", "-s", secrets.randbelow(2 ** 31), "--offload-to-cpu", "--attn-type", "flash", *limit,
             "--disable-image-metadata"], box.stopping, 3600, base, both=True, watched=False)
         made = work / "picture.png"
         if not made.is_file() or made.stat().st_size < 1000:

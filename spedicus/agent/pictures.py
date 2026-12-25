@@ -58,11 +58,13 @@ def enlarge(box, source, times, kind):
             raise PictureError(f"It is {size['wide']} by {size['high']} already. For {times} times larger, the longest side may be {MOST[times]} pixels.")
         box.tell("Making the picture larger. Without a graphics card this can take several minutes.")
         box.rest()  # The chat model makes room on the card. It loads again by itself.
+        room = box.card_room()
+        tile = "0" if room is None or room >= 4 else "128"  # Small pieces need little of the card. 0 is as the program likes.
         try:
             # Always four times: that is what these models learned. Seen from the addons folder, because
             # the program cannot open every name that Windows allows.
             said = addons.run([program / PROGRAM, "-i", f"{work.name}/before.png", "-o", f"{work.name}/after.png", "-n", MODELS[kind],
-                               "-s", "4", "-m", f"{program.name}/models"], box.stopping, 3600, base, both=True, watched=False)
+                               "-s", "4", "-t", tile, "-m", f"{program.name}/models"], box.stopping, 3600, base, both=True, watched=False)
         except addons.AddonError as exc:
             if box.stopping.is_set():
                 raise

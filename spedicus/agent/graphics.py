@@ -1,124 +1,31 @@
-"""The graphics card: which one there is, whether Spedicus thinks on it and if not why, and how
-much of it Spedicus may use. Everything is looked up on this computer, and nothing is sent anywhere.
+"""Which model thinks on the graphics card, how much of the card it may take, and if it does not use the
+card, why. Each card is tried once, and what was measured counts from then on.
 """
 import copy
 import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 import threading
+import time
 from pathlib import Path
 
+from . import hardware
+from .hardware import WINDOWS
 from .llm import ModelError
 from .transfers import Transfer
 
-BIG, SMALL = "qwen3.5:9b", "qwen3.5:4b"
-NEEDS = {BIG: 8, SMALL: 5}  # GB on the card, with the picture part and room to work. Rounded up.
-DOWNLOAD = {BIG: 6.6, SMALL: 3.4}  # GB
-ROOMY = 9  # GB. On a smaller card the big model would spill over onto the processor, which is several times slower.
-# For each choice: whether it may be the big model, how much it can hold at once (tokens), and
-# for how many minutes after an answer it stays on the card.
-LEVELS = {"light": (False, 16384, 5), "normal": (True, 16384, 15), "all": (True, 32768, 60)}
-WINDOWS = sys.platform == "win32"
-# What the settings of Windows call a display adapter.
-ADAPTERS = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
-BRANDS = {"ven_10de": "NVIDIA", "ven_1002": "AMD", "ven_8086": "Intel"}
+BIG, SMALL, TINY, HUGE = "qwen3.5:9b", "qwen3.5:4b", "qwen3.5:2b", "qwen3.5:27b"
+DOWNLOAD = {HUGE: 17, BIG: 6.6, SMALL: 3.4, TINY: 2.7}  # GB. The best one first.
+# GB on the card with 16384 tokens at once, with the picture part and room to work. Rounded up, and replaced by
+# what is measured on this card.
+NEEDS = {HUGE: 20, BIG: 8, SMALL: 5, TINY: 4}
+# For each choice: the best model it may be, how much it can hold at once (tokens), and for how many minutes
+# after an answer it stays on the card.
+LEVELS = {"light": (SMALL, 16384, 5), "normal": (BIG, 16384, 15), "all": (HUGE, 32768, 60)}
+HOT, COOLER = 83, 75  # Degrees Celsius. Cards slow themselves down a little above this.
 OLD_NVIDIA, NEW_OLLAMA = 551, (0, 30)  # Ollama's docs/windows.mdx; before 0.30 Vulkan (AMD, Intel) was off by itself.
 HIDERS = ("CUDA_VISIBLE_DEVICES", "GGML_VK_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "OLLAMA_LLM_LIBRARY")
-
-
-def _number(text):
-    try:
-        return float(text)
-    except ValueError:  # Such as "[N/A]".
-        return None
-
-
-def _nvidia_tools():
-    """Where NVIDIA's own tool can be. Old drivers do not put it on the path, and a 32-bit
-    Python does not see the real System32 unless it asks for Sysnative."""
-    windows, programs = (os.environ.get(k) or d for k, d in (("SystemRoot", r"C:\Windows"), ("ProgramW6432", r"C:\Program Files")))
-    places = [shutil.which("nvidia-smi")]
-    if WINDOWS:
-        places += [f"{windows}\\System32\\nvidia-smi.exe", f"{windows}\\Sysnative\\nvidia-smi.exe",
-                   f"{programs}\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe"]
-    return [p for p in dict.fromkeys(places) if p and os.path.isfile(p)]
-
-
-def nvidia(timeout=10):
-    """(NVIDIA's cards, what went wrong). Memory is in GB, and None if the tool does not say."""
-    trouble = ""
-    for tool in _nvidia_tools():
-        try:
-            done = subprocess.run([tool, "--query-gpu=name,memory.total,memory.free,driver_version", "--format=csv,noheader,nounits"],
-                                  capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL,
-                                  creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
-        except subprocess.TimeoutExpired:
-            return [], f"NVIDIA's tool nvidia-smi did not answer in {timeout} seconds."
-        except (OSError, subprocess.SubprocessError) as exc:
-            trouble = f"NVIDIA's tool nvidia-smi did not start: {exc}."
-            continue
-        found = []
-        for line in done.stdout.splitlines():
-            if len(parts := [p.strip() for p in line.rsplit(",", 3)]) == 4:
-                total, free = _number(parts[1]), _number(parts[2])
-                found.append({"name": parts[0], "brand": "NVIDIA", "memory": total and total / 1024,
-                              "free": None if free is None else free / 1024, "driver": parts[3]})
-        if found:
-            return found, ""
-        trouble = "NVIDIA's tool nvidia-smi found no card. It said: " + " ".join((done.stdout + done.stderr).split())[:200]
-    return [], trouble
-
-
-def registered():
-    """The cards in the settings of Windows, of every brand. Quick, and it cannot hang. The memory that
-    Windows reports elsewhere (AdapterRAM) stops at 4 GB; this one does not."""
-    try:
-        import winreg
-    except ImportError:
-        return []
-    found = []
-
-    def value(key, name):
-        try:
-            return winreg.QueryValueEx(key, name)[0]
-        except OSError:
-            return None
-    try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ADAPTERS) as adapters:
-            for n in range(64):
-                try:
-                    with winreg.OpenKey(adapters, f"{n:04}") as key:
-                        device, memory = str(value(key, "MatchingDeviceId")).lower(), value(key, "HardwareInformation.qwMemorySize")
-                        brand = next((b for sign, b in BRANDS.items() if sign in device), "")
-                        if not brand:  # Remote desktops, virtual screens.
-                            continue
-                        if isinstance(memory, bytes):
-                            memory = int.from_bytes(memory, "little")
-                        driver = str(value(key, "DriverVersion") or "")
-                        if brand == "NVIDIA" and len(digits := driver.replace(".", "")[-5:]) == 5:  # 32.0.15.6614 is 566.14.
-                            driver = f"{digits[:3]}.{digits[3:]}"
-                        found.append({"name": str(value(key, "DriverDesc") or f"{brand} graphics"), "brand": brand,
-                                      "memory": memory / 2 ** 30 if memory else None, "free": None, "driver": driver})
-                except OSError:
-                    continue
-    except OSError:
-        pass
-    return found
-
-
-def cards():
-    """(every graphics card that was found, the one with the most memory first; what went wrong)."""
-    asked, trouble = nvidia()
-    known = registered()
-    for card in asked:
-        card["memory"] = card["memory"] or next((k["memory"] for k in known if k["name"] == card["name"]), None)
-    found = asked + [k for k in known if not (asked and k["brand"] == "NVIDIA")]
-    if trouble and known and not any(k["brand"] == "NVIDIA" for k in known):
-        trouble = ""  # The tool of a card that is no longer there.
-    return sorted(found, key=lambda c: -(c["memory"] or 0)), trouble
 
 
 def ollama_folder():
@@ -151,6 +58,11 @@ def ollama_saw(home):
     return names, warnings
 
 
+def kept_free(memory):
+    """GB of a card that Spedicus never takes: for the screen, the browser and what else is open."""
+    return max(1, memory / 8)
+
+
 class Graphics:
     """How much of the graphics card Spedicus may use, and how it is going."""
 
@@ -159,18 +71,55 @@ class Graphics:
         self.own = copy.copy(llm)  # For questions meanwhile: Stop closes the connection of the other one.
         self.model, self.context = model, context  # What the owner asked for at the start goes first.
         self.level, self.doing, self.problem, self.note = "light", "", "", ""
-        self.lock = threading.Lock()
+        self.lock, self.warm = threading.Lock(), lambda: None  # warm() has the model read its instructions; see Spedicus.py.
         try:
-            level = json.loads(self.path.read_text(encoding="utf-8"))["level"]
-            self.level = level if level in LEVELS else "light"
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            self.level = saved["level"] if saved["level"] in LEVELS else "light"
         except (OSError, ValueError, KeyError, TypeError):
-            pass
-        self.cards, self.trouble = cards()
+            saved = {}
+        self.cards, self.trouble = hardware.cards()
+        self.ram = hardware.ram()
+        # What was measured belongs to one card. With another one, or in another computer, it starts anew.
+        self.known = saved["known"] if saved.get("card") == self._sign() and isinstance(saved.get("known"), dict) else {}
+        self.seen = bool(self.known) and saved.get("seen") is True
         llm.before = self.choose
 
+    def _sign(self):
+        return f"{self.cards[0]['name']}, {self.cards[0]['memory'] or 0:.0f} GB" if self.cards else "none"
+
+    def _save(self):
+        self.path.write_text(json.dumps({"level": self.level, "card": self._sign(), "known": self.known, "seen": self.seen}), encoding="utf-8")
+
+    def most(self):
+        """GB that Spedicus may ever have on this card, whatever is chosen. 0 if there is no card to speak of."""
+        memory = self.cards[0]["memory"] or 0 if self.cards else 0
+        return max(0, memory - kept_free(memory))
+
+    def needs(self, model, context):
+        """GB that a model takes: measured on this card, or else an estimate. A longer memory takes more."""
+        if known := self.known.get(f"{model} {context}"):
+            return known["gb"]
+        return NEEDS.get(model, 0) + (context - 16384) / 16384 * NEEDS.get(model, 0) / 8
+
+    def fits(self, model, context, room):
+        return self.known.get(f"{model} {context}", {}).get("whole") is not False and self.needs(model, context) <= room
+
+    def options(self, level=None):
+        """The models a choice may use, the best one first: (name, how much it holds at once)."""
+        best, context, _ = LEVELS[level or self.level]
+        names = list(DOWNLOAD)
+        return [(name, size) for name in names[names.index(best):] for size in dict.fromkeys((context, 16384))]
+
     def wanted(self, level=None):
-        big = LEVELS[level or self.level][0] and self.cards and (self.cards[0]["memory"] or 0) > ROOMY
-        return self.model or (BIG if big else SMALL)
+        """(model, how much it holds at once, whether it can be on the card) if nothing else used the card."""
+        context = self.context or LEVELS[level or self.level][1]
+        if self.model:
+            return self.model, context, bool(self.cards)
+        for model, size in self.options(level):
+            if self.fits(model, size, self.most()):
+                return model, self.context or size, True
+        # Then on the processor, and the card stays out of it: a model that is only partly on a card fills it to the brim.
+        return SMALL if (self.ram or 16) >= 7 else TINY, self.context or 16384, False
 
     def _loaded(self):
         return self.own.loaded() if hasattr(self.own, "loaded") else {}
@@ -181,49 +130,128 @@ class Graphics:
         except ModelError:
             return False
 
+    def _ours(self):
+        return sum(vram for name, (_, vram) in self._loaded().items() if name in {*DOWNLOAD, self.llm.model}) / 2 ** 30
+
     def room(self):
-        """GB on the card that other programs leave for Spedicus, or None if that is not known."""
-        if not (self.cards and self.cards[0]["free"] is not None):
-            return None
-        now, _ = nvidia(5)
-        free = next((c["free"] for c in now if c["name"] == self.cards[0]["name"]), None)
-        ours = sum(vram for name, (_, vram) in self._loaded().items() if name in {BIG, SMALL, self.llm.model})
-        return None if free is None else free + ours / 2 ** 30
+        """GB on the card that Spedicus may have right now, or None if other programs cannot be asked about. Never more
+        than most(), and a little of what is free stays free."""
+        free = hardware.look(self.cards[0])[0] if self.cards else None
+        return None if free is None else max(0, min(self.most(), free + self._ours() - 0.5))
 
     def choose(self):
         """Just before a model is loaded: which one, how large, and for how long. A game that is open goes first."""
-        model, room, self.note = self.wanted(), self.room(), ""
-        _, context, minutes = LEVELS[self.level]
-        big_fits = bool(self.cards) and (self.cards[0]["memory"] or 0) > ROOMY
-        if not self.model and big_fits and not self._has(model):
-            other = SMALL if model == BIG else BIG
-            if self._has(other):  # Several GB are never fetched without asking.
-                self.note = (f"The model for this choice, {model}, is not downloaded, so Spedicus uses {other}. "
-                             "Choose it again in Settings to download it.")
-                model = other
-        if room is not None and room < NEEDS.get(model, 0):
-            if model == BIG and not self.model and self._has(SMALL):
-                self.note = f"Other programs leave {room:.0f} GB of the card free, so Spedicus uses its small model for now."
-                model = SMALL
-            if room < NEEDS[model]:
-                self.note = (f"Other programs, such as a game, leave only {room:.1f} GB of the card free and Spedicus needs about "
-                             f"{NEEDS[model]}, so part of it runs on the processor, which is slow. Close them for quick answers.")
+        (model, context, card), room, self.note = self.wanted(), self.room(), ""
+        if room is None:
+            room = self.most()
+        if not self.model:
+            if not self._has(model):
+                other = next((m for m in DOWNLOAD if m != model and self._has(m) and (not card or self.fits(m, 16384, self.most()))), None)
+                if other:  # Several GB are never fetched without asking.
+                    self.note = (f"The model for this choice, {model}, is not downloaded, so Spedicus uses {other}. "
+                                 "Choose it again in Settings to download it.")
+                    model, context = other, self.context or 16384
+                elif small := next((m for m in reversed(DOWNLOAD) if self._has(m)), None):
+                    self.note = (f"{small} does not fit on this card with room to spare, so it thinks on the processor, which is slow. "
+                                 f"{model} fits: choose it in Settings to download it.")
+                    model, context, card = small, self.context or 16384, False
+            if card and not self.fits(model, context, room):
+                less = next(((m, c) for m, c in self.options() if self._has(m) and self.fits(m, c, room)), None)
+                if less:
+                    model, context = less[0], self.context or less[1]
+                    self.note = f"Other programs leave {room:.0f} GB of the card for Spedicus, so it uses a smaller model for now."
+                else:
+                    card = False
+                    model = next((m for m in (SMALL, TINY) if self._has(m)), model)
+                    self.note = (f"Other programs, such as a game, leave only {room:.1f} GB of the card for Spedicus and it needs about "
+                                 f"{self.needs(model, context):.0f}, so it thinks on the processor and leaves the card alone. That is slow. "
+                                 "Close them for quick answers.")
         for name in self._loaded():
-            if name in {BIG, SMALL} - {model}:  # It would push this one off the card.
+            if name in {*DOWNLOAD} - {model}:  # It would push this one off the card.
                 self.own.unload(name)
-        self.llm.model, self.llm.context, self.llm.keep = model, self.context or context, minutes
+        self.llm.model, self.llm.context, self.llm.keep = model, context, LEVELS[self.level][2]
+        self.llm.layers = None if card else 0
+
+    def meet(self, tell=lambda text: None, anew=True):
+        """Try the card: load the model for the current choice, measure what it takes and how quick it is, and go a step
+        down if it does not fit. The caller has the model for itself."""
+        if anew:
+            tell("Looking for the graphics card…")
+            self.cards, self.trouble = hardware.cards()
+            self.known = {}
+        for _ in range(4):
+            for name in self._loaded():
+                if name in {*DOWNLOAD, self.llm.model}:
+                    self.own.unload(name)
+            free, _ = hardware.look(self.cards[0]) if self.cards else (None, None)
+            self.choose()
+            tell(f"Trying {self.llm.model} on {self.cards[0]['name'] if self.llm.layers is None and self.cards else 'the processor'}…")
+            self.warm()
+            size, vram = next((v for k, v in self._loaded().items() if k in (self.llm.model, f"{self.llm.model}:latest")), (0, 0))
+            tell("Measuring how quick it is…")
+            for _ in self.llm.chat([{"role": "user", "content": "Count from 1 to 30."}], [], limit=80, steady=True):
+                pass
+            left, heat = hardware.look(self.cards[0]) if self.cards else (None, None)
+            size, vram = size / 2 ** 30, vram / 2 ** 30
+            result = {"gb": round(size, 1), "whole": False, "speed": round(self.llm.speed or 0), "heat": heat}
+            if self.llm.layers == 0 or not self.cards or vram <= 0.01 * size:  # Then status() says why.
+                self.known["processor"] = result
+                break
+            # What the card itself counts has everything in it, but other programs can come and go meanwhile.
+            taken = max(vram, min(free - left, size * 1.6) if left is not None and free is not None else 0)
+            whole = vram >= 0.99 * size and taken <= self.most()
+            self.known[f"{self.llm.model} {self.llm.context}"] = {**result, "gb": round(max(taken, size), 1), "whole": whole}
+            if whole or self.model:
+                break
+        self._save()
+
+    def check(self, desk, anew=True):
+        """The same from the page, with the owner watching."""
+        with self.lock:
+            if self.doing:
+                raise ValueError("Spedicus is already busy with that.")
+            if not desk.take():
+                raise ValueError("Spedicus is still working. Check the card when it is done.")
+            self.doing, self.problem, self.seen = "Looking at the graphics card…", "", True
+
+        def tell(text):
+            self.doing = text
+
+        def work():
+            try:
+                self.meet(tell, anew)
+            except (ModelError, OSError) as exc:
+                self.problem = f"The check stopped: {exc}"
+            finally:
+                self.doing = ""
+                desk.leave()
+        threading.Thread(target=work, daemon=True).start()
+
+    def for_pictures(self, stopping, tell):
+        """GB that a picture program may have on the card now, after the model has left it: 0 is too little to try, and
+        None is not known. If the card is very warm, it cools down first."""
+        if not self.cards:
+            return None
+        for wait in range(36):
+            free, heat = hardware.look(self.cards[0])
+            if heat is None or heat < (COOLER if wait else HOT) or stopping.is_set():
+                break
+            tell(f"The graphics card is {heat:.0f} °C. Letting it cool down first.")
+            stopping.wait(5)
+        room = self.most() if free is None else min(self.most(), free - 0.5)
+        return round(room, 1) if room >= 2.5 else 0
 
     def set(self, level, desk, download=False):
         """The owner's choice. Returns the GB to download if that has to be agreed to first."""
         if level not in LEVELS:
             raise ValueError("That is not one of the choices.")
-        model = self.wanted(level)
+        model = self.wanted(level)[0]
         if not self._has(model) and model in DOWNLOAD:
             if not download:
                 return DOWNLOAD[model]
             with self.lock:
                 if self.doing:
-                    raise ValueError("Spedicus is already downloading a model.")
+                    raise ValueError("Spedicus is already busy with a model.")
                 self.doing, self.problem = f"Downloading {model}…", ""
             threading.Thread(target=self._fetch, args=(level, model, desk), daemon=True).start()
             return 0
@@ -232,8 +260,14 @@ class Graphics:
 
     def _use(self, level, desk):
         self.level = level
-        self.path.write_text(json.dumps({"level": level}), encoding="utf-8")
+        self._save()
         self.llm.until = 0  # Also if it is busy: then this counts from the next question.
+        model, context, _ = self.wanted()
+        if f"{model} {context}" not in self.known:  # The first time with this choice.
+            try:
+                return self.check(desk, anew=False)
+            except ValueError:
+                return
         if desk.take():
             try:
                 self.choose()
@@ -250,11 +284,11 @@ class Graphics:
                     parts[item.get("digest")] = item.get("completed", 0), item["total"]
                     shown.at(*(sum(n) for n in zip(*parts.values())))
                     self.doing = f"Downloading {model}: {item.get('completed', 0) / 1e9:.1f} of {item['total'] / 1e9:.1f} GB"
+            self.doing = ""
             self._use(level, desk)
         except (ModelError, OSError) as exc:
-            self.problem = f"The download did not work: {exc}. Choose it again to go on where it stopped."
-        finally:
             self.doing = ""
+            self.problem = f"The download did not work: {exc}. Choose it again to go on where it stopped."
 
     def free(self, desk):
         """Give the memory back now."""
@@ -262,7 +296,7 @@ class Graphics:
             raise ValueError("Spedicus is still working. Stop it first.")
         try:
             for name in self._loaded():
-                if name in {BIG, SMALL, self.llm.model, f"{self.llm.model}:latest"}:
+                if name in {*DOWNLOAD, self.llm.model, f"{self.llm.model}:latest"}:
                     self.own.unload(name)
             self.llm.until = 0
         finally:
@@ -277,7 +311,7 @@ class Graphics:
                     "If there is one, install its newest driver from nvidia.com, amd.com or intel.com and restart the PC.")
         card, version = self.cards[0], self.own.version() if hasattr(self.own, "version") else ""
         numbers = tuple(int(n) for n in re.findall(r"\d+", version)[:2])
-        driver = _number(".".join(card["driver"].split(".")[:2])) if card["driver"] else None
+        driver = hardware._number(".".join(card["driver"].split(".")[:2])) if card["driver"] else None
         if partly:  # Then the driver and Ollama are fine.
             return self._crowded(held)
         if hidden or any("user overrode" in w for w in warnings):
@@ -302,21 +336,30 @@ class Graphics:
 
     def _crowded(self, held):
         card = self.cards[0]
-        if card["memory"] and card["memory"] * 0.9 < held:
-            return ("The card is too small for this model.", f"Choose Light in Settings, or start with a smaller model: Spedicus.cmd --model {SMALL[:-2]}2b")
+        if card["memory"] and self.most() < held:
+            return ("The card is too small for this model.", f"Choose Light in Settings, or start with a smaller model: Spedicus.cmd --model {TINY}")
         room = self.room()
-        if room is not None and room < NEEDS.get(self.llm.model, held):
-            return f"Other programs leave only {room:.1f} GB of the card free.", "Close games and other heavy programs, and start Spedicus again."
+        if room is not None and room < self.needs(self.llm.model, self.llm.context or 16384):
+            return f"Other programs leave only {room:.1f} GB of the card for Spedicus.", "Close games and other heavy programs, and start Spedicus again."
         return ("Ollama did not put it there, and does not say why.",
                 "Restart the PC and start Spedicus again. If this stays, install Ollama again from ollama.com/download.")
 
+    def _choices(self):
+        """What each choice means on this card, in numbers."""
+        for level, (_, _, minutes) in LEVELS.items():
+            model, context, card = self.wanted(level)
+            known = self.known.get(f"{model} {context}" if card else "processor", {})
+            yield {"level": level, "model": model, "card": card, "gb": round(self.needs(model, context), 1), "measured": bool(known),
+                   "speed": known.get("speed"), "words": context * 3 // 4000 * 1000, "minutes": minutes, "download": 0 if self._has(model) else DOWNLOAD.get(model, 0)}
+
     def status(self):
         """For the page and the start window, in plain words."""
-        held = next((v for k, v in self._loaded().items() if k in (self.llm.model, f"{self.llm.model}:latest")), None)
+        loaded = self._loaded()
+        held = next((v for k, v in loaded.items() if k in (self.llm.model, f"{self.llm.model}:latest")), None)
         text, good, name = [], None, self.cards[0]["name"] if self.cards else "your graphics card"
         for card in self.cards:
             text.append(", ".join(filter(None, [card["name"], card["memory"] and f"{card['memory']:.0f} GB", card["driver"] and f"driver {card['driver']}"])))
-        lines = ["Graphics card: " + ("; ".join(text) or "none found") + "."]
+        lines = []
         if not held:
             lines.append("Spedicus is not using it now. The model loads again with your next message.")
         else:
@@ -329,8 +372,21 @@ class Graphics:
                 lines.append(f"Only {share:.0%} of the model is on {name} (about {vram:.1f} GB). The rest runs on the processor, which is slow.")
             else:
                 lines.append("Spedicus thinks on the processor, not on a graphics card. That is slow.")
-            if not good and "Other programs" not in self.note:
-                lines += self._why(size, bool(self.cards) and share > 0.01)
-                lines += [self.trouble] if self.trouble and self.trouble not in lines[-2] else []
-        return {"text": lines + ([self.note] if self.note else []), "good": good, "level": self.level, "doing": self.doing, "problem": self.problem,
-                "fixed": self.model or "", "model": self.llm.model, "minutes": LEVELS[self.level][2]}
+            if not good and not self.note:
+                if self.llm.layers == 0 and self.cards:
+                    lines.append("The card is too small to hold a model and leave room for other programs, so Spedicus leaves it alone.")
+                else:
+                    lines += self._why(size, bool(self.cards) and share > 0.01)
+                lines += [self.trouble] if self.trouble and self.trouble not in " ".join(lines) else []
+        gauge = None
+        if self.cards and self.cards[0]["memory"]:
+            memory = self.cards[0]["memory"]
+            free, heat = hardware.look(self.cards[0]) if self.cards[0]["brand"] == "NVIDIA" or not WINDOWS else (None, None)  # Else it takes seconds.
+            ours = sum(v for k, (_, v) in loaded.items() if k in {*DOWNLOAD, self.llm.model}) / 2 ** 30
+            if ours:  # Ollama leaves out a little of what the card itself counts.
+                ours = max(ours, min(self.known.get(f"{self.llm.model} {self.llm.context}", {}).get("gb", 0), ours * 1.6))
+            gauge = {"name": name, "memory": round(memory, 1), "ours": round(ours, 1), "most": round(self.most(), 1), "kept": round(kept_free(memory), 1),
+                     "others": None if free is None else round(max(0, memory - free - ours), 1), "heat": heat}
+        return {"text": ["Graphics card: " + ("; ".join(text) or "none found") + "."] + lines + ([self.note] if self.note else []),
+                "good": good, "level": self.level, "doing": self.doing, "problem": self.problem, "gauge": gauge, "choices": list(self._choices()),
+                "checked": bool(self.known), "seen": self.seen, "fixed": self.model or "", "model": self.llm.model, "minutes": LEVELS[self.level][2]}

@@ -183,6 +183,7 @@ class Toolbox:
     asker = judge = None  # The same, with answers in a fixed shape. See shorts.py.
     tell = staticmethod(lambda text: None)  # Shows the user how a long job is going.
     rest = staticmethod(lambda: None)  # Takes the chat model off the graphics card for a while.
+    card_room = staticmethod(lambda: None)  # GB that a picture may have on the graphics card. None is not known; see graphics.py.
     private = False
     chat = None  # The saved chat being worked on, noted in the log so it can be wiped.
 
