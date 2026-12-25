@@ -78,7 +78,7 @@ const TOON = (() => {
     if (o.at) m.position.set(...o.at); if (o.turn) m.rotation.set(...o.turn); if (o.size) m.scale.set(...o.size); return m; };
   return T;
 })();
-const {mesh} = TOON, group = (...kids) => { const g = new THREE.Group(); g.add(...kids.flat().filter(Boolean)); return g; }, at = (g, x, y, z, turn = 0, size = 1) => { g.position.set(x, y, z); g.rotation.y = turn; g.scale.setScalar(size); return g; };
+const {mesh} = TOON, group = (...kids) => { const g = new THREE.Group(); for (const k of kids.flat()) if (k) g.add(k); return g; }, at = (g, x, y, z, turn = 0, size = 1) => { g.position.set(x, y, z); g.rotation.y = turn; g.scale.setScalar(size); return g; };
 const box = (w, h, d, c, o = {}) => mesh(new THREE.RoundedBoxGeometry(w, h, d, 2, o.r ?? Math.min(w, h, d) * .12), c, o), ball = (r, c, o = {}) => mesh(new THREE.SphereGeometry(r, 28, 20), c, o),
   can = (a, b, h, c, o = {}) => mesh(new THREE.CylinderGeometry(a, b, h, 32, 1, !!o.open), c, o), cone = (r, h, c, o = {}) => mesh(new THREE.ConeGeometry(r, h, o.n || 20), c, o),
   pill = (r, h, c, o = {}) => mesh(new THREE.CapsuleGeometry(r, h, 6, 16), c, o), lathe = (p, c, o = {}) => mesh(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 36), c, o),
