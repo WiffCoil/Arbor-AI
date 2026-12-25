@@ -88,11 +88,15 @@ def _suggestions(what):
     return isinstance(what, list) and all(_texts(i, "id", "from", "title", "text", "time") for i in what)
 
 
+def _manner(what):
+    return what in ("plain", "himself", "extra")
+
+
 def _world(what):  # world.py looks closer, and puts a damaged world aside.
     return isinstance(what, dict)
 
 
-KNOWN = {r"memory\.json": _facts, r"boss\.json": _decisions, r"suggestions\.json": _suggestions,
+KNOWN = {r"memory\.json": _facts, r"boss\.json": _decisions, r"suggestions\.json": _suggestions, r"manner\.json": _manner,
          r"(feedback|actions|lessons)\.jsonl": "lines", r"world/[\w-]+\.json": _world, r"world/models/[\w-]+\.glb": "model"}
 
 

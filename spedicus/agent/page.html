@@ -1,135 +1,188 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Spedicus</title>
 <style>
+@font-face{font-family:Ink;src:url(/font) format('woff2');font-weight:200 800;font-display:swap}
 /* A palette is four numbers: --h and --c colour the accent, --bh and --bc tint the background. */
-:root{--h:160;--c:.09;--bh:170;--bc:.012;color-scheme:dark;
- --bg:oklch(.19 var(--bc) var(--bh));--side:oklch(.21 var(--bc) var(--bh));--panel:oklch(.245 calc(var(--bc)*1.15) var(--bh));--line:oklch(.36 calc(var(--bc)*1.4) var(--bh));
- --text:oklch(.94 .006 var(--bh));--dim:oklch(.74 .018 var(--bh));--leaf:oklch(.8 var(--c) var(--h));--on:oklch(.2 .03 var(--h));--mine:oklch(.33 calc(var(--c)*.55) var(--h));--bad:oklch(.78 .11 35)}
+:root{--h:160;--c:.09;--bh:170;--bc:.012;--name:Ink,system-ui,sans-serif;color-scheme:dark;
+ --bg:oklch(.19 var(--bc) var(--bh));--side:oklch(.165 var(--bc) var(--bh));--panel:oklch(.24 calc(var(--bc)*1.15) var(--bh));--line:oklch(.34 calc(var(--bc)*1.4) var(--bh));
+ --text:oklch(.94 .006 var(--bh));--dim:oklch(.74 .018 var(--bh));--leaf:oklch(.8 var(--c) var(--h));--deep:oklch(.62 var(--c) var(--h));--on:oklch(.2 .03 var(--h));--mine:oklch(.31 calc(var(--c)*.5) var(--h));--bad:oklch(.78 .11 35)}
 :root.light{color-scheme:light;
  --bg:oklch(.985 calc(var(--bc)*.35) var(--bh));--side:oklch(.955 calc(var(--bc)*.6) var(--bh));--panel:oklch(.945 calc(var(--bc)*.7) var(--bh));--line:oklch(.84 calc(var(--bc)*.9) var(--bh));
- --text:oklch(.24 .015 var(--bh));--dim:oklch(.46 .02 var(--bh));--leaf:oklch(.46 min(var(--c),.15) var(--h));--on:#fff;--mine:oklch(.9 calc(var(--c)*.4) var(--h));--bad:oklch(.5 .16 30)}
-*{box-sizing:border-box}
-body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
-#talk{flex:1;min-width:0;display:flex;flex-direction:column}
-aside{width:270px;flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-right:1px solid var(--line);background:var(--side)}
-#list{flex:1;overflow-y:auto;margin-inline:-4px;padding-inline:4px}
-#list h2{display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--dim);margin:14px 0 4px}
-#list h2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#list h2 button,.chat .more{border:0;padding:2px 8px;color:var(--dim)}
-.chat{display:flex;border-radius:8px}.chat:hover{background:var(--panel)}.chat.now{background:var(--mine)}
-.chat .open{flex:1;min-width:0;border:0;text-align:left;padding:7px 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#list h2 button:hover,.chat .more:hover{color:var(--leaf)}
-#menu{display:none}
-#places{display:flex;gap:4px}#places button{padding:5px 13px}#places button[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
-#world{flex:1;width:100%;border:0;border-top:1px solid var(--line)}body.world aside,body.world main,body.world #form,body.world #bin,body.world #menu{display:none!important}body.world header{max-width:none}
-input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
-dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(380px,92vw)}
-dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:12px}dialog input{background:var(--bg);margin-top:4px}
-dialog form{padding:0}#ideas{width:min(560px,94vw)}#ideas h2{margin:0;font-size:17px}#waiting{max-height:60vh;overflow-y:auto}#waiting div{border-bottom:1px solid var(--line);padding-block:12px}
-#waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}#review{color:var(--leaf)}
-.film img{display:block;max-width:min(520px,100%);max-height:70vh;border-radius:12px}.film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:12px;background:#000}.film .open{display:inline-block;padding:9px 16px;border-radius:10px;border:1px solid var(--line);color:inherit;text-decoration:none}.film .open:hover{border-color:currentColor}.film p{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
-.protocol{margin:14px 18px;border:2px solid var(--bad);border-radius:12px;padding:12px 16px;white-space:pre-wrap;font-weight:600}
-#bots{width:min(600px,calc(100vw - 24px))}#bots h2{flex:1}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision .row{margin-top:6px;flex-wrap:wrap}.decision input{flex:1;min-width:160px}#ruled{flex:1}a{color:var(--leaf)}
-#remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
-#settings{width:min(680px,94vw);max-height:88dvh;overflow-y:auto}#settings h2{font-size:20px;margin:0;flex:1}#settings h3{font-size:16px;margin:22px 0 6px}
-#settings p{margin:4px 0 10px;color:var(--dim);font-size:14px}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:16px;flex-wrap:wrap}
-#settings label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text);flex:none}#settings input{width:auto;margin:0;accent-color:var(--leaf)}
-#colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
-#colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:14px;text-align:left}
-#colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
-.dot{width:26px;height:26px;border-radius:50%;flex:none;border:1px solid var(--line)}
-#settings #version,#settings #saved{color:var(--text)}#version b{display:block;color:var(--bad);font-weight:600}#versions{scroll-margin-top:16px}#news{margin:0 0 10px;padding-left:20px;font-size:14px}#news:empty{display:none}#settings .row{flex-wrap:wrap}#newer{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650;padding:6px 14px}
-#mix{display:flex!important;margin-top:12px!important}#hue{flex:1}
-body.private header{border-bottom:1px dashed var(--leaf)}body.private #prompt{border-style:dashed;border-color:var(--leaf)}
-@media(max-width:760px){header{flex-wrap:wrap}header #info{order:1;flex-basis:100%}aside{position:fixed;inset:0 auto 0 0;z-index:2;width:min(300px,86vw);display:none}
- body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}#form .row{flex-wrap:wrap;justify-content:flex-end}#form label{flex-basis:100%}}
-header,main>*,#form{width:100%;max-width:820px;margin-inline:auto;padding-inline:18px}
-header{display:flex;align-items:center;gap:14px;padding-block:14px}
-h1{font-size:20px;margin:0}
-#info{flex:1;min-width:0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
-button{font:inherit;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+ --text:oklch(.24 .015 var(--bh));--dim:oklch(.46 .02 var(--bh));--leaf:oklch(.46 min(var(--c),.15) var(--h));--deep:oklch(.6 var(--c) var(--h));--on:#fff;--mine:oklch(.9 calc(var(--c)*.4) var(--h));--bad:oklch(.5 .16 30)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--text);font:1rem/1.6 system-ui,sans-serif}
+button,select,input,h1,h2,h3,summary,.name{font-family:var(--name)}
+button{font-size:.95rem;color:var(--text);background:none;border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer}
 button:hover{border-color:var(--leaf)}button:disabled{opacity:.45;cursor:default}
+.quiet{border-color:transparent;color:var(--dim)}.quiet:hover{border-color:transparent;background:var(--panel);color:var(--text)}
+.main,#send,#keep,#newer{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
+svg.i{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.2em}
 :focus-visible{outline:2px solid var(--leaf);outline-offset:2px}
-main{flex:1;overflow-y:auto;border-block:1px solid var(--line);padding-block:16px}
-.user,.say,.note{margin-block:14px;overflow-wrap:anywhere}
-.user p{margin:0 0 0 auto;width:fit-content;max-width:85%;white-space:pre-wrap;background:var(--mine);border-radius:12px;padding:10px 14px}
-.say{white-space:pre-wrap}
-.say pre{background:var(--panel);border-radius:8px;padding:12px;overflow-x:auto;margin:8px 0}
-code,pre{font:13.5px/1.5 ui-monospace,Consolas,monospace}
-.note{color:var(--dim)}.note.bad{color:var(--bad)}
-details{margin-block:6px;font-size:14px;color:var(--dim)}
-summary{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-summary b{color:var(--leaf);font-weight:600}.failed summary b{color:var(--bad)}
-details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--panel);border-radius:8px;padding:12px;margin:6px 0}
-#rate{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:4px 14px;font-size:14px;color:var(--dim)}
-#rate button{padding:4px 12px}#rate input{flex:1;min-width:200px}
-#form{padding-block:14px}
-textarea{display:block;width:100%;resize:none;height:76px;padding:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit}
-select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-left:4px}
-.row{display:flex;align-items:center;gap:10px;margin-top:10px}
-label{flex:1;color:var(--dim);font-size:14px}
-#talkto[aria-pressed=true]{border-color:var(--leaf);color:var(--leaf)}
+input,select{font-size:.95rem;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 10px}input{width:100%}
+a{color:var(--leaf)}label{color:var(--dim);font-size:.9rem}.row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+code,pre{font:.86rem/1.5 ui-monospace,Consolas,monospace}
+/* Spedicus himself. */
+.octo{width:1em;height:1em;font-size:64px;overflow:visible;display:block;flex:none}
+.octo .arm{fill:none;stroke:var(--leaf);stroke-width:5.5;stroke-linecap:round;transform-box:fill-box;transform-origin:50% 0;animation:sway 3.2s ease-in-out infinite alternate}
+.octo .far{stroke:var(--deep)}.octo .arm:nth-child(2n){animation-delay:-1.1s}.octo .arm:nth-child(3n){animation-delay:-2.3s}
+.octo .head{fill:var(--leaf)}.octo .eye{fill:#fff}.octo .see{fill:#14201d}.octo .smile{fill:none;stroke:#14201d;stroke-width:2;stroke-linecap:round}.octo .spot{fill:var(--deep)}
+.octo .eyes{transform-box:fill-box;transform-origin:center;animation:blink 5.3s infinite}
+.octo.busy .arm{animation-duration:.55s}.octo.busy{animation:bob 1.1s ease-in-out infinite alternate}
+.octo.sad .smile{transform:translateY(74px) scaleY(-1)}.octo.sad .arm{animation-play-state:paused}
+@keyframes sway{from{transform:rotate(-9deg)}to{transform:rotate(10deg)}}@keyframes blink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.1)}}
+@keyframes bob{from{transform:translateY(5%)}to{transform:translateY(-6%)}}
+/* Left: the chats. */
+aside{width:272px;flex:none;display:flex;flex-direction:column;gap:8px;padding:14px 12px 10px;background:var(--side)}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 6px}.brand .octo{font-size:34px}.brand .name{font-size:1.35rem;font-weight:750;letter-spacing:-.02em;flex:1}
+.start{display:flex;gap:6px}.start #new{flex:1;display:flex;align-items:center;gap:8px;justify-content:center}#hidden{padding-inline:11px}
+#search{background:transparent}
+#list{flex:1;overflow-y:auto;margin-inline:-4px;padding-inline:4px;scrollbar-width:thin}
+#list h2{display:flex;align-items:center;font-size:.82rem;font-weight:600;color:var(--dim);margin:14px 0 2px;padding-left:8px}
+#list h2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#list h2 button,.chat .more{border:0;padding:2px 8px;color:var(--dim)}
+.chat{display:flex;border-radius:9px}.chat:hover{background:var(--panel)}.chat.now{background:var(--mine)}.chat .more{opacity:0}.chat:hover .more,.chat .more:focus-visible{opacity:1}
+.chat .open{flex:1;min-width:0;border:0;text-align:left;padding:6px 8px;font:.9rem/1.5 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list h2 button:hover,.chat .more:hover{color:var(--leaf)}
+.places{display:grid;gap:0;border-top:1px solid var(--line);padding-top:8px}.places button{display:flex;align-items:center;gap:10px;border:0;text-align:left;padding:7px 8px;color:var(--dim)}.places button:hover{background:var(--panel);color:var(--text)}#review{color:var(--leaf)}
+/* Middle: the chat. */
+#talk{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+header{display:flex;align-items:center;gap:10px;padding:10px 18px}h1{font-size:1rem;font-weight:600;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu{display:none}#places{display:flex;background:var(--panel);border-radius:10px;padding:3px}#places button{border:0;padding:4px 14px;color:var(--dim);border-radius:8px}#places button[aria-pressed=true]{background:var(--mine);color:var(--text)}
+#world{flex:1;width:100%;border:0}body.world aside,body.world main,body.world #form,body.world #more,body.world #menu,body.world #down{display:none!important}
+main>*,#form{width:100%;max-width:820px;margin-inline:auto;padding-inline:20px}main{flex:1;overflow-y:auto;padding-block:8px 28px;scrollbar-gutter:stable both-edges}
+#down{position:absolute;right:50%;transform:translateX(50%);bottom:170px;background:var(--panel);border-radius:20px;z-index:1}
+.user,.say,.note{margin-block:16px;overflow-wrap:anywhere}.user{display:flex;flex-direction:column;align-items:flex-end}
+.user p{margin:0;max-width:85%;white-space:pre-wrap;background:var(--mine);border-radius:18px 18px 5px 18px;padding:10px 16px}
+.note{color:var(--dim);font-size:.94rem}.note.bad{color:var(--bad)}
+.live{display:flex;align-items:center;gap:12px;font-family:var(--name)}.live .octo{font-size:34px}
+.user,.say{position:relative}.user{margin-block:26px}.say:has(+#rate) .acts{display:none}.acts{position:absolute;top:100%;left:-9px;z-index:1;display:flex;gap:2px;opacity:0;transition:opacity .15s}.say:hover .acts,.user:hover .acts,.acts:focus-within{opacity:1}.user .acts{left:auto;right:0}.acts button{border:0;padding:3px 9px;font-size:.84rem;color:var(--dim)}.acts button:hover{background:var(--panel);color:var(--text)}
+@media(hover:none){.acts{opacity:1}}
+.say>:first-child{margin-top:0}.say p,.say ul,.say ol{margin:0 0 .8em}.say h2,.say h3,.say h4{line-height:1.25;margin:1.2em 0 .5em;font-size:1.25rem;font-weight:700;letter-spacing:-.01em}.say h3{font-size:1.1rem}.say h4{font-size:1rem}
+.say li{margin:.2em 0}.say ul,.say ol{padding-left:1.5em}.say blockquote{margin:0 0 .8em;padding-left:14px;border-left:3px solid var(--deep);color:var(--dim)}.say hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.say :not(pre)>code{background:var(--panel);border-radius:5px;padding:.1em .35em}.table{overflow-x:auto;margin:0 0 .8em}.say table{border-collapse:collapse;font-size:.94rem}.say th,.say td{text-align:left;vertical-align:top;padding:6px 14px 6px 0;border-bottom:1px solid var(--line)}
+.code{position:relative;margin:0 0 .8em}.code pre{background:var(--side);border-radius:10px;padding:14px;overflow-x:auto;margin:0}.code button{position:absolute;top:6px;right:6px;padding:2px 9px;font-size:.8rem;background:var(--panel);border:0;color:var(--dim)}
+/* What he did, folded away. */
+details{margin-block:4px;font-size:.88rem;color:var(--dim)}summary{cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}summary b{color:var(--text);font-weight:600}.failed>summary b{color:var(--bad)}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:var(--side);border-radius:10px;padding:12px;margin:6px 0}
+.steps{margin-block:12px}.steps>div{border-left:2px solid var(--line);margin:4px 0 4px 5px;padding-left:14px}.steps .note{margin-block:4px;font-size:.88rem}
+.protocol{margin:14px auto;border:2px solid var(--bad);border-radius:12px;padding:12px 16px!important;white-space:pre-wrap;font-weight:600}
+#rate{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-10px auto 14px;font-size:.88rem;color:var(--dim)}#rate button{border:0;padding:4px 10px;font-size:.88rem;color:var(--dim)}#rate button:hover{background:var(--panel);color:var(--text)}#rate input{flex:1;min-width:200px}
+.film img{display:block;max-width:min(520px,100%);max-height:70vh;border-radius:14px}.film video{display:block;max-width:min(300px,100%);max-height:70vh;border-radius:14px;background:#000}.film .open{display:inline-block;padding:9px 16px;border-radius:10px;border:1px solid var(--line);color:inherit;text-decoration:none}.film .open:hover{border-color:var(--leaf)}.film p{margin:6px 0 0;font-size:.82rem;color:var(--dim);overflow-wrap:anywhere}
+/* The first thing you see in a new chat. */
+#home{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding-block:20px}#home .octo{font-size:clamp(96px,17vh,150px);margin-left:-8px}
+#home h2{font-size:clamp(1.9rem,4.6vw,2.9rem);line-height:1.05;letter-spacing:-.035em;font-weight:750;margin:18px 0 6px;text-wrap:balance}#home>p{margin:0 0 22px;color:var(--dim)}
+.ideas{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));column-gap:20px}.ideas button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:11px 2px 12px}.ideas b{display:block;font-weight:650}.ideas span{color:var(--dim);font:.86rem/1.4 system-ui,sans-serif}.ideas button:hover{border-color:var(--leaf)}.ideas button:hover b{color:var(--leaf)}
+/* Where you type. */
+#form{padding-block:0 12px}.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:6px 8px 8px}.box:focus-within{border-color:var(--leaf)}
+textarea{display:block;width:100%;resize:none;background:none;color:var(--text);border:0;font:inherit;padding:8px 10px}#prompt{height:44px;max-height:38vh;outline:0}#rules{background:var(--bg);border:1px solid var(--line);border-radius:10px;height:90px;margin-top:4px}
+.bar{display:flex;align-items:center;gap:4px;margin-top:2px}.bar button,.bar select{border:0;background:none;color:var(--dim);padding:7px 10px;border-radius:10px;font-size:.9rem}.bar button:hover,.bar select:hover{background:var(--mine);color:var(--text)}.bar select option{background:var(--panel);color:var(--text)}
+.bar .gap{flex:1}.bar #send{background:var(--leaf);color:var(--on);width:38px;height:38px;padding:0;border-radius:12px;font-size:1.05rem}.bar #stop{color:var(--bad)}#talkto[aria-pressed=true],#traffic.on{color:var(--leaf)}
+#next{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--dim);padding:0 6px 8px}#next span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#next button{border:0;padding:2px 8px;font-size:.85rem;color:var(--dim)}
+#info{display:flex;flex-wrap:wrap;gap:2px 16px;min-height:1.4em;padding:7px 10px 0;color:var(--dim);font-size:.8rem}#info .slow{color:var(--bad)}
+.pop{position:fixed;inset:auto;margin:0;padding:6px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;min-width:210px;box-shadow:0 12px 34px #0006}.pop button{display:flex;align-items:center;gap:10px;width:100%;border:0;text-align:left;padding:8px 10px}.pop button:hover{background:var(--mine)}.pop hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
+#drop{position:fixed;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:12px;background:oklch(from var(--bg) l c h/.88);font:700 1.5rem var(--name)}#drop .octo{font-size:110px}
+/* Windows. */
+dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(400px,92vw)}dialog::backdrop{background:#000a}dialog h2{font-size:1.35rem;letter-spacing:-.02em;margin:0;flex:1}dialog>label,dialog form>label{display:block;margin-bottom:12px}dialog input{margin-top:4px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#ideas,#facts{width:min(600px,94vw)}#waiting,#known{max-height:60vh;overflow-y:auto}#waiting div,#known div{border-bottom:1px solid var(--line);padding-block:10px}#known div{display:flex;gap:12px;align-items:start}#known p{flex:1;margin:0;overflow-wrap:anywhere}#known button{padding:3px 10px;font-size:.85rem}
+#waiting p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}#waiting button{margin-right:8px;padding:4px 12px}
+#made{width:min(980px,94vw);height:min(760px,88dvh)}#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px 14px}#shelf figure{margin:0;min-width:0}#shelf .pic{display:grid;place-content:center;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--panel);text-decoration:none;font:600 1rem var(--name)}#shelf img,#shelf video{width:100%;height:100%;object-fit:cover}
+#shelf figcaption{font-size:.84rem;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shelf figure button{border:0;padding:0;font-size:.8rem;color:var(--dim)}#shelf figure button:hover{color:var(--leaf)}
+#bots{width:min(600px,calc(100vw - 24px))}.decision{border-top:1px solid var(--line);padding-block:12px}.decision p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.decision input{flex:1;min-width:160px}#ruled{flex:1}
+#remove,#wipe{color:var(--bad)}#remove{margin-right:auto}
+#settings{width:min(820px,94vw);height:min(680px,88dvh);padding:0;overflow:hidden}#settings[open]{display:grid;grid-template:auto 1fr/190px 1fr}#settings .top{grid-column:1/-1;padding:18px 22px 0}
+#tabs{display:flex;flex-direction:column;gap:2px;padding:4px 10px 16px 14px;overflow-y:auto}#tabs button{border:0;text-align:left;padding:8px 12px;color:var(--dim)}#tabs button[aria-selected=true]{background:var(--mine);color:var(--text)}
+#pages{overflow-y:auto;padding:4px 24px 24px 12px}#settings h3{font-size:1.05rem;margin:20px 0 6px}#settings section>h3:first-child{margin-top:4px}
+#settings p{margin:4px 0 10px;color:var(--dim);font-size:.9rem}fieldset{border:0;padding:0;margin:0 0 14px;display:flex;gap:8px 18px;flex-wrap:wrap}
+#settings label{display:flex;align-items:center;gap:8px;margin:0;color:var(--text)}#settings input{width:auto;margin:0;accent-color:var(--leaf)}
+#manner label{align-items:start;flex-basis:100%}#manner input{margin-top:5px}#manner span{color:var(--dim)}#manner b{display:block;font:600 1rem var(--name);color:var(--text)}
+#colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}#colors button{display:flex;align-items:center;gap:9px;padding:8px 10px;font-size:.88rem;text-align:left}#colors button[aria-pressed=true]{border-color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}
+.dot{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid var(--line)}#mix{margin-top:12px!important}#hue{flex:1}
+#settings #version,#settings #saved{color:var(--text)}#version b{display:block;color:var(--bad);font-weight:600}#news{margin:0 0 10px;padding-left:20px;font-size:.9rem}#news:empty{display:none}#newer{padding:5px 14px}
+kbd{font:600 .82rem var(--name);background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 7px}#keys dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0;align-items:center}#keys dd{margin:0}
+/* A long job. He swims along the bar and pulls the work behind him. */
+.job{margin-block:18px}.job .in{background:var(--side);border-radius:18px;padding:16px 20px 14px}.job .head{display:flex;gap:12px;align-items:baseline;font-family:var(--name)}.job .head b{flex:1;font-size:1.08rem;font-weight:650;overflow-wrap:anywhere}.job .much{font-size:1.5rem;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sea{position:relative;height:62px;margin:4px 14px 0}.track{position:absolute;inset:auto 0 10px;display:flex;gap:4px;height:12px}.track i{flex:1 1 0;min-width:5px;background:var(--line);border-radius:6px}.track.full i{background:linear-gradient(90deg,var(--deep),var(--leaf))}.track.full{clip-path:inset(-2px calc(100% - var(--p)*100%) -2px 0);transition:clip-path .35s linear}
+.sea .octo{position:absolute;left:calc(var(--p)*100%);bottom:13px;font-size:40px;margin-left:-20px;transition:left .35s linear}
+.bub{position:absolute;left:calc(var(--p)*100%);bottom:30px;width:6px;height:6px;border:1.5px solid var(--leaf);border-radius:50%;opacity:0;animation:bubble 2.4s ease-out infinite}.bub:nth-of-type(2){animation-delay:-.8s;width:4px;height:4px}.bub:nth-of-type(3){animation-delay:-1.6s;width:8px;height:8px}
+@keyframes bubble{0%{transform:translate(-22px,4px);opacity:0}25%{opacity:.8}100%{transform:translate(-58px,-26px);opacity:0}}
+.job .now{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.92rem}.job .now span:first-child{flex:1;min-width:200px}.job .now span:last-child{color:var(--dim)}
+.job ol{list-style:none;display:flex;flex-wrap:wrap;gap:2px 14px;margin:10px 0 0;padding:0;font:.84rem/1.6 var(--name);color:var(--dim)}.job li.past{color:var(--leaf)}.job li.past:before{content:'✓ '}.job li.on{color:var(--text);font-weight:700}
+.job .bell{border:0;padding:3px 0;color:var(--leaf);font-size:.86rem}.job .steps{margin:10px 0 0}.job.over .bub{display:none}.job.broke .track.full i{background:var(--bad)}
 /* A file on its way. */
-.moving{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;margin-block:14px;font-size:14px}
-.moving p{margin:0;overflow-wrap:anywhere}.moving b{font-weight:650;font-size:15px}.moving .file{font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--dim)}
+.moving{margin-block:14px;font-size:.9rem}#moving .moving,main>.moving{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px 16px}main>.moving{width:calc(100% - 40px);max-width:780px}
+.moving p{margin:0;overflow-wrap:anywhere}.moving b{font:650 1rem var(--name)}.moving .file{font:.8rem/1.5 ui-monospace,Consolas,monospace;color:var(--dim)}
 .moving .far{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--dim);font-variant-numeric:tabular-nums}.moving .far :first-child{flex:1;color:var(--text)}.moving .bad{color:var(--bad)}
 progress{appearance:none;display:block;width:100%;height:10px;margin:8px 0 6px;border:0;border-radius:5px;background:var(--line);overflow:hidden}
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--leaf);border-radius:5px;transition:width .6s linear}progress::-moz-progress-bar{background:var(--leaf)}
 progress:indeterminate{background:linear-gradient(90deg,var(--line) 30%,var(--leaf) 50%,var(--line) 70%) 0/300% 100%;animation:slide 1.6s linear infinite}
-progress:indeterminate::-webkit-progress-bar{background:none}progress:indeterminate::-moz-progress-bar{background:none}
-@keyframes slide{from{background-position:150% 0}to{background-position:0 0}}
-@media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none}progress::-webkit-progress-value{transition:none}}
-progress[hidden]{display:none}main>.moving{width:calc(100% - 36px);max-width:784px}
-#traffic.on{border-color:var(--leaf);color:var(--leaf)}#moves{width:min(600px,94vw);max-height:88dvh;overflow-y:auto}#moves h2{font-size:20px;margin:0;flex:1}#moves h3{font-size:14px;color:var(--dim);margin:18px 0 0}#moves .moving{background:var(--bg);margin-block:8px}
-#send,#keep{background:var(--leaf);border-color:var(--leaf);color:var(--on);font-weight:650}
+progress:indeterminate::-webkit-progress-bar{background:none}progress:indeterminate::-moz-progress-bar{background:none}@keyframes slide{from{background-position:150% 0}to{background-position:0 0}}
+#moves{width:min(600px,94vw);max-height:88dvh;overflow-y:auto}#moves h3{font-size:.9rem;color:var(--dim);margin:18px 0 0}#moves .moving{margin-block:8px}
+body.private .box{border-style:dashed;border-color:var(--leaf)}body.narrow aside{display:none}body.narrow #menu{display:block}
+@media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:3;width:min(300px,86vw);display:none}body.menu aside{display:flex;box-shadow:0 0 0 100vw #000a}#menu{display:block}header{padding-inline:12px}h1{display:none}#places{margin-inline:auto}
+ main>*,#form{padding-inline:14px}.bar .word,#traffic:not(.on){display:none}.bar select{width:128px;text-overflow:ellipsis}.bar button{padding-inline:8px}#info span:nth-child(n+3){display:none}#settings[open]{grid-template:auto auto 1fr/1fr}#tabs{flex-direction:row;padding:4px 14px;overflow-x:auto}#tabs button{white-space:nowrap}#pages{padding:8px 18px 20px}.job .in{padding:14px}.ideas{grid-template-columns:1fr 1fr;column-gap:16px}#home h2{margin-top:8px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 <script>
 // Runs before the page is drawn, so that it never flashes in the wrong colours.
 // name: [accent hue, accent strength, background hue, background strength]
 const COLORS={Spedicus:[160,.09,170,.012],Forest:[142,.13,145,.022],Lime:[125,.18,130,.012],Hacker:[145,.22,145,.003],Mint:[175,.1,180,.014],Lagoon:[195,.11,205,.028],Ocean:[225,.11,235,.032],Ice:[215,.06,220,.012],Royal:[262,.14,265,.038],Ultraviolet:[290,.17,288,.042],Grape:[315,.15,310,.034],Vampire:[20,.17,300,.032],Bubblegum:[350,.14,345,.026],Rose:[8,.12,10,.018],Cherry:[24,.19,20,.022],Lava:[42,.17,30,.024],Sunset:[60,.15,325,.034],Gold:[88,.14,80,.014],Coffee:[65,.08,55,.022],Cyber:[102,.18,285,.038],Arcade:[330,.2,260,.042],Slate:[250,.03,250,.012],Mono:[0,0,0,0]};
-const look={mode:'dark',color:'Spedicus',hue:200};try{Object.assign(look,JSON.parse(localStorage.look||'{}'))}catch{}
+const look={mode:'dark',color:'Spedicus',hue:200,size:16};try{Object.assign(look,JSON.parse(localStorage.look||'{}'))}catch{}
 const day=matchMedia('(prefers-color-scheme: light)');
 function paint(){const [h,c,bh,bc]=look.color=='Custom'?[look.hue,.14,look.hue,.024]:COLORS[look.color]||COLORS.Spedicus,r=document.documentElement;
-  r.classList.toggle('light',look.mode=='light'||look.mode=='auto'&&day.matches);for(const[k,v]of Object.entries({h,c,bh,bc}))r.style.setProperty('--'+k,v)}
+  r.classList.toggle('light',look.mode=='light'||look.mode=='auto'&&day.matches);for(const[k,v]of Object.entries({h,c,bh,bc}))r.style.setProperty('--'+k,v);r.style.fontSize=look.size+'px'}
 paint();day.onchange=paint;
 </script></head><body>
-<aside aria-label="Chats"><button id="new" type="button">New chat</button><button id="hidden" type="button">New private chat</button>
-<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav><button id="review" type="button" hidden></button><button id="crew" type="button">Other bots</button><button id="gear" type="button">Settings</button></aside>
-<div id="talk"><header><button id="menu" type="button" aria-label="Show chats">☰</button><h1>Spedicus</h1><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><div id="info"></div><button id="newer" type="button" title="Get the newest Spedicus. Your chats and everything else stay." hidden>Update</button><button id="bin" type="button" hidden>Delete chat</button></header>
-<iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main>
-<form id="form"><textarea id="prompt" aria-label="Message" placeholder="What should Spedicus do?" autofocus></textarea>
-<div class="row"><label>Thinking <select id="think"><option value="auto">When stuck</option><option value="always">Always (slower)</option><option value="never">Never (fastest)</option></select></label>
-<button id="addfile" type="button">Add file</button><input id="files" type="file" multiple hidden><button id="traffic" type="button" title="Downloads and uploads">Downloads</button><button id="talkto" type="button" aria-pressed="false">Talk</button><button id="stop" type="button" disabled>Stop</button><button id="send">Send</button></div></form></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="mask" viewBox="0 0 24 24"><path d="M3 9c6-3 12-3 18 0-1 7-4 9-6 8l-3-3-3 3c-2 1-5-1-6-8zM8 11.500h1.500M14.500 11.500H16"/></symbol>
+<symbol id="shelfi" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 17l5-5 4 4 3-3 4 4M15.500 8.500h.01"/></symbol><symbol id="mem" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol><symbol id="bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01"/></symbol>
+<symbol id="cog" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol><symbol id="side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+<symbol id="down1" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol><symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol><symbol id="sq" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol></defs></svg>
+<aside aria-label="Chats"><div class="brand"><span id="logo"></span><span class="name">Spedicus</span><button id="fold" class="quiet" type="button" title="Hide the chats" aria-label="Hide the chats"><svg class="i"><use href="#side"/></svg></button></div>
+<div class="start"><button id="new" type="button"><svg class="i"><use href="#plus"/></svg>New chat</button><button id="hidden" type="button" title="New private chat: nothing is saved" aria-label="New private chat"><svg class="i"><use href="#mask"/></svg></button></div>
+<input id="search" type="search" placeholder="Search chats" aria-label="Search chats"><nav id="list"></nav>
+<div class="places"><button id="review" type="button" hidden></button><button id="shelfs" type="button"><svg class="i"><use href="#shelfi"/></svg>Things he made</button><button id="mems" type="button"><svg class="i"><use href="#mem"/></svg>What he remembers</button><button id="crew" type="button"><svg class="i"><use href="#bot"/></svg>Other bots</button><button id="gear" type="button"><svg class="i"><use href="#cog"/></svg>Settings</button></div></aside>
+<div id="talk"><header><button id="menu" class="quiet" type="button" aria-label="Show the chats"><svg class="i"><use href="#side"/></svg></button><h1 id="name"></h1><button id="newer" type="button" title="Get the newest Spedicus. Your chats and everything else stay." hidden>Update</button><div id="places" role="group" aria-label="Where to be"><button type="button" aria-pressed="true">Chat</button><button type="button" aria-pressed="false">World</button></div><button id="more" class="quiet" type="button" aria-label="More for this chat"><svg class="i"><use href="#dots"/></svg></button></header>
+<div id="moremenu" class="pop" popover><button id="rename" type="button">Name and folder</button><button id="export" type="button">Save this chat as a file</button><button id="bin" type="button">Delete chat</button><hr><button id="help" type="button">Keyboard shortcuts</button></div>
+<iframe id="world" title="Spedicus's world" hidden></iframe><main id="log" aria-live="polite"></main><button id="down" type="button" aria-label="Go to the newest message" hidden><svg class="i"><use href="#down1"/></svg></button>
+<form id="form"><div id="next" hidden><b>Next</b><span></span><button type="button">Change</button><button type="button">Remove</button></div><div class="box"><textarea id="prompt" aria-label="Message" placeholder="Ask, or tell him what to make" autofocus></textarea>
+<div class="bar"><button id="plusb" type="button" title="Add a file or make something" aria-label="Add a file or make something"><svg class="i"><use href="#plus"/></svg></button><input id="files" type="file" multiple hidden>
+<select id="think" aria-label="Thinking" title="Thinking first gives better answers and takes longer"><option value="auto">Thinks when stuck</option><option value="always">Always thinks (slower)</option><option value="never">Never thinks (fastest)</option></select>
+<span class="gap"></span><button id="traffic" type="button" title="Downloads and uploads">Downloads</button><button id="talkto" type="button" aria-pressed="false" title="Talk with your voice"><svg class="i"><use href="#mic"/></svg> <span class="word">Talk</span></button><button id="stop" type="button" title="Stop (Esc)" hidden><svg class="i"><use href="#sq"/></svg> Stop</button><button id="send" title="Send (Enter)" aria-label="Send"><svg class="i"><use href="#up"/></svg></button></div></div><div id="info"></div></form>
+<div id="makes" class="pop" popover><button id="addfile" type="button">Add a file or picture</button><hr></div></div>
+<div id="drop" hidden></div>
+<dialog id="made" aria-labelledby="mdt"><div class="top"><h2 id="mdt">Things he made</h2><button type="button" data-shut>Close</button></div><div id="shelf"></div></dialog>
+<dialog id="facts" aria-labelledby="fct"><div class="top"><h2 id="fct">What he remembers</h2><button type="button" data-shut>Close</button></div><p class="note">He uses these in every chat that is not private. To add one, tell him: remember that…</p><div id="known"></div></dialog>
+<dialog id="keys" aria-labelledby="kt"><div class="top"><h2 id="kt">Keyboard shortcuts</h2><button type="button" data-shut>Close</button></div><dl><dt><kbd>Enter</kbd></dt><dd>Send</dd><dt><kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>New line</dd><dt><kbd>Esc</kbd></dt><dd>Stop what he is doing</dd><dt><kbd>↑</kbd></dt><dd>Change your last message (when the box is empty)</dd><dt><kbd>Alt</kbd> <kbd>N</kbd></dt><dd>New chat</dd><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search chats</dd><dt><kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd>Add a copied picture</dd><dt><kbd>/</kbd></dt><dd>Go to the message box</dd></dl></dialog>
 <dialog id="edit" aria-label="Edit chat"><form method="dialog"><label>Name<input id="title" maxlength="100" required></label>
 <label>Folder<input id="folder" maxlength="60" list="folders" placeholder="None. Type a new or existing name."></label><datalist id="folders"></datalist>
 <div class="row"><button id="remove" type="button">Delete</button><button id="cancel" type="button">Cancel</button><button id="keep">Save</button></div></form></dialog>
-<dialog id="moves" aria-labelledby="mt"><div class="row" style="margin:0"><h2 id="mt">Downloads and uploads</h2><button id="moveshut" type="button">Close</button></div><div id="moving"></div></dialog>
-<dialog id="settings" aria-labelledby="st"><div class="row" style="margin:0"><h2 id="st">Settings</h2><button id="shut" type="button">Close</button></div>
-<h3>Appearance</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
-<div id="colors" role="group" aria-label="Colors"></div>
+<dialog id="moves" aria-labelledby="mt"><div class="top"><h2 id="mt">Downloads and uploads</h2><button id="moveshut" type="button">Close</button></div><div id="moving"></div></dialog>
+<dialog id="settings" aria-labelledby="st"><div class="top"><h2 id="st">Settings</h2><button id="shut" type="button">Close</button></div>
+<div id="tabs" role="tablist" aria-label="Settings"></div><div id="pages"><section data-tab="Look"><h3>Light or dark</h3><fieldset id="mode"><legend hidden>Brightness</legend><label><input type="radio" name="mode" value="dark">Dark</label><label><input type="radio" name="mode" value="light">Light</label><label><input type="radio" name="mode" value="auto">Same as my PC</label></fieldset>
+<h3>Text size</h3><fieldset id="size"><legend hidden>Text size</legend><label><input type="radio" name="size" value="14">Small</label><label><input type="radio" name="size" value="16">Normal</label><label><input type="radio" name="size" value="18">Large</label><label><input type="radio" name="size" value="20">Very large</label></fieldset><h3>Colors</h3><div id="colors" role="group" aria-label="Colors"></div>
 <label id="mix">Your own color<input id="hue" type="range" min="0" max="359"></label>
-<h3>Graphics card</h3>
+</section><section data-tab="Personality"><h3>How much of himself he shows when you talk</h3><fieldset id="manner"><legend hidden>Personality</legend><label><input type="radio" name="manner" value="plain"><span><b>Plain</b>Short answers, no jokes.</span></label><label><input type="radio" name="manner" value="himself"><span><b>Himself</b>Opinions, jokes and a good listener. Work comes first.</span></label><label><input type="radio" name="manner" value="extra"><span><b>Full strength</b>More mischief, more drama.</span></label></fieldset><p>It counts from your next message. Real work goes the same way with each of them: he does it and says plainly what happened.</p></section><section data-tab="Graphics card"><h3>Graphics card</h3>
 <p id="card" role="status"></p>
 <p>How much of the graphics card may Spedicus use?</p>
 <fieldset id="level"><legend hidden>How much of the graphics card</legend><label><input type="radio" name="level" value="light">Light</label><label><input type="radio" name="level" value="normal">Normal</label><label><input type="radio" name="level" value="all">Everything</label></fieldset>
 <p><b>Light</b>: the small model, about 5 GB, and the memory is free again 5 minutes after the last answer. <b>Normal</b>: the cleverer model if the card has more than 9 GB, about 8 GB, free again after 15 minutes. <b>Everything</b>: that model with a longer memory for the chat, free again after an hour. This is about memory. While it answers, the card can be fully busy for a few seconds with every choice.</p>
 <div class="row" style="margin-top:0"><button id="uncard" type="button">Free the graphics card now</button></div>
-<h3 id="versions">Version</h3>
+</section><section data-tab="Version"><h3>Version</h3>
 <p id="version" role="status"></p><ul id="news"></ul>
 <div class="row" style="margin-top:0"><button id="update" type="button">Update</button><button id="look" type="button">Check for updates</button><button id="back" type="button">Go back to the version before</button></div>
-<h3>Save file</h3>
+</section><section data-tab="Save file"><h3>Save file</h3>
 <p>Everything Spedicus knows, in one file: your chats, what it remembers and has learned, its character, its world with the 3D models, your corrections, your library notes and your colors. Use it as a backup, or to move to a new PC.</p>
 <p>Not in it: your YouTube sign-in and the code for guests, add-ons and pictures that Spedicus can download again, and files it made for you, such as videos. Copy the folder Spedicus-Workspace yourself to keep those. Anyone who has the file can read your chats.</p>
 <p id="saved" role="status"></p>
 <div class="row" style="margin-top:0"><button id="save" type="button">Save everything to a file</button><button id="load" type="button">Load a save file</button><input id="savefile" type="file" accept=".zip,application/zip" hidden></div>
-<h3>Posting</h3>
+</section><section data-tab="Posting"><h3>Posting</h3>
 <p id="tube" role="status"></p>
 <div class="row" style="margin-top:0"><button id="tubeon" type="button">Connect YouTube</button><button id="tubeoff" type="button">Disconnect</button><input id="client" type="file" accept=".json,application/json" hidden></div>
-<h3>Chats and privacy</h3>
+</section><section data-tab="Privacy"><h3>Chats and privacy</h3>
 <p>A private chat is not saved. When you close it, the chat and any files made in its own folder are deleted. Web searches still reach the websites.</p>
 <p>Deleting a chat also removes it from Spedicus's action log and from the examples you saved with Good answer. Files it made for you stay, and so do save files, also the automatic ones in <span id="saves">.spedicus/saves</span>.</p>
-<button id="wipe" type="button">Delete all chats</button></dialog>
-<dialog id="bots" aria-labelledby="bt"><div class="row" style="margin:0"><h2 id="bt">Other bots</h2><button id="botshut" type="button">Close</button></div>
+<button id="wipe" type="button">Delete all chats</button></section></div></dialog>
+<dialog id="bots" aria-labelledby="bt"><div class="top"><h2 id="bt">Other bots</h2><button id="botshut" type="button">Close</button></div>
 <p>Other bots on this PC can ask Spedicus for a yes or no. The guide shows how to connect one. Correct an answer, and Spedicus goes by yours from then on.</p>
 <label>Your rules, one per line<textarea id="rules" placeholder="Never spend more than $20 without asking me."></textarea></label>
 <div class="row"><span id="ruled" class="note" role="status"></span><button id="saverules" type="button">Save rules</button></div>
@@ -137,58 +190,127 @@ paint();day.onchange=paint;
 <dialog id="ideas" aria-label="Suggestions from guests"><h2>Suggestions from guests</h2><div id="waiting"></div><div class="row"><button id="done" type="button">Close</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),log=$('log');
-const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',make_picture:'Made a picture of',enlarge_picture:'Enlarged',find_things:'Looked for things in',make_page:'Made a web page about',find_guide:'Looked up a guide for',check_code:'Checked the code of',post_video:'Posted',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
-function add(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;
-  const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;log.append(e);if(end)log.scrollTop=log.scrollHeight;return e}
-function user(text){const d=add('div','user');const p=document.createElement('p');p.textContent=text;d.append(p);log.scrollTop=log.scrollHeight}
+const NAMES={list_files:'Looked in',read_file:'Read',look_at:'Looked at',make_short:'Made a video about',make_cartoon:'Made a cartoon about',make_picture:'Made a picture of',enlarge_picture:'Enlarged',find_things:'Looked for things in',make_page:'Made a web page about',find_guide:'Looked up a guide for',check_code:'Checked the code of',post_video:'Posted',write_file:'Wrote',edit_file:'Edited',move_files:'Moved',run_command:'Ran',run_python:'Ran a program',math:'Calculated',search_library:'Searched library for',save_note:'Saved note',web_search:'Searched the web for',read_page:'Read page',study:'Studied',remember:'Remembered',forget:'Forgot'};
+const DOING={list_files:'Looking in',read_file:'Reading',look_at:'Looking at',make_short:'Making a video about',make_cartoon:'Making a cartoon about',make_picture:'Making a picture of',enlarge_picture:'Enlarging',find_things:'Looking for things in',make_page:'Making a web page about',find_guide:'Looking up a guide for',check_code:'Checking the code of',post_video:'Posting',write_file:'Writing',edit_file:'Editing',move_files:'Moving',run_command:'Running',run_python:'Running a program',math:'Calculating',search_library:'Searching the library for',save_note:'Saving a note',web_search:'Searching the web for',read_page:'Reading',study:'Studying',remember:'Remembering',forget:'Forgetting'};
+const MAKES=[['Make a video','A short with a voice, pictures and captions','Make a 30 second video about '],['Film a cartoon','He draws and directs it himself','Make a cartoon where '],['Draw a picture','Anything you can describe','Make a picture of '],['Build a web page','For a shop, a club, a party','Make a web page for '],
+  ['Search my photos','Finds and counts what is in them','Find the photos with a dog in '],['Study something','Reads up on it and keeps notes','Study '],['Check my code','Looks for security holes','Check the code of '],['Just talk','He has opinions','hey']];
+const el=(tag,cls='',text='')=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
+const icon=(name,text='')=>`<svg class="i"><use href="#${name}"/></svg>${text}`;
+const octo=cls=>`<svg class="octo ${cls||''}" viewBox="0 0 64 64" aria-hidden="true"><path class="arm far" d="M15 35c-5 3-8 0-11 5"/><path class="arm far" d="M49 35c5 3 8 0 11 5"/><path class="arm" d="M18 40c-2 8-9 5-11 12"/><path class="arm" d="M24 42c0 8-5 9-6 16"/><path class="arm" d="M30 43c0 7-1 9-2 15"/><path class="arm" d="M35 43c0 7 1 9 2 15"/><path class="arm" d="M40 42c0 8 5 9 6 16"/><path class="arm" d="M46 40c2 8 9 5 11 12"/><path class="head" d="M32 5C18 5 11 14 11 26c0 7 3 11 4 17 9 4 25 4 34 0 1-6 4-10 4-17C53 14 46 5 32 5z"/><circle class="spot" cx="40" cy="12" r="2.600"/><circle class="spot" cx="46" cy="17" r="1.700"/><g class="eyes"><ellipse class="eye" cx="24.500" cy="27" rx="5.600" ry="6.400"/><ellipse class="eye" cx="39.500" cy="27" rx="5.600" ry="6.400"/><g class="look"><circle class="see" cx="25" cy="28" r="3"/><circle class="see" cx="39" cy="28" r="3"/></g></g><path class="smile" d="M28 37q4 3.500 8 0"/></svg>`;
+$('logo').innerHTML=octo();$('drop').innerHTML=octo('busy')+'Drop it, he will catch it';
+const near=()=>log.scrollHeight-log.scrollTop-log.clientHeight<90,end=()=>{log.scrollTop=log.scrollHeight};
+function add(tag,cls,text){const e=el(tag,cls,text),low=near();$('home')?.remove();log.append(e);if(low)end();return e}
+log.onscroll=()=>{$('down').hidden=near()||!!$('home')};$('down').onclick=()=>log.scrollTo({top:log.scrollHeight,behavior:'smooth'});
+const copy=(text,b)=>navigator.clipboard.writeText(text).then(()=>{const was=b.textContent;b.textContent='Copied';setTimeout(()=>{b.textContent=was},1400)});
+function button(text,action,cls){const b=el('button',cls,text);b.type='button';b.onclick=action;return b}
+// Only the last message can be taken back, so only that one can be changed.
+function user(text){log.querySelectorAll('.change').forEach(b=>b.remove());const d=add('div','user'),a=el('div','acts');d.append(el('p','',text));a.append(button('Change',()=>back(true),'change'),button('Copy',e=>copy(text,e.target)));d.append(a);group=null;end()}
 // Escape everything first, then add only our own tags.
-function show(e,text){let h=text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  e.innerHTML=h.split('```').map((s,i)=>i%2?'<pre>'+s.replace(/^\w*\n/,'')+'</pre>':
-    s.replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')).join('')}
-function say(text){show(add('div','say'),text)}
-function step(title,detail){const d=add('details','');const s=document.createElement('summary'),b=document.createElement('b'),p=document.createElement('pre');
-  b.textContent=title;s.append(b,detail?' '+detail:'');d.append(s,p);d.body=p;return d}
-let current=null,chats=[],secret=false,answering=false;
-function working(on){answering=on;if(on)watch();for(const b of document.querySelectorAll('aside button'))b.disabled=on;$('send').disabled=$('addfile').disabled=on||$('newer').disabled;$('stop').disabled=!on}
+const safe=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function words(t){const kept=[];const keep=h=>{kept.push(h);return '\u0001'+(kept.length-1)+'\u0002'};
+  return t.replace(/`([^`\n]+)`/g,(_,c)=>keep('<code>'+c+'</code>')).replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,n,u)=>keep(`<a href="${u}" target="_blank" rel="noreferrer">${n}</a>`))
+    .replace(/https?:\/\/(?:&amp;|[^\s<>&\u0001])+[^\s<>&.,;:!?)\u0001]/g,u=>keep(`<a href="${u}" target="_blank" rel="noreferrer">${u}</a>`))
+    .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[\s(])\*([^*\s][^*\n]*)\*(?=$|[\s).,!?:;])/g,'$1<em>$2</em>').replace(/\u0001(\d+)\u0002/g,(_,n)=>kept[n]).replace(/\u0001(\d+)\u0002/g,(_,n)=>kept[n])}
+function blocks(text){let out='',para=[],lists=[];
+  const flush=()=>{if(para.length)out+='<p>'+para.map(words).join('<br>')+'</p>';para=[]},shut=(to=0)=>{while(lists.length>to)out+='</li></'+lists.pop().kind+'>'};
+  const lines=text.split('\n');for(let i=0;i<lines.length;i++){const l=lines[i];let m;
+    if(m=l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/)){flush();const depth=m[1].replace(/\t/g,'  ').length,kind=/\d/.test(m[2])?'ol':'ul';
+      while(lists.length&&lists.at(-1).depth>depth)shut(lists.length-1);
+      if(lists.length&&lists.at(-1).depth==depth&&lists.at(-1).kind!=kind)shut(lists.length-1);
+      if(!lists.length||lists.at(-1).depth<depth){lists.push({depth,kind});out+=kind=='ol'?`<ol start="${parseInt(m[2])}"><li>`:'<ul><li>'}else out+='</li><li>';out+=words(m[3]);continue}
+    if(!l.trim()){flush();if(!/^\s*([-*•]|\d+[.)])\s|^\s{2,}\S/.test(lines[i+1]||''))shut();continue}
+    if(lists.length&&/^\s{2,}\S/.test(l)){out+='<br>'+words(l.trim());continue}shut();
+    if(m=l.match(/^(#{1,6})\s+(.*)/)){flush();const n=Math.min(4,m[1].length+1);out+=`<h${n}>${words(m[2])}</h${n}>`}
+    else if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){flush();out+='<hr>'}
+    else if(/^&gt;\s?/.test(l)){flush();const q=[];for(;/^&gt;/.test(lines[i]||'');i++)q.push(lines[i].replace(/^&gt;\s?/,''));i--;out+='<blockquote>'+q.map(words).join('<br>')+'</blockquote>'}
+    else if(l.includes('|')&&/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i+1]||'')){flush();const row=(r,t)=>'<tr>'+r.trim().replace(/^\||\|$/g,'').split('|').map(c=>`<${t}>${words(c.trim())}</${t}>`).join('')+'</tr>';
+      out+='<div class="table"><table>'+row(l,'th');for(i+=2;(lines[i]||'').includes('|');i++)out+=row(lines[i],'td');i--;out+='</table></div>'}
+    else para.push(l)}flush();shut();return out}
+function show(e,text){e.innerHTML=safe(text).split(/^\s*```/m).map((s,i)=>i%2?'<div class="code"><pre>'+s.replace(/^[^\n]*\n?/,'')+'</pre><button type="button">Copy</button></div>':blocks(s)).join('')}
+log.addEventListener('click',e=>{if(e.target.matches('.code button'))copy(e.target.previousSibling.textContent,e.target)});
+function say(text){group=null;const d=add('div','say');show(d,text);sign(d,text)}
+function sign(d,text){d.source=text;const a=el('div','acts');a.append(button('Copy',e=>copy(text,e.target)));d.append(a)}
+// What he does between two answers is folded into one line.
+let group=null;
+function step(title,detail){if(!group?.isConnected){group=add('details','steps');group.append(el('summary'),el('div'));group.count=group.bad=0;group.open=localStorage.steps=='open';group.ontoggle=e=>{localStorage.steps=e.target.open?'open':'shut'}}
+  const d=el('details'),s=el('summary'),p=el('pre');s.append(el('b','',title),detail?' '+detail:'');d.append(s,p);d.body=p;group.lastChild.append(d);group.count++;head(title,detail);return d}
+function head(title,detail){if(!group||group.fixed)return;const n=group.count,bad=group.bad;group.firstChild.replaceChildren(el('b','',n==1?title:n+' steps'),n==1?detail?' '+detail:'':(answering&&!replaying?', now: '+title+' '+(detail||''):'')+(bad?`, ${bad} did not work`:''))}
+// Once he is done with these steps, the line no longer says what he does now.
+function settle(){if(group?.count>1&&!group.fixed)group.firstChild.replaceChildren(el('b','',group.count+' steps'),group.bad?`, ${group.bad} did not work`:'');group=null}
+let current=null,chats=[],secret=false,answering=false,locked=false,replaying=false,queued='',shown_now=[];
+function working(on){answering=on;if(on)watch();for(const b of document.querySelectorAll('#list button,#new,#hidden,#bin,#rename'))b.disabled=on;locked=on||$('newer').disabled;$('addfile').disabled=locked;$('stop').hidden=!on;$('send').title=on?'Send this when he is done':'Send (Enter)'}
 async function post(path,body={}){const r=await fetch(path,{method:'POST',keepalive:path=='/api/close',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw new Error('Spedicus is not running. Start it again, then reload this page.')});
   if(!r.ok)throw new Error((await r.json()).error);return r}
-let clock;function busy(){const t=Date.now(),e=add('div','note','Working…');clearInterval(clock);
-  clock=setInterval(()=>{const s=Math.round((Date.now()-t)/1000);if(s>2)e.textContent=`Working… ${s}s`;if(!e.isConnected)clearInterval(clock)},1000);return e}
-let leaked=false,bubble,said,thought,tool,wait,finished;
-function handle(e){wait?.remove();wait=null;
-  const end=log.scrollHeight-log.scrollTop-log.clientHeight<80;
-  if(e.type=='text'){thought=null;if(!bubble){bubble=add('div','say');said=''}said+=e.text;show(bubble,said);speak(e.text)}
-  else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text}
-  else if(e.type=='tool'){bubble=thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.prompt??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
-    tool=step(NAMES[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';wait=busy()}
-  else if(e.type=='result'){tool.body.textContent+=e.text;if(!e.ok)tool.className='failed';wait=busy()}
-  else if(e.type=='file'){film(e.path);wait=busy()}
-  else if(e.type=='progress'){add('div','note',e.text);wait=busy()}
-  else if(e.type=='check'){bubble=thought=null;add('div','note','Checking that this was really done…');wait=busy()}
+let clock;function busy(){if(job&&!job.over)return null;const t=Date.now(),e=add('div','live'),s=el('span','','Thinking');e.innerHTML=octo('busy');e.append(s);clearInterval(clock);
+  clock=setInterval(()=>{const n=Math.round((Date.now()-t)/1000);if(n>2)s.textContent=`Thinking, ${n<90?n+' seconds':Math.round(n/60)+' minutes'}`;if(!e.isConnected)clearInterval(clock)},1000);if(near())end();return e}
+// A long job: how far it is, drawn as him swimming. See progress.py for where the numbers come from.
+let job=null;const roughly=s=>s<50?'less than a minute left':s<5400?`about ${Math.round(s/60)} min left`:`about ${(s/3600).toFixed(1)} hours left`;
+function begin(name,main){const e=add('div','job'),box=el('div','in');e.append(box);
+  box.innerHTML=`<div class="head"><b></b><span class="much">0%</span></div><div class="sea"><div class="track"></div><div class="track full"></div><i class="bub"></i><i class="bub"></i><i class="bub"></i>${octo('busy')}</div><div class="now"><span></span><span></span></div><ol></ol>`;
+  const [text,left]=box.querySelectorAll('.now span');box.querySelector('b').textContent=`${DOING[name]||name} ${main}`;
+  job={e,name,main,text,left,much:box.querySelector('.much'),list:box.querySelector('ol'),sea:box.querySelector('.sea'),began:Date.now(),part:0,over:false};
+  if('Notification'in window&&!(Notification.permission=='granted'&&localStorage.bell=='yes')&&Notification.permission!='denied'){const b=button('Tell me when it is done',()=>Notification.requestPermission().then(p=>{if(p=='granted'){localStorage.bell='yes';b.textContent='You will get a message'}else b.remove()}),'bell');box.append(b)}
+  if(group?.count==1){group.fixed=true;group.firstChild.textContent='Details';box.append(group)}job.timer=setInterval(swim,350);group=null}
+function news(e){const low=near();if(!job||job.over)begin(tool?.name||'',tool?.main||'');const s=e.job,j=job;if(e.text)j.text.textContent=e.text;if(!s)return;
+  j.state=s;j.from=Math.max(j.part,s.part);j.at=Date.now();
+  if(!j.sea.querySelector('.track i'))for(const t of j.sea.querySelectorAll('.track'))t.append(...s.steps.map(x=>{const i=el('i');i.style.flexGrow=x.share*100;return i}));
+  if(s.steps.length>1)j.list.replaceChildren(...s.steps.map((x,n)=>el('li',n<s.step?'past':n==s.step?'on':'',x.name)));swim();if(low)end()}
+function swim(){const j=job;if(!j||j.over||!j.state)return;const s=j.state,past=(Date.now()-j.at)/1000;
+  // Between two messages he swims on, slower and slower, but never past the end of this piece.
+  j.part=s.fetching?j.from:Math.max(j.part,j.from+(s.until-j.from)*(1-Math.exp(-1.4*past/Math.max(1,s.takes))));
+  j.sea.style.setProperty('--p',j.part.toFixed(4));const much=Math.min(99,Math.floor(j.part*100))+'%';j.much.textContent=much;document.title=much+' Spedicus';
+  const gone=(Date.now()-j.began)/1000;
+  j.left.textContent=s.fetching?'the job goes on after this download':s.left!=null?roughly(s.left*(1-j.part)/Math.max(.001,1-s.part)):gone>8?`${gone<90?Math.round(gone)+' seconds':Math.round(gone/60)+' min'} so far. Next time he knows how long it takes`:''}
+function finish(ok){const j=job;if(!j||j.over)return;clearInterval(j.timer);j.over=true;const gone=Math.round((Date.now()-j.began)/1000);j.e.classList.add('over');document.title='Spedicus';j.e.querySelector('.bell')?.remove();
+  j.e.querySelector('b').textContent=(ok?NAMES[j.name]||j.name:'Did not finish:')+' '+(ok?'':(DOING[j.name]||'').toLowerCase()+' ')+j.main;j.left.textContent=`${gone<90?gone+' seconds':Math.round(gone/60)+' min'}`;
+  if(ok){j.sea.style.setProperty('--p',1);j.much.textContent='Done';j.text.textContent='';j.list.querySelectorAll('li').forEach(l=>{l.className='past'})}else{j.e.classList.add('broke');j.much.textContent=''}
+  const o=j.sea.querySelector('.octo');o.classList.remove('busy');if(!ok)o.classList.add('sad');
+  if(gone>20)tell_owner(ok?`${NAMES[j.name]||j.name} ${j.main}`:`This did not work: ${j.main}`);group=null}
+function tell_owner(text){if(!document.hidden)return;document.title='✓ Spedicus';if('Notification'in window&&Notification.permission=='granted'&&localStorage.bell=='yes'){const n=new Notification('Spedicus',{body:text.slice(0,140)});n.onclick=()=>{focus();n.close()}}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!job||job.over))document.title='Spedicus'});
+let leaked=false,bubble,said,thought,tool,wait,finished,drawing=0;
+function handle(e){wait?.remove();wait=null;const low=near();
+  if(e.type=='text'){thought=null;if(!bubble){settle();bubble=add('div','say');said=''}said+=e.text;const b=bubble,now=()=>{drawing=0;show(b,said);if(low||near())end()};if(!drawing)drawing=requestAnimationFrame(now);speak(e.text)}
+  else if(e.type=='thinking'){thought??=step('Thinking');thought.body.textContent+=e.text;if(!replaying)wait=busy()}
+  else if(e.type=='tool'){seal();thought=null;const a=e.args,main=String(a.command??a.code??a.path??a.video??a.url??a.query??a.topic??a.idea??a.about??a.task??a.prompt??a.description??a.title??a.question??a.fact??(a.moves?a.moves.length+' file'+(a.moves.length==1?'':'s'):''));
+    tool=step(NAMES[e.name]||e.name,main);tool.name=e.name;tool.main=main;head(DOING[e.name]||e.name,main);tool.body.textContent=Object.entries(a).map(([k,v])=>k+': '+(typeof v=='object'?JSON.stringify(v,null,1):v)).join('\n')+'\n\n';if(!replaying)wait=busy()}
+  else if(e.type=='result'){const mine=tool.closest('.steps');tool.body.textContent+=e.text;if(!e.ok){tool.className='failed';mine.bad++}finish(e.ok);const g=group;group=mine;head(NAMES[tool.name]||tool.name,tool.main);group=g;if(!replaying)wait=busy()}
+  else if(e.type=='file'){film(e.path);group=null;wait=busy()}
+  else if(e.type=='progress'){news(e)}
+  else if(e.type=='check'){seal();thought=null;const n=el('div','note','Checking that this was really done');if(group)group.lastChild.append(n);wait=busy()}
   else if(e.type=='protocol'){leaked=true;add('div','protocol',e.text).setAttribute('role','alert');speak(e.text)}
   else if(e.type=='done')finished=true;
-  else if(e.type=='stopped')add('div','note','Stopped.');
-  else if(e.type=='error'){add('div','note bad',e.text);speak(e.text)}
-  if(end)log.scrollTop=log.scrollHeight}
-function button(text,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;return b}
+  else if(e.type=='stopped'){finish(false);add('div','note','Stopped.')}
+  else if(e.type=='error'){finish(false);add('div','note bad',e.text);speak(e.text)}
+  if(low)end()}
+function seal(){if(bubble){cancelAnimationFrame(drawing);drawing=0;show(bubble,said);sign(bubble,said)}bubble=null}
 function rate(){$('rate')?.remove();const d=add('div','');d.id='rate';
   const save=(good,message)=>post('/api/feedback',{good,message}).then(()=>{d.textContent=message?'Thanks. I will remember that.':'Thanks.'}).catch(e=>{d.textContent=e.message});
-  d.append(button('Good answer',()=>save(true,'')),button('Not right',()=>{
+  d.append(button('Copy',e=>copy([...log.querySelectorAll('.say')].at(-1)?.source||'',e.target)),button('Try again',()=>back(false)),button('Good answer',()=>save(true,'')),button('Not right',()=>{
     const i=document.createElement('input');i.placeholder='What should it do differently next time?';i.setAttribute('aria-label',i.placeholder);
-    const go=()=>save(false,i.value.trim());i.onkeydown=e=>{if(e.key=='Enter')go()};d.replaceChildren(i,button('Save',go));i.focus()}));
-  log.scrollTop=log.scrollHeight}
-async function send(){const text=$('prompt').value.trim();if(!text||$('send').disabled)return;$('rate')?.remove();
-  $('prompt').value='';user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
+    const go=()=>save(false,i.value.trim());i.onkeydown=e=>{if(e.key=='Enter')go()};d.replaceChildren(i,button('Save',go));i.focus()}));end()}
+// Take the last message back, to change it or to send it again.
+async function back(change){if(locked)return;const last=shown_now.findLast(m=>m.role=='user')?.text??'';
+  try{show_all(await(await post('/api/back')).json());$('prompt').value=last;grow();$('prompt').focus();if(!change)send()}catch(e){oops(e)}}
+function line_up(text){const low=near();requestAnimationFrame(()=>low&&end());queued=text;$('next').hidden=!text;$('next').children[1].textContent=text}
+$('next').children[2].onclick=()=>{$('prompt').value=queued;line_up('');grow();$('prompt').focus()};$('next').children[3].onclick=()=>line_up('');
+async function send(){const text=$('prompt').value.trim();if(!text)return;if(answering&&!talking){line_up(queued?queued+'\n'+text:text);$('prompt').value='';return grow()}if(locked)return;$('rate')?.remove();
+  $('prompt').value='';grow();user(text);working(true);bubble=thought=tool=null;finished=false;wait=busy();
   try{const r=await post('/api/chat',{message:text,think:$('think').value,private:secret});
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
     for(;;){const{value,done}=await reader.read();if(done)break;const lines=(rest+value).split('\n');rest=lines.pop();lines.forEach(l=>handle(JSON.parse(l)))}
   }catch(err){handle({type:'error',text:err.message})}
-  wait?.remove();if(finished&&!secret)rate();working(false);$('prompt').focus();state().catch(()=>{})}
+  wait?.remove();wait=null;seal();settle();finish(false);if(finished&&!secret)rate();working(false);$('prompt').focus();if(document.hidden)tell_owner(said||'He is done.');await state().catch(()=>{});
+  if(queued&&finished&&!talking){$('prompt').value=queued;line_up('');send()}}
 $('form').onsubmit=e=>{e.preventDefault();send()};
-$('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
-async function upload(files){for(const f of files){if($('send').disabled)return;setTimeout(watch,300);const n=add('div','note','Adding '+f.name+'…');
+function grow(){const p=$('prompt');p.style.height='44px';p.style.height=Math.max(44,p.scrollHeight)+'px';try{sessionStorage.draft=secret?'':p.value}catch{}}
+$('prompt').oninput=grow;
+$('prompt').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}else if(e.key=='ArrowUp'&&!e.target.value&&!locked&&shown_now.some(m=>m.role=='user')){e.preventDefault();back(true)}};
+// Pictures from the clipboard get a name with the time, because the browser calls all of them image.png.
+$('prompt').onpaste=e=>{const files=[...e.clipboardData.files];if(!files.length)return;e.preventDefault();upload(files.map(f=>f.name=='image.png'?new File([f],`pasted ${new Date().toLocaleString('sv').replace(/:/g,'.')}.png`,{type:f.type}):f))};
+async function upload(files){for(const f of files){if(locked)return;setTimeout(watch,300);const n=add('div','note','Adding '+f.name+'…');
   try{const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),a=await r.json();if(!r.ok)throw new Error(a.error);
-    n.textContent='Added '+a.name;const p=$('prompt');p.value=(p.value.trim()+' "'+a.name+'" ').trimStart()}
+    n.textContent='Added '+a.name;const p=$('prompt');p.value=(p.value.trim()+' "'+a.name+'" ').trimStart();grow()}
   catch(e){n.className='note bad';n.textContent=e.message=='Failed to fetch'?'Spedicus is not running.':e.message}}$('prompt').focus()}
 // Downloads and uploads. A card in the chat for what Spedicus fetches while it answers, and all of them behind the button.
 const cards=new Map(),bytes=(n,of=n)=>of>=1e9?(n/1e9).toFixed(n<1e10?2:1)+' GB':of>=1e6?(n/1e6).toFixed(n<1e7?1:0)+' MB':Math.ceil(n/1e3)+' KB',
@@ -214,8 +336,8 @@ let watching=false;async function watch(){if(watching)return;watching=true;
   try{while(traffic(await(await fetch('/api/transfers')).json())||answering||$('moves').open)await new Promise(r=>setTimeout(r,700))}catch{}watching=false}
 $('traffic').onclick=()=>{$('moves').showModal();watch()};$('moveshut').onclick=()=>$('moves').close();
 $('addfile').onclick=()=>$('files').click();$('files').onchange=()=>{upload([...$('files').files]).then(()=>$('files').value='')};
-addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();upload([...e.dataTransfer.files])});
-$('stop').onclick=()=>{hush();post('/api/stop').catch(()=>{})};
+addEventListener('dragover',e=>{e.preventDefault();$('drop').hidden=!e.dataTransfer.types.includes('Files')||locked});addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').hidden=true});addEventListener('drop',e=>{e.preventDefault();$('drop').hidden=true;upload([...e.dataTransfer.files])});
+$('stop').onclick=()=>{hush();line_up('');post('/api/stop').catch(()=>{})};
 const oops=e=>handle({type:'error',text:e.message});
 async function go(path,body){try{show_all(await(await post(path,body)).json());document.body.classList.remove('menu')}catch(e){oops(e)}}
 const fresh=folder=>go('/api/new',{folder}).then(()=>$('prompt').focus());
@@ -227,7 +349,7 @@ $('bin').onclick=()=>secret?go('/api/new'):erase(chats.find(c=>c.id==current));
 addEventListener('pagehide',()=>{if(secret)post('/api/close').catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const places=[...$('places').children];places.forEach((b,n)=>b.onclick=()=>{places.forEach(o=>o.setAttribute('aria-pressed',o==b));document.body.classList.toggle('world',n==1);$('world').hidden=!n;if(n&&!$('world').src)$('world').src='/world'});
-$('gear').onclick=()=>{see_versions().catch(()=>{});see_card();settings();$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
+$('gear').onclick=()=>{see_versions().catch(()=>{});see_card();settings();tab(open_tab);$('settings').showModal()};$('shut').onclick=()=>$('settings').close();
 // The graphics card: what it does, and how much of it Spedicus may use.
 function card(s){$('card').textContent=[...s.text,s.fixed?`Spedicus was started with the model ${s.fixed}, so a choice here changes only how long it stays on the card.`:'',s.doing,s.problem].filter(Boolean).join(' ');
   for(const r of $('level').querySelectorAll('input')){r.checked=r.value==s.level;r.disabled=!!s.doing;r.onchange=()=>use_card({level:r.value})}
@@ -248,7 +370,7 @@ let run,mine,followed='version',asked=false;const when=t=>new Date(t*1000).toLoc
 // Spedicus was started again: load the page of the version that runs now, and show what was open.
 function renew(){sessionStorage.again=JSON.stringify({chat:current,text:$('prompt').value,world:document.body.classList.contains('world'),place:asked?followed:'',made:mine});location.reload()}
 function versions(s){if(!run){run=s.run;mine=s.made}if(s.run!=run)return renew();
-  $('newer').hidden=!s.offer&&!s.doing;$('newer').disabled=!!s.doing;$('newer').textContent=s.doing?'Please wait…':'Update';$('send').disabled=$('addfile').disabled=answering||!!s.doing;$('saves').textContent=s.saves;
+  $('newer').hidden=!s.offer&&!s.doing;$('newer').disabled=!!s.doing;$('newer').textContent=s.doing?'Please wait…':'Update';locked=answering||!!s.doing;$('addfile').disabled=locked;$('saves').textContent=s.saves;
   for(const id of ['update','look','back','save','load'])$(id).disabled=!!s.doing;
   $('update').hidden=!s.newer;$('look').hidden=s.git||!s.online;$('back').hidden=!s.last;
   $('news').replaceChildren(...(s.newer?s.newer.news:[]).map(t=>{const li=document.createElement('li');li.textContent=t;return li}));
@@ -262,9 +384,9 @@ async function follow(place){followed=place;asked=true;for(;;){await new Promise
 // The file may come from a stranger, so only what makes sense is used.
 const KEPT=['voice','manner'],page_settings=()=>({look,...Object.fromEntries(KEPT.map(k=>[k,localStorage[k]]))});
 function keep_look(page){for(const k of KEPT)if(/^[\w-]{1,60}$/.test(page[k]??''))localStorage[k]=page[k];const l=page.look;if(l&&['dark','light','auto'].includes(l.mode)&&(l.color=='Custom'||Object.hasOwn(COLORS,l.color)))
-  localStorage.look=JSON.stringify({mode:l.mode,color:l.color,hue:Math.min(359,Math.max(0,Math.round(+l.hue)||0))})}
+  localStorage.look=JSON.stringify({mode:l.mode,color:l.color,size:[14,16,18,20].includes(+l.size)?+l.size:16,hue:Math.min(359,Math.max(0,Math.round(+l.hue)||0))})}
 const ask_update=body=>post('/api/update',body).then(r=>r.json()).then(versions);
-async function update(sure){settings();if(!$('settings').open)$('settings').showModal();$('versions').scrollIntoView();
+async function update(sure){settings();if(!$('settings').open)$('settings').showModal();tab('Version');
   try{await ask_update({do:'update',sure});const s=await follow('version');
     if(s.changed.length&&confirm(s.changed[0]?'You changed these files of the program, and so did the new version:\n\n'+s.changed.join('\n')+'\n\nThe new version will not have your changes. Your own files stay where they are now. Update anyway?':'Spedicus could not check whether you changed files of the program. If you did, the new version will not have your changes; your own files stay where they are now. Update anyway?'))return update(true)}
   catch(e){$('version').textContent=e.message}}
@@ -291,22 +413,31 @@ async function again(){const s=await see_versions(),before=JSON.parse(sessionSto
   if(text)add('div','note',text)}
 function choose(change){Object.assign(look,change);localStorage.look=JSON.stringify(look);paint();settings()}
 function settings(){for(const r of $('mode').querySelectorAll('input')){r.checked=r.value==look.mode;r.onchange=()=>choose({mode:r.value})}
+  for(const r of $('size').querySelectorAll('input')){r.checked=r.value==look.size;r.onchange=()=>choose({size:+r.value})}
   $('hue').value=look.hue;$('hue').oninput=()=>choose({color:'Custom',hue:+$('hue').value});
   const all={...COLORS,Custom:[look.hue,.14,look.hue,.024]};
   if(!$('colors').children.length)for(const name in all){const b=button(name,()=>choose({color:name})),d=document.createElement('span');d.className='dot';b.prepend(d);$('colors').append(b)}
   Object.entries(all).forEach(([name,[h,c,bh,bc]],i)=>{const b=$('colors').children[i];b.setAttribute('aria-pressed',look.color==name);
     b.firstChild.style.background=`linear-gradient(135deg,oklch(.76 ${c} ${h}) 55%,oklch(.3 ${bc*1.6} ${bh}) 55%)`})}
-$('menu').onclick=e=>{e.stopPropagation();document.body.classList.add('menu');$('new').focus()};
+$('menu').onclick=e=>{e.stopPropagation();narrow(false);document.body.classList.add('menu');$('new').focus()};
+function narrow(on){document.body.classList.toggle('narrow',on);localStorage.narrow=on?'yes':''}if(localStorage.narrow)narrow(true);
+$('fold').onclick=()=>{narrow(innerWidth>760);document.body.classList.remove('menu')};
 $('talk').onclick=()=>document.body.classList.remove('menu');
-onkeydown=e=>{if(e.key=='Escape')document.body.classList.remove('menu')};
+onkeydown=e=>{const typing=/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName),open=document.querySelector('dialog[open],:popover-open');
+  if(e.key=='Escape'&&!open){if(document.body.classList.contains('menu'))document.body.classList.remove('menu');else if(answering)$('stop').click()}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='k'){e.preventDefault();narrow(false);if(innerWidth<=760)document.body.classList.add('menu');$('search').select();$('search').focus()}
+  else if(e.altKey&&e.key.toLowerCase()=='n'){e.preventDefault();if(!locked)fresh('')}
+  else if(e.key=='/'&&!typing&&!open){e.preventDefault();$('prompt').focus()}};
+const day_of=t=>{const d=Math.round((new Date().setHours(0,0,0,0)-new Date(t*1000).setHours(0,0,0,0))/864e5);return d<1?'Today':d<2?'Yesterday':d<8?'This week':d<31?'This month':'Older'};
 function sidebar(found){const list=$('list');list.textContent='';const folders=new Map([['',[]]]);
   for(const c of found)folders.has(c.folder)?folders.get(c.folder).push(c):folders.set(c.folder,[c]);
   const names=[...folders.keys()].filter(Boolean).sort((a,b)=>a.localeCompare(b));
   for(const name of [...names,'']){const inside=folders.get(name);if(!inside.length)continue;
-    const h=document.createElement('h2'),s=document.createElement('span');s.textContent=name||(names.length?'No folder':'Chats');h.append(s);
+    const h=document.createElement('h2'),s=document.createElement('span');s.textContent=name;h.append(s);
     if(name){const plus=button('+',()=>fresh(name));plus.setAttribute('aria-label','New chat in '+name);plus.title='New chat in this folder';h.append(plus)}
-    list.append(h);
-    for(const c of inside){const row=document.createElement('div');row.className='chat'+(c.id==current?' now':'');
+    if(name)list.append(h);let day='';
+    for(const c of inside){if(!name){const d=day_of(c.updated);if(d!=day){day=d;const t=el('h2');t.append(el('span','',d));list.append(t)}}
+      const row=document.createElement('div');row.className='chat'+(c.id==current?' now':'');
       const open=button(c.title,()=>go('/api/open',{chat:c.id}));open.className='open';open.title=c.title;if(c.id==current)open.setAttribute('aria-current','true');
       const more=button('⋯',()=>edit(c));more.className='more';more.setAttribute('aria-label','Edit '+c.title);row.append(open,more);list.append(row)}}
   if(!found.length){const p=document.createElement('p');p.className='note';p.textContent=$('search').value?'No chats match.':'Your chats are saved here.';list.append(p)}
@@ -338,24 +469,24 @@ $('crew').onclick=()=>boss().then(s=>{$('rules').value=s.rules.join('\n');$('rul
 $('botshut').onclick=()=>$('bots').close();
 $('saverules').onclick=()=>boss({rules:$('rules').value}).then(s=>{$('rules').value=s.rules.join('\n');$('ruled').textContent='Saved.'}).catch(e=>{$('ruled').textContent=e.message});
 $('review').onclick=()=>$('ideas').showModal();$('done').onclick=()=>$('ideas').close();
-setInterval(()=>{if(!$('send').disabled&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>{ideas(s.suggestions);if(s.leak&&!leaked)handle({type:'protocol',text:s.leak})}).catch(()=>{})},30000);
-let replaying=false;
-function film(path){if(/\.(png|jpe?g|webp)$/i.test(path))return photo(path);if(/\.html$/i.test(path))return site(path);const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove()}
+setInterval(()=>{if(!locked&&!$('ideas').open)fetch('/api/state').then(r=>r.json()).then(s=>{ideas(s.suggestions);if(s.leak&&!leaked)handle({type:'protocol',text:s.leak})}).catch(()=>{})},30000);
+function film(path){if(/\.(png|jpe?g|webp)$/i.test(path))return photo(path);if(/\.html$/i.test(path))return site(path);const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src='/file?path='+encodeURIComponent(path);const d=add('div','film');d.append(v);const p=document.createElement('p');p.textContent=path;d.append(p);v.onerror=()=>v.remove();const low=near();v.onloadedmetadata=()=>{if(low||log.scrollHeight-log.scrollTop-log.clientHeight<v.offsetHeight+150)end()}}
 function site(path){const a=document.createElement('a'),d=add('div','film'),p=document.createElement('p');a.className='open';a.href='/file?path='+encodeURIComponent(path);a.target='_blank';a.textContent='Open the page';p.textContent=path;d.append(a,p)}
 function photo(path){const i=document.createElement('img'),a=document.createElement('a'),d=add('div','film'),p=document.createElement('p');i.alt='The picture Spedicus made';i.src=a.href='/file?path='+encodeURIComponent(path);a.target='_blank';a.append(i);p.textContent=path;d.append(a,p);i.onerror=()=>a.remove();i.onload=()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<i.height+150)log.scrollTop=log.scrollHeight}}
 function past(m){if(m.role=='file')return film(m.path);if(m.role=='user')user(m.text);else if(m.role=='assistant')say(m.text);
-  else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text});wait?.remove();wait=null}}
-function show_all(s){log.textContent='';bubble=thought=tool=null;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');log.scrollTop=log.scrollHeight;status(s)}
-function status(s){tube(s.youtube);secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
-  $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'What should Spedicus do?';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
-  $('info').textContent=[s.model,s.speed&&Math.max(1,Math.round(s.speed*.75))+' words/s',
-    s.on_card===true?'all on graphics card':s.on_card===false?'not fully on graphics card (slow, see Settings)':'',s.online?'internet on':'internet off',s.folder].filter(Boolean).join(' · ')}
+  else{handle({type:'tool',name:m.name,args:m.args});handle({type:'result',ok:m.ok,text:m.text})}}
+function show_all(s){log.textContent='';bubble=thought=tool=group=null;shown_now=s.messages;replaying=true;s.messages.forEach(past);replaying=false;if(s.private&&!s.messages.length)add('div','note','Private chat. It is not saved, and Spedicus remembers nothing from it. Files made here are deleted too, unless you ask for them somewhere else, such as your Desktop.');if(!s.messages.length&&!s.private)home();else end();status(s)}
+function status(s){shown_now=s.messages;tube(s.youtube);const c=s.chats.find(c=>c.id==s.chat);$('name').textContent=s.private?'Private chat':c?.title??'';for(const r of $('manner').querySelectorAll('input')){r.checked=r.value==s.manner;r.onchange=()=>post('/api/manner',{manner:r.value}).catch(oops)}$('more').hidden=!s.messages.length&&!s.private;$('rename').hidden=!s.chat||s.private;$('export').hidden=!s.messages.length;secret=s.private;document.body.classList.toggle('private',secret);$('bin').hidden=!secret&&!s.chat;$('bin').textContent=secret?'Close and delete':'Delete chat';
+  $('prompt').placeholder=secret?'Private chat. Nothing here is saved.':'Ask, or tell him what to make';ideas(s.suggestions);current=s.chat;chats=s.chats;refresh().catch(oops);
+  $('info').replaceChildren(...[[s.model],[s.speed&&Math.max(1,Math.round(s.speed*.75))+' words a second'],[s.on_card===true?'on the graphics card':s.on_card===false?'not fully on the graphics card (slow, see Settings)':'',s.on_card===false],[s.online?'':'internet off'],[s.folder.split(/[\\/]/).pop(),false,s.folder]].filter(x=>x[0]).map(([x,slow,full])=>{const e=el('span',slow?'slow':'',x);if(full)e.title=full;return e}))}
 async function state(){const s=await(await fetch('/api/state')).json();status(s);return s}
 // Voice. "Talk" starts a spoken conversation: listen, answer aloud, listen again.
 const Ears=window.SpeechRecognition||window.webkitSpeechRecognition,mouth=window.speechSynthesis,lang=navigator.language||'en-US';
 let talking=false,ears=null,unsaid='',saying=0,quietly=()=>{};
-if(!Ears||!mouth)$('talkto').hidden=true;
-function talk_label(text){$('talkto').textContent=text;$('talkto').setAttribute('aria-pressed',talking)}
+const soon=(p,s)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('late')),s*1000))]);
+const TROUBLE={'not-allowed':'The browser is not allowed to use the microphone. Click the icon next to the address to allow it, and look in Windows under Settings, Privacy, Microphone.','service-not-allowed':'This browser does not allow speech here. Open Spedicus in Chrome or Edge.','audio-capture':'No microphone was found. Plug one in, or choose one in the sound settings of Windows.',
+  network:'Your words could not be written down: this browser could not reach its speech service. Chrome and Edge have one. Brave, Opera and others often do not.','language-not-supported':'This browser cannot write down your language.'};
+function talk_label(text){$('talkto').innerHTML=icon('mic')+' ';$('talkto').append(el('span',talking?'':'word',text));$('talkto').setAttribute('aria-pressed',talking)}
 function hush(){unsaid='';saying=0;mouth?.cancel();quietly()}
 function utter(text){text=text.replace(/```[\s\S]*?(```|$)/g,' (code, shown on screen) ').replace(/https?:\/\/\S+/g,'a link').replace(/[*`#|_]+/g,' ').trim();
   if(!/[\p{L}\p{N}]/u.test(text))return;const u=new SpeechSynthesisUtterance(text);u.lang=lang;
@@ -368,8 +499,8 @@ function speak(text,last){if(!talking||replaying)return;unsaid+=text;
   if(end){const now=unsaid.slice(0,end);unsaid=unsaid.slice(end);utter(now)}}
 const spoken=()=>saying?new Promise(r=>quietly=r):Promise.resolve();
 // Prefer listening on this computer. Otherwise the browser sends the sound to its maker, so ask first.
-async function on_device(){try{const want={langs:[lang],processLocally:true};let have=await Ears.available(want);
-  if(have=='downloadable'||have=='downloading'){talk_label('Getting speech files…');if(await Ears.install(want))have=await Ears.available(want)}
+async function on_device(){try{const want={langs:[lang],processLocally:true};let have=await soon(Ears.available(want),5);
+  if(have=='downloadable'||have=='downloading'){talk_label('Getting speech files…');if(await soon(Ears.install(want),40))have=await soon(Ears.available(want),5)}
   return have=='available'}catch{return false}}
 let local=null;
 async function may_listen(){local??=await on_device();if(local||localStorage.voice_online=='yes')return true;
@@ -379,16 +510,45 @@ function listen(){return new Promise(done=>{let words='',problem='';ears=new Ear
   ears.onresult=e=>{words=[...e.results].map(r=>r[0].transcript).join(' ').trim();$('prompt').value=words};
   ears.onerror=e=>{problem=e.error};
   ears.onend=()=>{ears=null;$('prompt').value='';
-    if(problem&&problem!='no-speech'&&problem!='aborted'){add('div','note bad',problem=='not-allowed'?'The browser is not allowed to use the microphone. Click the icon next to the address to allow it.':problem=='network'?'Speech could not be written down: the browser could not reach its speech service.':'The microphone did not work: '+problem);end_talk()}
+    if(local&&/language|service/.test(problem)){local=false;may_listen().then(ok=>{if(!ok)end_talk();done('')});return} // Listening on this PC does not work after all.
+    if(problem&&problem!='no-speech'&&problem!='aborted'){add('div','note bad',TROUBLE[problem]||'The microphone did not work: '+problem);end_talk()}
     done(words)};
   talk_label('Listening… (end)');ears.start()})}
 function end_talk(){talking=false;ears?.abort();hush();talk_label('Talk')}
-async function start_talk(){if($('send').disabled)return;$('talkto').disabled=true;const fine=await may_listen().catch(()=>false);$('talkto').disabled=false;
+async function start_talk(){if(!Ears||!mouth)return add('div','note bad','This browser cannot listen. Open this page in Chrome or Edge to talk with him.');if(locked)return;$('talkto').disabled=true;const fine=await may_listen().catch(()=>false);$('talkto').disabled=false;
   if(!fine)return talk_label('Talk');talking=true;let silent=0;
   while(talking){const words=await listen();if(!talking)break;
-    if(!words){if(++silent==2)end_talk();continue}
+    if(!words){if(++silent==2&&talking){end_talk();add('div','note','I did not hear anything, so I stopped listening. If you did speak, check in the sound settings of Windows which microphone is used.')}continue}
     silent=0;$('prompt').value=words;talk_label('Working… (end)');unsaid='';await send();speak('',true);await spoken()}}
 $('talkto').onclick=()=>talking?end_talk():start_talk().catch(e=>{end_talk();oops(e)});
+// The first thing to see: him, and what he can do.
+function home(){const h=new Date().getHours(),d=el('div');d.id='home';d.innerHTML=octo();
+  const last=chats.length,hello=h<5?'Still up? Me too.':h<11?'Morning. I was up all night.':h<17?'What are we making?':h<22?'Evening. Got a plan?':'Late shift. I like it.';
+  const list=el('div','ideas');for(const [name,about,text] of MAKES){const b=button('',()=>start_with(text));b.append(el('b','',name),el('span','',about));list.append(b)}
+  d.append(el('h2','',hello),el('p','','Pick one and finish the sentence, or just type.'),list);log.append(d);$('down').hidden=true}
+function start_with(text){$('prompt').value=text;grow();$('prompt').focus();if(text=='hey')send()}
+// His eyes follow the mouse.
+if(matchMedia('(prefers-reduced-motion: no-preference)').matches)addEventListener('pointermove',e=>{for(const o of document.querySelectorAll('#home .octo,#logo .octo')){const b=o.getBoundingClientRect(),x=e.clientX-b.x-b.width/2,y=e.clientY-b.y-b.height*.42,l=Math.max(60,Math.hypot(x,y));o.querySelector('.look').setAttribute('transform',`translate(${(x/l*2.2).toFixed(1)} ${(y/l*2.600).toFixed(1)})`)}});
+for(const [name,,text] of MAKES.slice(0,7))$('makes').append(button(name,()=>{$('makes').hidePopover();start_with(text)}));
+function pop(menu,by,above){menu.showPopover();const b=by.getBoundingClientRect(),m=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(b.left,innerWidth-m.width-8))+'px';menu.style.top=(above?b.top-m.height-8:b.bottom+6)+'px'}
+$('plusb').onclick=()=>pop($('makes'),$('plusb'),true);$('more').onclick=()=>pop($('moremenu'),$('more'));$('makes').addEventListener('click',()=>$('makes').hidePopover());$('moremenu').addEventListener('click',()=>$('moremenu').hidePopover());
+for(const b of document.querySelectorAll('[data-shut]'))b.onclick=()=>b.closest('dialog').close();
+// A click next to a window closes it.
+for(const d of document.querySelectorAll('dialog:not(#edit)'))d.addEventListener('mousedown',e=>{const b=d.getBoundingClientRect();if(e.target==d&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))d.close()});
+$('rename').onclick=()=>edit(chats.find(c=>c.id==current));$('help').onclick=()=>$('keys').showModal();
+$('export').onclick=()=>{const name=($('name').textContent||'Chat').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60),lines=shown_now.map(m=>m.role=='user'?'## You\n\n'+m.text:m.role=='assistant'?'## Spedicus\n\n'+m.text:m.role=='file'?'File: '+m.path:`*${NAMES[m.name]||m.name}*`);
+  const a=el('a');a.href=URL.createObjectURL(new Blob([`# ${name}\n\n`+lines.join('\n\n')+'\n'],{type:'text/markdown'}));a.download=name+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)};
+// Everything he made, from all saved chats.
+$('shelfs').onclick=async()=>{const s=$('shelf');s.textContent='Looking…';$('made').showModal();
+  try{const all=await(await fetch('/api/made')).json();s.textContent=all.length?'':'Nothing yet. Ask him for a video, a picture or a web page, and it shows up here.';
+    s.append(...all.map(m=>{const f=el('figure'),a=el('a','pic'),name=m.path.split(/[\\/]/).pop(),src='/file?path='+encodeURIComponent(m.path);a.href=src;a.target='_blank';a.title=m.path;
+      if(/\.(png|jpe?g|webp)$/i.test(name)){const i=el('img');i.src=src;i.alt=name;i.loading='lazy';a.append(i)}else if(/\.(mp4|webm|mov)$/i.test(name)){const v=el('video');v.src=src+'#t=1';v.preload='metadata';v.muted=true;v.onmouseenter=()=>v.play().catch(()=>{});v.onmouseleave=()=>v.pause();a.append(v)}else a.textContent=/\.html?$/i.test(name)?'Web page':name.split('.').pop();
+      const c=el('figcaption','',name);c.title=m.path;f.append(a,c,button('Open the chat',()=>{$('made').close();go('/api/open',{chat:m.chat})}));f.lastChild.disabled=answering;return f}))}
+  catch(e){s.textContent=e.message=='Failed to fetch'?'Spedicus is not running.':e.message}};
+function known(all){$('known').replaceChildren(...all.map(f=>{const d=el('div'),b=button('Forget',()=>post('/api/facts',{forget:f}).then(r=>r.json()).then(known).catch(e=>{b.textContent=e.message}));d.append(el('p','',f),b);return d}));if(!all.length)$('known').append(el('p','note',secret?'In a private chat he remembers nothing.':'Nothing yet.'))}
+$('mems').onclick=()=>fetch('/api/facts').then(r=>r.json()).then(all=>{known(all);$('facts').showModal()}).catch(oops);
+let open_tab='Look';function tab(name){open_tab=name;for(const s of $('pages').children)s.hidden=s.dataset.tab!=name;for(const b of $('tabs').children)b.setAttribute('aria-selected',b.textContent==name);$('pages').scrollTop=0}
+for(const s of $('pages').children){const b=button(s.dataset.tab,()=>tab(s.dataset.tab));b.setAttribute('role','tab');$('tabs').append(b)}
 state().then(async s=>{if(s.private){await post('/api/close');s=await state()} // Left open by a page that is gone.
-  show_all(s);$('stop').disabled=!s.busy;watch();await again()});
+  show_all(s);$('stop').hidden=!s.busy;if(!$('prompt').value&&sessionStorage.draft){$('prompt').value=sessionStorage.draft;grow()}watch();await again()});
 </script></body></html>

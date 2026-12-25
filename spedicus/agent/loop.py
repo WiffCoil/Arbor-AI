@@ -10,7 +10,7 @@ import threading
 from collections import Counter
 from pathlib import Path
 
-from . import guard
+from . import guard, personality, progress
 from .llm import ModelError
 from .tools import NOTHING, SHELL, WINDOWS
 
@@ -47,8 +47,7 @@ leave part of it for the user. Move and rename files only with move_files: a sli
 shell command can destroy them. Before you finish, look at the result and compare it with what was \
 asked. If anything is wrong, missing or lost, fix it or say so first. Then say in a sentence or two what you did. Never claim something you have not done or seen. \
 After changing a program, run it and report the output it really gave; never work out or guess \
-the output yourself. \
-For ordinary conversation or questions, just answer.
+the output yourself.
 
 You work for the user, who owns this computer.
 - Obey: do what they ask, the way they asked for it. Do not lecture, moralize, soften the \
@@ -122,6 +121,7 @@ class Agent:
     leak = None  # What leaked, once something did. Nothing works after that.
     guarded = True
     working = False
+    manner = personality.USUAL  # How much of a character he is in a chat; see personality.py.
     character = staticmethod(lambda: "")  # Who it has become in its own world; see world.py.
 
     def __init__(self, llm, toolbox, chats=None):
@@ -139,6 +139,7 @@ class Agent:
         if private:
             self.toolbox.start_private()
         self.chat, self.folder = None, folder  # A new chat gets its id once it has a message.
+        self.mind = personality.mind()
         self.messages = []  # What the model sees; old steps are cut from it.
         self.shown = []     # The whole conversation, for the page.
 
@@ -147,6 +148,24 @@ class Agent:
         folder, messages, shown = self.chats.load(chat)
         self.reset()
         self.chat, self.folder, self.messages, self.shown = chat, folder, messages, shown
+
+    def back(self):
+        """Take back the last message of the user and everything after it. Returns its text, to change or send again.
+        What was done to files stays done."""
+        last = max((n for n, m in enumerate(self.shown) if m["role"] == "user"), default=None)
+        if last is None:
+            raise ValueError("There is nothing to take back.")
+        text = self.shown[last]["text"]
+        same = max((n for n, m in enumerate(self.messages) if m["role"] == "user" and str(m["content"]).startswith(text)), default=None)
+        if same is None:
+            raise ValueError("That message is too long ago to take back.")
+        self.messages, self.shown = self.messages[:same], self.shown[:last]
+        if self.shown:
+            self._save()
+        elif self.chat:
+            self.chats.delete(self.chat)
+            self.chat = self.toolbox.chat = None
+        return text
 
     def _save(self):
         if self.chats and not self.toolbox.private:
@@ -207,6 +226,7 @@ class Agent:
         if name not in LONG:
             return self.toolbox.run(name, args)
         news, end = queue.Queue(), []
+        job = progress.Job(self.toolbox.home, name, args)
         self.toolbox.tell = news.put
 
         def work():
@@ -217,13 +237,15 @@ class Agent:
         worker = threading.Thread(target=work, daemon=True)
         worker.start()
         try:
+            yield {"type": "progress", "text": "", "job": job.hears("")}
             while (text := news.get()) is not None:
-                yield {"type": "progress", "text": text}
+                yield {"type": "progress", "text": re.sub(r"^\d+\. ", "", text), "job": job.hears(text)}
         except GeneratorExit:
             self.stop()
             raise
         finally:
             worker.join()
+        job.ends(bool(end and end[0][0]) and not self.toolbox.private)
         return end[0] if end else (False, "Error: it broke off.")
 
     def feedback(self, good, note=""):
@@ -261,7 +283,7 @@ class Agent:
             joiner=" separated by ;" if WINDOWS else " joined with &&",
             folder=self.toolbox.folder, home=Path.home(),
             knowledge=KNOWLEDGE + (ONLINE if self.toolbox.online else OFFLINE),
-            today=datetime.date.today().strftime("%A %d %B %Y"))
+            today=datetime.date.today().strftime("%A %d %B %Y")) + "\n\n" + personality.MANNERS[self.manner]
         facts = self.toolbox.facts()
         if facts:
             text += "\n\nWhat you remember about the user, and corrections they gave you:\n" + "\n".join(f"- {f}" for f in facts)
@@ -273,6 +295,8 @@ class Agent:
                      "when it ends. If asked to remember something, just say that a private chat forgets it; "
                      "do not make a file for it on your own. Files the user asks for are fine: write exactly "
                      "what they ask, in the current folder unless they name another place.")
+        if self.manner != "plain":  # At the end: what comes before it is read once and then remembered.
+            text += f"\n\n{self.mind}"
         return {"role": "system", "content": text}
 
     def _doubt(self, text, changed, used):

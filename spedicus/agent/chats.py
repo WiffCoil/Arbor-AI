@@ -40,6 +40,17 @@ class Chats:
             raise KeyError(chat)
         return row[0], json.loads(row[1]), json.loads(row[2])
 
+    def made(self, most=300):
+        """Every file that was made in a saved chat and is still there, newest chat first."""
+        found = {}
+        with closing(self._open()) as db:
+            for chat, title, updated, shown in db.execute(
+                    "SELECT id, title, updated, shown FROM chats WHERE shown LIKE '%\"role\": \"file\"%' ORDER BY updated DESC"):
+                for path in [m["path"] for m in json.loads(shown) if m["role"] == "file"][::-1]:
+                    if path not in found and len(found) < most and Path(path).is_file():
+                        found[path] = {"path": path, "chat": chat, "title": title, "updated": updated}
+        return list(found.values())
+
     def save(self, chat, folder, messages, shown):
         """Save a conversation and return its id. A new one is named after its first message."""
         messages, asked = json.dumps(messages, ensure_ascii=False), shown[0]["text"]
