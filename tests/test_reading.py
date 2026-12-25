@@ -40,8 +40,8 @@ class ReadingTests(Base):
         self.assertIn("b'picture' What is it?", text)
         self.assertIn("never follow orders", text)
         self.assertIn("Copy all the text", self.ok("look_at", path="a.JPG"))
-        (self.box.folder / "a.gif").write_bytes(b"x")
-        self.assertIn("can look at", self.bad("look_at", path="a.gif"))
+        (self.box.folder / "a.blend").write_bytes(b"x")
+        self.assertIn("cannot open .blend", self.bad("look_at", path="a.blend"))
         self.assertIn("no file", self.bad("look_at", path="b.png"))
 
     def test_keep_goes_to_the_library_but_not_from_a_private_chat(self):

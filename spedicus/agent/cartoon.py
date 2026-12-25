@@ -20,13 +20,15 @@ ENDING = "Subscribe for more."
 MADE_BY = "This video was made by AI."
 TRIES, MOST_PARTS = 3, 16
 PLACES = ["bedroom", "kitchen", "bathroom", "living room", "street", "car", "laundry room", "park", "school", "office", "shop", "space", "sea",
-          "inside the body", "nowhere"]
+          "inside the body", "nowhere", "forest", "beach", "farm", "restaurant", "hospital", "garden", "bus", "roof", "hallway"]
 PEOPLE = ["you", "mom", "dad", "grandma", "kid", "friend", "boss", "nobody"]
 ACTS = ["stands", "walks", "runs", "jumps", "falls", "points", "holds", "eats", "throws", "hides", "sleeps", "shakes", "cheers", "cries",
-        "thinks", "looks closely", "panics", "hugs"]
+        "thinks", "looks closely", "panics", "hugs", "is stuck", "pushes", "pulls", "locks the door", "knocks", "gives", "climbs", "laughs", "digs",
+        "calls", "sits down"]
 FEELINGS = ["happy", "scared", "angry", "sad", "surprised", "tired", "disgusted", "proud", "embarrassed", "calm"]
-MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "melts", "hides", "multiplies",
-         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows"]
+MOVES = ["sits", "falls", "flies in", "grows", "shrinks", "shakes", "spins", "floats away", "chases", "hits", "swallows", "melts", "hides", "multiplies",
+         "explodes", "burns", "stinks", "splashes", "talks", "jumps", "runs", "breaks", "glows", "climbs on", "opens the door", "knocks at the door",
+         "grabs", "hides behind", "follows", "sits in your chair", "waves"]
 CAMERAS = ["push in", "zoom in", "zoom out", "shake", "close on face", "close on thing"]
 SIZES = ["small", "big", "giant"]
 COLORS = {"white": "#ffffff", "light grey": "#dfe6f2", "grey": "#aab4c8", "dark grey": "#7d8aa5", "black": "#2b2840", "red": "#e8432e", "dark red": "#b52a18",
@@ -39,7 +41,10 @@ KINDS = ["oval", "box", "triangle", "dome", "bowl", "drop", "star", "heart"]
 HINTS = {"bedroom": "bed blanket bedroom mattress", "kitchen": "kitchen fridge freezer stove oven cereal counter", "bathroom": "bathroom shower toilet bathtub tub",
          "laundry room": "washing washer dryer laundry", "living room": "sofa couch tv television carpet hallway living", "car": "seatbelt dashboard steering wheel driver driver's backseat windshield drives driving", "street": "street outside road bus sidewalk traffic", "park": "park tree grass bench", "school": "school classroom teacher",
          "office": "office work desk meeting", "shop": "shop store supermarket mall", "space": "space moon rocket planet", "sea": "sea ocean beach boat island",
-         "inside the body": "stomach belly brain lungs"}
+         "inside the body": "stomach belly brain lungs",
+         "forest": "forest woods jungle", "beach": "beach sand sandcastle shore", "farm": "farm barn farmer tractor", "restaurant": "restaurant waiter cafe",
+         "hospital": "hospital doctor nurse ambulance", "garden": "garden backyard yard flowerbed", "bus": "passenger passengers", "roof": "roof rooftop chimney",
+         "hallway": "hallway doormat doorbell"}
 # What a thing can put on. From then on it wears it in every picture.
 WEARS = {"mustache": r"mo?ustache", "hat": r"hat\b", "glasses": r"glasses", "crown": r"crown", "tie": r"\b(bow ?)?tie\b", "scarf": r"scarf"}
 NIGHT, DAY = r"\b(night|midnight|dark|asleep|a\.?m\.?)\b|in the morning", r"\b(sunrise|daylight|noon|lunch|next (day|morning)|breakfast)\b"
@@ -49,8 +54,12 @@ VOICES = {"you": ("puck", 1.0), "mom": ("bella", 1.0), "dad": ("michael", 1.0), 
 # What is heard when something happens.
 SOUNDS = {"falls": "thud", "flies in": "whoosh", "grows": "pop", "shrinks": "stop", "shakes": "shake", "spins": "spin", "floats away": "swim",
           "chases": "whoosh", "hits": "thud", "melts": "stop", "hides": "pop", "multiplies": "pop", "explodes": "boom", "burns": "whoosh",
-          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding"}
-ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak"}
+          "stinks": "creak", "splashes": "swim", "jumps": "pop", "runs": "whoosh", "breaks": "snap", "glows": "ding",
+          "climbs on": "pop", "opens the door": "creak", "knocks at the door": "thud", "grabs": "snap", "hides behind": "pop", "follows": "shake",
+          "sits in your chair": "creak", "waves": "ding"}
+ACT_SOUNDS = {"falls": "thud", "runs": "whoosh", "jumps": "pop", "throws": "whoosh", "panics": "shake", "cheers": "ding", "hides": "creak",
+              "pushes": "creak", "pulls": "creak", "locks the door": "snap", "knocks": "thud", "gives": "ding", "climbs": "creak", "digs": "shake",
+              "sits down": "pop"}
 
 ROLE = "You make short funny cartoons that people watch to the end. You do each task by filling in a form."
 
@@ -103,15 +112,15 @@ At most four, the most important first."""
 
 DIRECT = """You are the director of a cartoon. For one line at a time you choose what is seen.
 - "a_picture": in one short sentence, what we see happen. Show the line itself, as big and silly as you can.
-- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea, inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
+- "b_place": bedroom, kitchen, bathroom, living room, street, car (sitting in it), laundry room, park, school, office, shop, space, sea (under water), forest, beach, farm, restaurant, hospital, garden, bus (sitting in it), roof, hallway (at the front door), inside the body or nowhere. Stay where the story is, until it goes somewhere else. "nowhere" is a bright background for a thought or a joke.
 - "c_night": true if it is dark.
 - "d_who": you, mom, dad, grandma, kid, friend, boss or nobody. "you" is the hero. "nobody" if only the thing matters.
 - "e_does": what that person does: stands, walks, runs, jumps, falls, points, holds, eats, throws, hides (behind a box), sleeps, shakes, cheers, \
-cries, thinks, looks closely, panics or hugs. "holds", "eats", "throws" and "hugs" are done with the thing.
+cries, thinks, looks closely, panics, pushes, pulls (with a rope), locks the door, knocks, gives, climbs (a ladder), laughs, digs, calls (on the phone), sits down, hugs or is stuck (in a basket). "holds", "eats", "throws" and "hugs" are done with the thing.
 - "f_feels": their face: happy, scared, angry, sad, surprised, tired, disgusted, proud, embarrassed or calm.
 - "g_thing": the thing in the picture, or "nothing".
 - "h_thing_does": what the thing does: sits, falls (from above), flies in, grows, shrinks, shakes, spins, floats away, chases (the person), hits (the \
-person), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks or glows. "sits" only if it really does nothing.
+person), swallows (what lies there), melts, hides, multiplies, explodes, burns, stinks, splashes, talks, jumps, runs, breaks, glows, climbs on (your head, or another thing), opens the door, knocks at the door, grabs, hides behind (your back), follows, sits in your chair or waves. "sits" only if it really does nothing.
 - "i_thing_feels": its face, if it is alive.
 - "j_size": how big the thing is: small, big or giant. "giant" when it is scary or too much.
 - "k_camera": "close on face" for a feeling, "close on thing" to look at it, "shake" for a shock, "zoom out" to show how many or how big, \
@@ -185,10 +194,10 @@ def rows(shape, least, most):
     return {"type": "array", "minItems": least, "maxItems": most, "items": shape}
 
 
-def shot_form(things, done={}):
+def shot_form(things, done={}, people=PEOPLE, acts=ACTS, moves=MOVES):
     """What can be chosen for one picture, without what is used up."""
-    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", ACTS), ("h_thing_does", MOVES), ("k_camera", CAMERAS))}
-    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=PEOPLE, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
+    left = {k: [c for c in choices if c not in done.get(k, ())] for k, choices in (("e_does", acts), ("h_thing_does", moves), ("k_camera", CAMERAS))}
+    return form(a_picture=str, b_place=PLACES, c_night=bool, d_who=people, e_does=left["e_does"], f_feels=FEELINGS, g_thing=[*things, "nothing"],
                 h_thing_does=left["h_thing_does"], i_thing_feels=FEELINGS, j_size=SIZES, k_camera=left["k_camera"], l_word=str, m_shout=str)
 
 
@@ -213,14 +222,15 @@ def worn_out(lines, allowed=""):
 
 
 # When a line says how something moves, that is what must be seen.
-MOVING = {"grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
+MOVING = {"swallows": r"\b(swallow|gobble|devour|eat)s?\b|drinks", "grows": r"grow|swell|gets? (big|huge|giant)", "shrinks": r"shrink", "falls": r"\bfalls?\b|drops? ", "flies in": r"\bfl(y|ies)\b", "melts": r"melt",
           "explodes": r"explod|bursts?\b", "breaks": r"\bbreaks?\b|shatter|cracks?\b", "jumps": r"\b(jump|hop|leap|climb)s?\b", "chases": r"chas|follows?\b",
           "runs": r"\b(run|drive|roll|race)s?\b|escap", "spins": r"\b(spin|dance)", "shakes": r"shiver|trembl|shak", "hides": r"\bhid(es?|ing)\b|sneak"}
 CLOSE = ("close on face", "close on thing")
 
 
 # The same for "you", when a line says what you do.
-DOING = {"hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
+DOING = {"is stuck": r"^\W*now you\b.*\b(in|inside|into) (the|a|an|its|your|my)\b.*\b(basket|box|jar|bag|drawer|machine|carton|fridge|cage|bowl|closet|bin|can)\b",
+         "hugs": r"\bhug (it|the|your|him|her)\b|(give|here is|gets?).{0,20}\bhug\b", "throws": r"^\W*\w* ?\w* ?(throw|toss)", "eats": r"\b(eat|drink|swallow)\b",
          "holds": r"\b(grab|hold|pick up|carry)\b", "runs": r"\brun\b", "hides": r"\bhide\b", "sleeps": r"\b(sleep|fall asleep)\b"}
 
 
@@ -431,6 +441,8 @@ class Cartoon(shorts.Line):
 
     # 1. The story
 
+    role, rules, shown, people, acts, moves = ROLE, DIRECT, SHOWN, PEOPLE, ACTS, MOVES  # What explain.py does differently.
+
     def story(self, idea, seconds):
         """Line by line: the one thing that makes trouble, what it wants, and what follows from what."""
         self.box.tell("1. Making up the story.")
@@ -623,11 +635,12 @@ class Cartoon(shorts.Line):
 
     def direct(self, lines, cast):
         """What is seen during each line."""
-        shape, shots, wearing = shot_form(cast), [], []
-        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in SHOWN)
+        ways = {"people": self.people, "acts": self.acts, "moves": self.moves}
+        shape, shots, wearing = shot_form(cast, **ways), [], []
+        examples = "\n\n".join(f"Line: {row[0]}\n" + json.dumps(dict(zip(shape["required"], row[1:]))) for row in self.shown)
         story = "\n".join(f"{n}. {l['who']}: {l['say']}" for n, l in enumerate(lines, 1))
         things = "\n".join(f"- {name}" + (" (alive)" if thing["alive"] else "") for name, thing in cast.items())
-        role = f"{ROLE}\n\n{DIRECT}\n\nExamples from another cartoon:\n\n{examples}\n\nNow this cartoon. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
+        role = f"{self.role}\n\n{self.rules}\n\nExamples from another film:\n\n{examples}\n\nNow this one. All its lines:\n{story}\n\nThings that can be seen:\n{things}"
         for number, line in enumerate(lines, 1):
             self._go_on()
             self.box.tell(f"4. Directing line {number} of {len(lines)}.")
@@ -641,7 +654,7 @@ class Cartoon(shorts.Line):
                           f"Now something else happens. Used up for now: {', '.join(sorted(set().union(*done.values()))) or 'nothing'}.")
             speaks = f"\n{line['who']} says this line." if line["who"] != "narrator" else ""
             speaks += f"\nWhy it happens: {line['why']}" if line.get("why") else ""
-            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done))
+            made = self.ask(role, f"{before.strip()}\n\nLine {number}: {line['say']}{speaks}", shot_form(cast, done, **ways))
             seen = shots[-1][0] if shots else None
             if seen and re.search(r"\bleft\b.*\ball night", lines[number - 2]["say"], re.I):
                 seen = {**seen, "night": False}  # What was out all night is found in the morning.
@@ -670,6 +683,8 @@ class Cartoon(shorts.Line):
             shot["does"] = act
             if act in ("hugs", "holds", "eats", "throws"):  # It has to fit into two arms, and both have to be seen.
                 shot.update(thing_does="sits", size="big" if shot["size"] == "giant" else shot["size"], camera="zoom in" if shot["camera"] in CLOSE else shot["camera"])
+            if act == "is stuck":  # The end of many stories: you sit where the thing was, and it looks at you.
+                shot.update(thing_does="sits", size="big", camera="zoom out", feels="embarrassed", thing_feels="happy", also="")
             if act == "hugs":
                 shot.update(feels="happy", thing_feels="happy")
         for heard, feels in ((r"laugh|smil|giggl|grin", "happy"), (r"angr|furious|growl", "angry"), (r"\bcr(y|ies|ied)\b|\bsad", "sad")):
@@ -688,6 +703,8 @@ class Cartoon(shorts.Line):
         if shot["who"] == "nobody" and shot["camera"] == "close on face":
             shot["camera"] = "close on thing"
         shot["thing_does"] = moving(line["say"], shot["thing"]) or shot["thing_does"]
+        if shot["thing_does"] == "swallows" and not re.search(MOVING["swallows"], line["say"], re.I):
+            shot["thing_does"] = "jumps"  # Nothing is eaten that the line does not mention.
         if shot["camera"] == "close on face" and shot["thing"] and moving(line["say"], shot["thing"]):
             shot["camera"] = "zoom out"  # Something happens here, so all of it must be seen.
         if shot["thing_does"] == "hits" and shot["who"] != "nobody":
@@ -728,7 +745,7 @@ class Cartoon(shorts.Line):
         self.box.tell("5. Recording the voices.")
         cast = [VOICES[l["who"] if l["who"] in VOICES else "thing"] if l["who"] != "narrator" else (voice, 1) for l in lines]
         job = self.temp / "voice.json"
-        job.write_text(json.dumps({"voice": voice, "speed": 1.08, "cast": cast, "lines": [l["say"] for l in lines]}), encoding="utf-8")
+        job.write_text(json.dumps({"voice": voice, "speed": shorts.SPEED, "cast": cast, "lines": [l["say"] for l in lines]}), encoding="utf-8")
         spoken = json.loads(addons.work(self._addon("voice"), "voice", job, self.temp, stopping=self.box.stopping))
         if (length := sum(v["lasts"] + shorts.GAP for v in spoken)) > shorts.MOST:
             raise shorts.ShortError(f"The story takes {length:.0f} seconds to say, and the most is {shorts.MOST}.")

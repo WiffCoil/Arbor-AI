@@ -34,13 +34,16 @@ def devices(program, stopping):
             if "\t" in line and not line.startswith("CPU") and "llvmpipe" not in line]
 
 
-def paint(box, description, shape):
-    """Returns (path of a finished picture in a temporary folder, that folder, what the user should know)."""
+def paint(box, description, shape, like=None):
+    """like: a picture, as bytes, that shows how somebody or something in it looks.
+    Returns (path of a finished picture in a temporary folder, that folder, what the user should know)."""
     description = " ".join(description.split())
     if not description:
         raise PaintError("Say what should be in the picture.")
     if CHILD.search(description) and SEXUAL.search(description):
         raise PaintError("Spedicus does not make sexual pictures of children.")
+    if like and SEXUAL.search(description):  # Nobody can tell from a name or a drawing how old somebody is.
+        raise PaintError("Spedicus does not make sexual pictures of a character it looked up.")
     if shape not in SIZES:
         raise PaintError(f"The shape is one of: {', '.join(SIZES)}")
     program = addons.get(box.home, "paint", box.stopping, box.online, box.tell)
@@ -58,6 +61,9 @@ def paint(box, description, shape):
     work = Path(tempfile.mkdtemp(prefix="new-", dir=base))
     try:
         (work / "text.txt").write_text(description, encoding="utf-8")
+        if like:
+            (work / "like.png").write_bytes(like)  # The program looks at what is inside, not at the ending.
+            limit = [*limit, "-r", f"{work.name}/like.png"]
         said = addons.run([
             program / PROGRAM, "--diffusion-model", f"{model.name}/picture.gguf", "--llm", f"{model.name}/words.gguf",
             "--vae", f"{model.name}/colors.safetensors", "--prompt-file", f"{work.name}/text.txt",

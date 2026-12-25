@@ -18,6 +18,10 @@ SEARCH = "https://html.duckduckgo.com/html/?q="
 WIKIPEDIA = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
              "&srlimit=6&srsearch=")
 ARTICLE = "https://en.wikipedia.org/wiki/"
+BING = "https://www.bing.com/search?format=rss&q="  # Meant for programs, unlike the page.
+# The user wants the internet to be used, whatever the model thinks that it knows.
+WANTED = re.compile(r"\b(look|search|find|check|use|using|browse|get|see|go|from|with|read)\b[^.?!\n]{0,60}\b(online|internet|the web|google|wikipedia)\b"
+                    r"|\bgoogle (it|this|that|him|her|them|for|what|who|how)\b|\blook (\S+ ){1,5}up\b|\blook up\b|\bsearch (it|this|that) up\b", re.I)
 
 
 class WebError(Exception):
@@ -189,6 +193,17 @@ def parse_results(source):
     return found
 
 
+def parse_feed(source):
+    """The same out of a list of results made for programs (RSS)."""
+    found = []
+    for item in re.findall(r"<item>(.*?)</item>", source, re.S):
+        title, address, summary = (_plain(html.unescape(m[1])) if (m := re.search(rf"<{tag}>(.*?)</{tag}>", item, re.S)) else ""
+                                   for tag in ("title", "link", "description"))
+        if title and address.startswith("http"):
+            found.append((title, address, summary))
+    return found
+
+
 def _ask_wikipedia(query):
     reply = json.loads(fetch(WIKIPEDIA + quote_plus(query))[2])
     if "error" in reply:  # Sent like any other answer, mostly when it is busy.
@@ -196,6 +211,10 @@ def _ask_wikipedia(query):
         busy.wait = 5
         raise busy
     return reply["query"]["search"]
+
+
+def _from_wikipedia(hits):
+    return [(h["title"], ARTICLE + h["title"].replace(" ", "_"), _plain(h.get("snippet", ""))) for h in hits]
 
 
 def search(query, limit=6):
@@ -209,13 +228,29 @@ def search(query, limit=6):
                    else "It gave no results.")
     except WebError as exc:
         problem = str(exc)
-    # DuckDuckGo sometimes turns programs away. Take the no, and use Wikipedia.
+    # DuckDuckGo sometimes turns programs away. Take the no, and ask somebody else.
+    try:
+        found = parse_feed(fetch(BING + quote_plus(query))[2])
+        wanted = set(re.findall(r"\w{3,}", query.lower()))
+
+        def fits(result):
+            return len(wanted & set(re.findall(r"\w{3,}", f"{result[0]} {result[2]}".lower())))
+        if found and max(map(fits, found)) * 2 > len(wanted):
+            return "Bing", sorted(found, key=fits, reverse=True)[:limit]
+        # It often follows only the first word, so that a character called Levi becomes a pair of jeans.
+        if found:
+            try:
+                found += _from_wikipedia(patiently(lambda: _ask_wikipedia(query)))
+            except (WebError, ValueError, KeyError, TypeError):
+                pass
+            return "Bing and Wikipedia", sorted(found, key=fits, reverse=True)[:limit]
+        problem += " Bing gave no results."
+    except WebError as exc:
+        problem += f" Bing: {exc}"
     try:
         hits = patiently(lambda: _ask_wikipedia(query))
     except (WebError, ValueError, KeyError, TypeError) as exc:
         raise WebError(f"Search is not working right now. DuckDuckGo: {problem} Wikipedia: {exc} "
                        "Do not search or study again now. Tell the user, and mark anything you "
                        "answer from memory as unchecked.") from exc
-    return f"Wikipedia only (DuckDuckGo: {problem})", [
-        (h["title"], "https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
-         _plain(h.get("snippet", ""))) for h in hits[:limit]]
+    return f"Wikipedia only (DuckDuckGo: {problem})", _from_wikipedia(hits)[:limit]

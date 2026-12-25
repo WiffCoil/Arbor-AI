@@ -1,0 +1,109 @@
+import json
+from unittest import mock
+
+from spedicus.agent import likeness, paint, web
+from tests.test_agent import Base, FakeModel, call
+from spedicus.agent.loop import Agent
+
+LEVI = {"mal_id": 1, "name": "Levi", "nicknames": ["Captain Levi"], "url": "https://example.test/levi", "images": {"jpg": {"image_url": "https://pics.test/levi.jpg"}}}
+
+
+def wiki(title, about="A character.", picture="https://pics.test/w.png", **more):
+    return json.dumps({"query": {"pages": {"7": {"index": 1, "title": title, "extract": about, "thumbnail": {"source": picture}, **more}}}})
+
+
+class LikenessTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.box.online, self.box.tell = True, lambda text: None
+        self.box.judge = lambda picture, question, shape: {"a_real_person": False, "b_looks": "short black hair, green cape"}
+
+    def find(self, name, source="", anime=(), titles="Attack on Titan", page=None, picture=b"PIC"):
+        def fetch(url):
+            if "/full" in url:
+                return url, "application/json", json.dumps({"data": {"anime": [{"anime": {"title": titles}}], "manga": [], "about": ""}})
+            if "jikan" in url:
+                return url, "application/json", json.dumps({"data": list(anime)})
+            if page is None:
+                raise web.WebError("The site answered with error 500.")
+            return url, "application/json", page
+        with mock.patch.object(web, "fetch", fetch), mock.patch.object(web, "download", lambda url, kinds: picture + url.encode()):
+            return likeness.find(self.box, name, source)
+
+    def test_a_character_is_found_by_name_and_series(self):
+        picture, title, page, looks = self.find("Levi", "Attack on Titan", [LEVI])
+        self.assertEqual((picture, title, page), (b"PIChttps://pics.test/levi.jpg", "Levi", "https://example.test/levi"))
+        self.assertIn("green cape", looks)
+
+    def test_somebody_else_with_that_name_is_not_taken(self):
+        self.assertEqual(self.find("Levi", "Attack on Titan", [LEVI], titles="Obey Me", page=wiki("Levi Ackerman"))[1], "Levi Ackerman")
+        with self.assertRaisesRegex(likeness.LikenessError, "No picture of Levi"):
+            self.find("Levi", "Attack on Titan", [LEVI], titles="Obey Me", page=wiki("List of trousers"))
+
+    def test_photos_of_real_people_are_not_used(self):
+        for page in (wiki("Jane Doe", "Jane Doe (born 4 May 1990) is an actor."), wiki("Jane Doe", description="Singer (1920–1999)")):
+            with self.assertRaisesRegex(likeness.LikenessError, "real person"):
+                self.find("Jane Doe", page=page)
+        self.box.judge = lambda *args: {"a_real_person": True, "b_looks": "x"}
+        with self.assertRaisesRegex(likeness.LikenessError, "real person"):
+            self.find("Jane Doe", page=wiki("Jane Doe"))
+
+    def test_it_says_why_nothing_was_found(self):
+        with self.assertRaisesRegex(likeness.LikenessError, "Wikipedia: The site answered with error 500"):
+            self.find("Levi")
+        self.box.online = False
+        with self.assertRaisesRegex(likeness.LikenessError, "offline"):
+            self.find("Levi")
+
+    def test_the_picture_goes_to_the_painter(self):
+        asked = []
+
+        def paints(box, description, shape, like=None):
+            asked.append((description, like))
+            work = self.root / f"work{len(asked)}"
+            work.mkdir()
+            (work / "p.png").write_bytes(b"x")
+            return work / "p.png", work, True
+        self.box.asked = "look online for a reference of Levi and draw him"
+        with mock.patch.object(paint, "paint", paints), mock.patch.object(likeness, "find", lambda *a: (b"PIC", "Levi", "https://example.test/levi", "black hair")):
+            self.assertIn("look online first", self.bad("make_picture", prompt="Levi drinks tea"))
+            text = self.ok("make_picture", prompt="Levi drinks tea", look_up="Levi", look_up_from="Attack on Titan")
+            self.assertIn("https://example.test/levi", text)
+            self.assertEqual(asked[0][1], b"PIC")
+            self.assertIn("black hair", asked[0][0])
+            self.ok("make_picture", prompt="Levi drinks tea")  # Asked for once, not for ever.
+            self.assertIsNone(asked[1][1])
+
+    def test_a_character_is_never_drawn_like_that(self):
+        with self.assertRaisesRegex(paint.PaintError, "looked up"):
+            paint.paint(self.box, "nude, on a beach", "square", b"PIC")
+
+    def test_he_goes_online_when_told_to(self):
+        for text in ("look online for a picture of Levi", "Search the internet for that", "google it", "can you look that up", "use the internet"):
+            self.assertTrue(web.WANTED.search(text), text)
+        for text in ("write a poem", "clean up the folder", "what is an online shop"):
+            self.assertFalse(web.WANTED.search(text), text)
+        self.box.online = True
+        with mock.patch.object(web, "search", lambda q: ("Bing", [("T", "https://t.test", "S")])):
+            model = FakeModel([{"content": "I cannot go online."}], [call("web_search", query="levi")], [{"content": "Found it."}])
+            events = list(Agent(model, self.box).ask("look online who Levi is"))
+            self.assertIn("check", [e["type"] for e in events])
+            self.assertEqual(events[-1]["type"], "done")
+            model = FakeModel([{"content": "I'm not familiar with that."}], [call("web_search", query="zorb")], [{"content": "A big ball."}])
+            self.assertIn("check", [e["type"] for e in Agent(model, self.box).ask("what is a zorb")])
+            model = FakeModel([{"content": "A big ball."}])
+            self.assertNotIn("check", [e["type"] for e in Agent(model, self.box).ask("what is a zorb")])
+
+    def test_anything_else_comes_from_the_page_about_it(self):
+        page = '<html><meta content="/z.jpg" property="og:image"></html>'
+        with mock.patch.object(web, "search", lambda q: ("Bing", [("Cats", "https://c.test", ""), ("Zorb balls", "https://z.test/a", "")])), \
+                mock.patch.object(web, "fetch", lambda url: (url, "text/html", page)), mock.patch.object(web, "download", lambda url, kinds: url.encode()):
+            self.assertEqual(likeness._anywhere("zorb", ""), ("Zorb balls", "https://z.test/z.jpg", "https://z.test/a"))
+
+    def test_another_search_answers_if_the_first_does_not(self):
+        feed = "<rss><item><title>Levi &amp;amp; co</title><link>https://a.test/?a=1&amp;b=2</link><description>Who &lt;b&gt;he&lt;/b&gt; is</description></item></rss>"
+        with mock.patch.object(web, "fetch", lambda url: (url, "text/xml", feed if "bing" in url else "anomaly")):
+            self.assertEqual(web.search("levi"), ("Bing", [("Levi & co", "https://a.test/?a=1&b=2", "Who he is")]))
+        oak = json.dumps({"query": {"search": [{"title": "Levi Ackerman", "snippet": "Soldier in Attack on Titan"}]}})
+        with mock.patch.object(web, "fetch", lambda url: (url, "", feed if "bing" in url else oak if "wikipedia" in url else "anomaly")):
+            self.assertEqual([r[0] for r in web.search("levi ackerman attack titan")[1]], ["Levi Ackerman", "Levi & co"])

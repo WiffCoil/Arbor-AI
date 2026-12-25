@@ -209,14 +209,25 @@ Honey is made by bees from the nectar of many flowers. Samples of old honey have
 Its high sugar and acid keep most germs from growing in it. This makes it useful on small wounds as well.
 Honey production has beginnings in prehistoric times. Short one."""
 
-    def teller(self, picks, says, holds=lambda say: True):
+    def teller(self, picks, says, holds=lambda say: True, odd=(), ties=()):
         """A line whose model picks these sentences and says these things. Returns it and what it was asked."""
+        odd, ties = list(odd), dict(ties)
         line, asked = self.line(), []
 
         def ask(role, request, shape, **more):
             asked.append(request)
             if shape is shorts.PICKS:
                 return picks.pop(0)
+            if shape is shorts.ASKS:
+                return {"question": "Why does honey never spoil?"}
+            if shape is shorts.ORDER:
+                self.ordering = request
+                return {"a_steps": "", "b_order": list(getattr(self, "order", []))}
+            if shape is shorts.ODD:
+                return {"odd": odd.pop(0) if odd else []}
+            if shape is shorts.LINE:
+                say = re.search("Then it says: (.*)", request)[1]
+                return {"say": ties.get(say, say)}
             if shape is shorts.WRAP:
                 return {"title": "Old honey", "post": "Honey keeps.", "hashtags": ["honey"]}
             fact = re.search("tells this fact: (.*)", request)[1]
@@ -227,7 +238,7 @@ Honey production has beginnings in prehistoric times. Short one."""
 
     def test_true_sentences_are_chosen_first_and_then_told(self):
         line, asked = self.teller(
-            [{"first": 2, "last": 4, "reasons": [3, 2, 99], "others": [5, 1]}],
+            [{"a_first": 2, "b_what": 3, "c_steps": [3, 2, 99, 5, 1], "d_last": 4}],
             {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
              "This make": ["Honey cures everything.", "People put it on small wounds too."], "Honey pro": ["Humans make honey."] * 2,
              "Honey is ": ["Bees make it from flower nectar."]}, lambda say: say not in ("Honey cures everything.", "Humans make honey."))
@@ -245,14 +256,37 @@ Honey production has beginnings in prehistoric times. Short one."""
         self.assertIn("OK: Bees make it from flower nectar.\n    Honey, https://honey.example: Honey is made by bees", report)
         self.assertNotIn("Humans", report)
 
+    def test_steps_are_told_in_the_order_in_which_they_happen(self):
+        line, _ = self.teller([], {})
+        lines = [{"say": s} for s in ("It is eaten.", "It is baked.", "It is mixed.")]
+        self.order = [3, 2, 1]
+        self.assertEqual([l["say"] for l in line.ordered("How?", lines)], ["It is mixed.", "It is baked.", "It is eaten."])
+        self.assertIn("2. It is baked.", self.ordering)
+        self.order = [3, 3, 1]  # Not an order.
+        self.assertEqual(line.ordered("How?", lines), lines)
+
+    def test_the_lines_answer_one_question_and_follow_on(self):
+        says = {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
+                "This make": ["People put it on small wounds too."], "Honey pro": ["Humans made honey long ago."], "Honey is ": ["Bees make it from flower nectar."]}
+        line, asked = self.teller([{"a_first": 2, "b_what": 1, "c_steps": [5, 3], "d_last": 4}], says, odd=[[3]], ties={
+            "Bees make it from flower nectar.": "And bees make it from flower nectar.",
+            "Sugar and acid keep the germs away.": "Because sugar and acid keep the germs away.",  # A reason nobody gave.
+            "People put it on small wounds too.": "Then people put it on wounds."})
+        self.assertEqual([l["say"] for l in line.tell("honey", 14, self.HONEY)["lines"]], [
+            "Honey can be eaten after thousands of years.", "And bees make it from flower nectar.",
+            "Sugar and acid keep the germs away.", "Then people put it on wounds."])
+        self.assertTrue(all("Why does honey never spoil?" in a for a in asked if "a_first" in a))
+        self.assertTrue(shorts.PAPERWORK.search("The DGA made pages 64 to 71 of the guide."))
+        self.assertFalse(shorts.PAPERWORK.search("The rocket burned 20 tons of fuel in a second."))
+
     def test_it_says_when_there_is_not_enough_to_tell(self):
         says = {"Samples o": ["Honey can be eaten after thousands of years."], "Its high ": ["Sugar and acid keep the germs away."],
                 "Honey is ": ["Bees make it from flower nectar."], "This make": ["Honey cures."] * 2, "Honey pro": ["Humans make honey."] * 2}
-        line, _ = self.teller([{"first": 2, "last": 1, "reasons": [3, 4], "others": [5]}], json.loads(json.dumps(says)),
+        line, _ = self.teller([{"a_first": 2, "b_what": 3, "c_steps": [3, 4, 5], "d_last": 1}], json.loads(json.dumps(says)),
                               lambda say: say not in ("Honey cures.", "Humans make honey."))
         self.assertEqual(len(line.tell("honey", 45, self.HONEY)["lines"]), 3)
         self.assertIn("shorter than the 45 seconds", line.notes[0])
-        line, _ = self.teller([{"first": 2, "last": 1, "reasons": [3, 4], "others": [5]}], says, lambda say: say.startswith("Honey can"))
+        line, _ = self.teller([{"a_first": 2, "b_what": 3, "c_steps": [3, 4, 5], "d_last": 1}], says, lambda say: say.startswith("Honey can"))
         says.update({key: ["Wrong."] * 2 for key in says if key != "Samples o"})
         self.assertIsNone(line.tell("honey", 45, self.HONEY))
 
@@ -361,7 +395,7 @@ Honey production has beginnings in prehistoric times. Short one."""
                 raise web.WebError("Busy.")
             return "", pages
         with mock.patch.object(web, "search", search), \
-                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts[a])):
+                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts.get(a, "Nothing here."))):
             line = self.line(find, about)
             line.research("why flamingos are pink")
         self.assertEqual((asked, [n for n, _ in line.sources]), (["flamingos", find["search"]], ["Flamingo, b"]))
@@ -420,12 +454,10 @@ Honey production has beginnings in prehistoric times. Short one."""
         self.box.asker, self.box.judge = lambda role, request, shape, notes="", steady=True: answers.get(
             id(shape)) or dict.fromkeys(shape["required"], "tea"), None
         with mock.patch.object(web, "search", side_effect=web.WebError("no")), mock.patch.object(web, "read", side_effect=web.WebError("no")):
-            text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.")
+            text = self.ok("make_short", topic="tea", script="Tea is old. People drink it hot, or cold.", look="icons")
         folder = self.box.folder / "Shorts" / "Tea a testtry"
         self.assertGreater((folder / "video.mp4").stat().st_size, 50_000)
         self.assertEqual(self.box.made, [folder / "video.mp4"])
-        if os.environ.get("SPEDICUS_SAMPLE"):  # So that a person can look at it.
-            shutil.copy(folder / "video.mp4", os.environ["SPEDICUS_SAMPLE"])
         self.assertIn("#teatime", (folder / "post.txt").read_text(encoding="utf-8"))
         self.assertEqual((folder / "script.txt").read_text(encoding="utf-8"),
                          "Tea is old.\nPeople drink it hot, or cold.\n")

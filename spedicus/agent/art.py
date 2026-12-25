@@ -128,6 +128,25 @@ def fetch(folder, emoji):
     return known
 
 
+def still(folder, emoji, online):
+    """The file with the drawing of this emoji that does not move, sharp at any size, or None."""
+    name = "_".join(f"{ord(c):x}" for c in emoji if c != "\ufe0f")
+    file = folder / f"{name}.svg"
+    if not file.is_file() and online:
+        data = None
+        for place in (f"{STILL}svg/emoji_u{name}.svg", f"https://fonts.gstatic.com/s/e/notoemoji/latest/{name}/emoji.svg"):  # The second one if the first is busy.
+            try:
+                data = web.download(place, ("image/", "text/plain"))
+                break
+            except web.WebError:
+                pass
+        if not data:
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
+    return file if file.is_file() else None
+
+
 def plan(ask, lines, folder, online, topic=""):
     """[{place, art: [{file, name, motion, stops}]}] with one scene for each line."""
     listed = "\n".join(f"{n}. {l['say']}" for n, l in enumerate(lines, 1))

@@ -176,6 +176,8 @@ class CartoonTests(Base):
         self.assertEqual(cartoon.doing("Fine, here is a hug, you little monster."), "hugs")
         self.assertEqual(cartoon.doing("So you throw a pillow at it to stop the hug."), "throws")
         self.assertEqual(cartoon.doing("The sock grabs your hand."), "")
+        self.assertEqual(cartoon.doing("Now you are the sock in the laundry basket."), "is stuck")
+        self.assertEqual(cartoon.moving("The sock swallows the pillow and punches you.", "sock"), "swallows")
         cast = {"sock": {"alive": True}, "washing machine": {"alive": False}, "monster": {"alive": False}, "book": {"alive": False}}
         self.assertEqual(cartoon.meant("Fine, here is a hug, you little monster.", "monster", cast, "sock", "sock"), "sock")
         film = self.cartoon(lambda request, shape: {**SHOT, "g_thing": "sock"})
@@ -204,6 +206,10 @@ class CartoonTests(Base):
         near = [n for n, shot in enumerate(shots) if shot["camera"] in cartoon.CLOSE]
         self.assertTrue(near and all(b - a > 2 for a, b in zip(near, near[1:])), near)  # Mostly the whole place is seen.
         self.assertEqual(shots[3]["thing_does"], "grows")
+        film = self.cartoon(lambda request, shape: {**SHOT, "h_thing_does": "swallows"})
+        film.trouble = "worm"
+        self.assertEqual([shot["thing_does"] for shot in film.direct([{"say": say, "who": "narrator"} for say in ("The worm looks at you.", "The worm swallows your hat.")],
+                                                                     {"worm": {"alive": True}})], ["jumps", "swallows"])
         self.assertEqual([shot["night"] for shot in shots], [True, False, False, False, False])  # It is found in the morning.
 
     def test_what_it_puts_on_stays_on(self):
@@ -275,10 +281,13 @@ class CartoonTests(Base):
                 self.assertRegex(text, rf"\b{choice}\b")
 
     def test_the_stage_knows_everything_that_can_be_chosen(self):
-        play = (STAGE / "play.js").read_text(encoding="utf-8")
+        play = "".join((STAGE / name).read_text(encoding="utf-8") for name in ("rooms.js", "play.js"))
         self.assertIn("PLACES.car=", play)
         for name in {*cartoon.PLACES, *cartoon.FEELINGS} - {"car"}:
             self.assertRegex(play, rf"(?m)^\s*'?{name}'?[(:]|[,{{]\s*'?{name}'?:", name)
+        self.assertLessEqual(set(cartoon.HINTS), set(cartoon.PLACES))
+        self.assertLessEqual(set(cartoon.SOUNDS), set(cartoon.MOVES))
+        self.assertLessEqual(set(cartoon.ACT_SOUNDS), set(cartoon.ACTS))
         quiet = {"stands", "sits", "push in", "holds", "still"}  # What needs no drawing of its own.
         for name in {*cartoon.ACTS, *cartoon.MOVES, *cartoon.CAMERAS} - quiet:
             self.assertIn(f"'{name}'" if " " in name or f"'{name}'" in play else f"{name}:", play, name)
