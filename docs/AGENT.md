@@ -135,7 +135,7 @@ me?"*, *"What happens in this video?"* or *"Save this to the library."* It uses 
 - **Videos:** mp4, mov, mkv, webm, avi, wmv, flv, mpg, 3gp and most others. It looks at up to 12 moments spread over the video, so it
   can miss something short. It also writes down what is said, with times.
 - **Sound:** mp3, wav, m4a, flac, ogg and most others, up to the first hour. It writes down speech in English. It cannot judge music.
-- The first video installs the video editor (30 MB), and the first one with sound also what it needs to listen (see [Talk](#talk)), 670 MB.
+- The first video installs the video editor (30 MB), and the first one with sound also what it needs to listen (see [Talking to it](#talking-to-it)), 670 MB.
 - 3D files do not work yet.
 - The first PDF installs a small reader (4 MB), which needs the internet once.
 - PDFs are read five pages at a time.

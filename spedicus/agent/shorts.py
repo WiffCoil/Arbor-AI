@@ -279,8 +279,10 @@ class Line:
                 except web.WebError as exc:
                     why = str(exc).split(" Do not search")[0]
             pages = self.fitting(topic, list(pages.values())) if pages else []
-            if not pages and find["thing"].strip():  # Searching is often refused where opening a page is not.
-                pages = [(find["thing"], web.ARTICLE + in_address(find["thing"].strip().replace(" ", "_")), "")]
+            thing = " ".join(find["thing"].split())
+            if thing and not any(address.startswith(web.ARTICLE) and title.lower() == thing.lower() for title, address, _ in pages):
+                # The encyclopedia tells a thing from start to end. It also answers where searching is refused, or the pages found do not open.
+                pages.append((thing, web.ARTICLE + in_address(thing.replace(" ", "_")), ""))
             room = max(3000, 9000 // max(1, len(pages))) if seconds > 30 else 3000  # A longer video needs more to tell.
             # The page that has just the name of the thing comes first.
             named = find["thing"].lower().rstrip("s")

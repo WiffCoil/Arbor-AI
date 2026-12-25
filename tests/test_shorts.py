@@ -395,7 +395,7 @@ Honey production has beginnings in prehistoric times. Short one."""
                 raise web.WebError("Busy.")
             return "", pages
         with mock.patch.object(web, "search", search), \
-                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts[a])):
+                mock.patch.object(web, "read", lambda a: (a, {"b": "Flamingo"}.get(a, "Other"), texts.get(a, "Nothing here."))):
             line = self.line(find, about)
             line.research("why flamingos are pink")
         self.assertEqual((asked, [n for n, _ in line.sources]), (["flamingos", find["search"]], ["Flamingo, b"]))
