@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import personality, transfers
 from .boss import Boss
+from .ear import Ear, EarError
 from .guests import Desk
 from .llm import ModelError
 from .savefile import MAX_BYTES, SaveError
@@ -37,7 +38,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
     boss = Boss(agent, desk, agent.toolbox.home / "boss.json")
     world = World(agent, desk, agent.toolbox.home / "world")
     updates = Updates(agent, desk, world)
-    saves = agent.toolbox.home / "saves"
+    saves, ear = agent.toolbox.home / "saves", Ear(agent.toolbox)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -184,6 +185,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 return self._upload()
             if urlsplit(self.path).path == "/api/load":
                 return self._load()
+            if urlsplit(self.path).path == "/api/hear":
+                return self._hear()
             if self.headers.get_content_type() != "application/json":
                 return self._send(415, {"error": "Expected JSON"})
             try:
@@ -337,6 +340,19 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     download = graphics.set(data["level"], desk, data.get("download") is True)
                 self._send(200, {**self._card(), "download": download})
             except (ValueError, OSError, ModelError) as exc:
+                self._send(400, {"error": str(exc)})
+
+        def _hear(self):
+            """What the microphone of the page heard becomes text, here on this computer. Without sound: get ready."""
+            size = int(self.headers.get("Content-Length") or 0)
+            if not self.headers.get("Origin") or self.headers.get_content_type() != "audio/wav":
+                return self._send(403, {"error": "Only the owner can do this, on Spedicus's own page."})
+            if not 0 <= size <= 8_000_000:
+                return self._send(413, {"error": "That was too long to write down. Say it in shorter pieces."})
+            sound = self.rfile.read(size)
+            try:
+                self._send(200, {"text": ear.hear(sound)} if sound else (ear.ready() or {}))
+            except (EarError, OSError, ValueError) as exc:
                 self._send(400, {"error": str(exc)})
 
         def _load(self):
