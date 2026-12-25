@@ -10,6 +10,7 @@ import shutil
 import platform
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -62,10 +63,35 @@ ADDONS["enlarge"] = {"about": "picture enlarger Real-ESRGAN, 45 MB", "packages":
 ADDONS["finder"] = {"about": "photo finder YOLOX, 70 MB", "packages": ["onnxruntime==1.23.2", "numpy==2.2.6", "pillow==12.3.0"], "files": {
     "yolox_s.onnx": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"},
     "from": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/"}
+# A Python of Spedicus's own. The voices and the photo finder do not exist for Python 3.14 and later, so on a PC with a
+# newer one, the parts that come as Python packages run with this.
+NEWEST = (3, 13)
+PORTABLE = "https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.13.14%2B20260718-"
+ADDONS["python"] = {"about": "helper Python 3.13, 25 MB", "packages": [], "files": {}, "tar": {
+    "win32": (PORTABLE + "x86_64-pc-windows-msvc-install_only_stripped.tar.gz", "91ea0cd883295458fa766eae36241df3ecc21f7029814189707d54b450e55c69"),
+    "linux": (PORTABLE + "x86_64-unknown-linux-gnu-install_only_stripped.tar.gz", "571a710c62520b26dbadbd16e8850e24565c01dea94440223bc16caa21614021"),
+    "darwin": (PORTABLE + "aarch64-apple-darwin-install_only_stripped.tar.gz", "06469835e1b0f73bcdb6c498a1d60ce579cc43a980754490a6f1e30062f43850")
+    if platform.machine() == "arm64" else
+    (PORTABLE + "x86_64-apple-darwin-install_only_stripped.tar.gz", "93ec3863e3265ed87382a9216d2e973b47ab7ef330b496c0249bfc2bfc164cee"),
+}.get(sys.platform, ())}
 
 
 class AddonError(Exception):
     pass
+
+
+def _stamp(wanted):
+    """The versions are in the name of the folder, so an update installs afresh."""
+    return hashlib.sha256(repr((wanted["packages"], wanted["files"], min(sys.version_info[:2], NEWEST)) if wanted["packages"] else
+                               (wanted.get("zip") or wanted.get("tar"), wanted.get("large"))).encode()).hexdigest()[:8]
+
+
+def _python(folder):
+    """The Python that an addon with packages was made for: this one, or Spedicus's own if this one is too new."""
+    if sys.version_info[:2] <= NEWEST:
+        return sys.executable
+    own = folder.parent / f"python-{_stamp(ADDONS['python'])}" / "python"
+    return own / ("python.exe" if WINDOWS else "bin/python3")
 
 
 def run(argv, stopping, timeout=600, folder=None, both=False, watched=True):
@@ -179,28 +205,29 @@ def _get_large(folder, wanted, stopping, tell):
 def get(home, name, stopping, online=True, tell=lambda text: None):
     """Return the folder of an addon, installing it first if it is not there."""
     wanted, base = ADDONS[name], Path(home) / "addons"
-    # The versions are in the name, so an update installs afresh.
-    stamp = hashlib.sha256(repr((wanted["packages"], wanted["files"], sys.version_info[:2]) if wanted["packages"] else
-                                (wanted.get("zip"), wanted.get("large"))).encode()).hexdigest()[:8]
-    folder = base / f"{name}-{stamp}"
-    if folder.exists():
+    folder = base / f"{name}-{_stamp(wanted)}"
+    if folder.exists() and (not wanted["packages"] or Path(_python(folder)).exists()):
         return folder
     if not online:
         raise AddonError(f"This needs the {wanted['about']}, which is not installed, and Spedicus is offline.")
-    if "zip" in wanted and not wanted["zip"]:
+    if not wanted.get("zip", True) or not wanted.get("tar", True):
         raise AddonError(f"There is no {wanted['about']} for this kind of computer yet.")
     if "large" in wanted:
         try:
             return _get_large(folder, wanted, stopping, tell)
         except OSError as exc:
             raise AddonError(f"Could not install the {wanted['about']}: {exc}") from exc
+    if wanted["packages"] and sys.version_info[:2] > NEWEST:
+        get(home, "python", stopping, online, tell)
+        if folder.exists():
+            return folder
     tell(f"Installing the {wanted['about']}. This happens once.")
     base.mkdir(parents=True, exist_ok=True)
     draft = Path(tempfile.mkdtemp(prefix="new-", dir=base))
     try:
         if wanted["packages"]:
             with Transfer(_title(wanted), ", ".join(wanted["packages"]).replace("==", " ")):  # pip does not say how far it is.
-                run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
+                run([_python(folder), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-warn-script-location",
                      "--only-binary", ":all:", "--target", draft, *wanted["packages"]], stopping, 1200)
         for file, digest in wanted["files"].items():
             _download(wanted.get("from", VOICES) + file, draft / file, digest, stopping, _title(wanted))
@@ -211,8 +238,13 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
             (draft / "it.zip").unlink()
             for file in draft.rglob("*"):
                 file.chmod(0o755)
+        if "tar" in wanted:
+            _download(wanted["tar"][0], draft / "it.tar.gz", wanted["tar"][1], stopping, _title(wanted))
+            with tarfile.open(draft / "it.tar.gz") as packed:
+                packed.extractall(draft, filter="data")
+            (draft / "it.tar.gz").unlink()
         _settle(draft, folder)
-    except (OSError, zipfile.BadZipFile, AddonError) as exc:
+    except (OSError, zipfile.BadZipFile, tarfile.TarError, AddonError) as exc:
         raise AddonError(f"Could not install the {wanted['about']}: {exc}") from exc
     finally:
         shutil.rmtree(draft, ignore_errors=True)
@@ -221,5 +253,6 @@ def get(home, name, stopping, online=True, tell=lambda text: None):
 
 def work(folder, worker, *args, stopping, timeout=600):
     """Run one of the *_worker.py programs with an addon available to it."""
-    return run([sys.executable, "-X", "utf8", Path(__file__).with_name(f"{worker}_worker.py"), folder, *args],
+    own = any(folder.name.startswith(f"{name}-") for name, addon in ADDONS.items() if addon["packages"])
+    return run([_python(folder) if own else sys.executable, "-X", "utf8", Path(__file__).with_name(f"{worker}_worker.py"), folder, *args],
                stopping, timeout)

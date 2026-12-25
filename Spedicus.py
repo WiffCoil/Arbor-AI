@@ -18,7 +18,7 @@ if __name__ == "__main__" and not os.environ.get("SPEDICUS_LAUNCHED"):
     # This folder may be years older than the version that it starts, so it uses as little as it can.
     sys.exit(update.launch())
 
-from spedicus.agent import guard, savefile
+from spedicus.agent import guard, personality, savefile
 from spedicus.agent.chats import Chats
 from spedicus.agent.checkup import checkup
 from spedicus.agent.graphics import SMALL, Graphics, ollama_folder
@@ -179,6 +179,7 @@ def main():
     llm = Ollama(args.model or SMALL, args.ollama, args.context or 16384)
     graphics = Graphics(llm, home / ".spedicus", args.model, args.context)
     agent = Agent(llm, toolbox, chats)
+    agent.manner = personality.load(toolbox.home)
     try:
         ready(llm, graphics, home / ".spedicus" / "ollama.log")
         print("Loading the model, so that your first message is quick...", flush=True)

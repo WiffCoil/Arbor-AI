@@ -22,16 +22,14 @@ pause
 exit /b 1
 
 :run
-if defined TOONEW echo The voices for videos need Python 3.10 to 3.13, and this PC only has a newer one. The rest works.
-if defined TOONEW echo To get the voices too, install Python 3.13 next to it: winget install -e --id Python.Python.3.13 --scope user
 %PY% Spedicus.py %*
 if errorlevel 1 pause
 exit /b
 
 :find
 rem The voices for videos (kokoro-onnx in addons.py) do not work with Python 3.14 or later, so an older one goes first.
+rem With only a newer one, Spedicus fetches a Python of its own for them (see addons.py).
 set "PY="
-set "TOONEW="
 set "TEST=import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 13))"
 call :try
 for %%V in (3.13 3.12 3.11 3.10) do (
@@ -40,7 +38,6 @@ for %%V in (3.13 3.12 3.11 3.10) do (
 if defined PY exit /b
 set "TEST=import sys; sys.exit(sys.version_info < (3, 10))"
 call :try
-if defined PY set "TOONEW=1"
 exit /b
 
 :try

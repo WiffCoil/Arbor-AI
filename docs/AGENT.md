@@ -72,18 +72,47 @@ new PC: install Spedicus there and press **Load a save file**.
 - What is the latest version of Python? Look it up.
 - Study how to look after oak trees (saves notes it can use later)
 
-**Thinking** sets when it reasons before acting. *When stuck* does so only after
-something goes wrong. *Always* is slower but can help with puzzles and tricky tasks.
+The list next to **+** sets when it reasons before acting. *Thinks when stuck* does so only after
+something goes wrong. *Always thinks* is slower but can help with puzzles and tricky tasks.
+
+## Finding your way on the page
+
+- A new chat starts with things to try. **+** in the message box has them too, and adds files. You can also drop files
+  on the page or paste a copied picture.
+- Type while it works: the message waits above the box and goes out when it is done. You can still change or remove it.
+- **Change** under your last message, or the up arrow in the empty box, takes that message back so that you can word it
+  differently. **Try again** asks the same once more. What it already did to files stays done.
+- What it did between two answers is one line, such as *5 steps*. Click it to see each step.
+- **Things he made** shows every video, picture and web page from your saved chats. **What he remembers** lists what it
+  knows about you, with a button to forget each thing.
+- **⋯** at the top renames the chat, saves it as a file, deletes it, and lists the keyboard shortcuts.
+
+## Long jobs
+
+A video, a cartoon and other long jobs get a card with a bar. Spedicus swims along it. Each piece of the bar is a step,
+and its length is that step's share of the time. The first time these shares are guesses. After that it knows how long
+each step takes on your PC and says how much time is left, also for a longer or shorter video. Between two messages the
+bar moves on by estimate, so it can wait for a while near the end of a step. *Tell me when it is done* shows a Windows
+message if you are looking at something else by then.
+
+The times are in `.spedicus/pace.json`. Delete it to start afresh, for example with a new graphics card.
+
+## Personality
+
+In **Settings**, **Personality**, choose how much of itself Spedicus shows when you talk: *Plain* gives short answers,
+*Himself* has opinions, jokes and a good ear, *Full strength* has more of all that. Work goes the same way with each.
+In every new chat something else is on its mind. Who it is stands in `spedicus/agent/personality.py`, in plain words,
+so you can change it there.
 
 ## Chats and folders
 
-Chats are saved as you go and listed on the left. Click **⋯** next to one to rename it, delete
+Chats are saved as you go and listed on the left. They are sorted by day. Click **⋯** next to one to rename it, delete
 it, or type a folder name to file it under. A folder appears when a chat is in it and goes when
 it is empty. Search looks inside the chats too.
 
 They are stored in `.spedicus/chats.db` in your home folder. [Save file](#save-file) is about backups.
 
-**Delete chat** at the top removes the open chat. It also removes it from the action log and from
+**Delete chat**, under **⋯** at the top, removes the open chat. It also removes it from the action log and from
 the examples you saved with *Good answer*. Files it made for you stay, and so does anything it
 remembered; ask it to forget that. **Settings** has a button that deletes every chat. Log entries
 from before this feature are only removed by *Delete all chats*.
@@ -91,7 +120,7 @@ from before this feature are only removed by *Delete all chats*.
 ## Downloads and uploads
 
 While Spedicus fetches something, the chat shows the exact name of the file with a bar, how much of it
-has arrived, how fast it goes and about how long it still takes. **Downloads**, next to **Add file**,
+has arrived, how fast it goes and about how long it still takes. **Downloads**, in the message box,
 lists everything that was downloaded or uploaded since Spedicus started: add-ons, the models, videos sent
 to YouTube and files you added. Files added in a private chat are left out, and the list is gone when
 Spedicus closes. For small add-ons that come from Python's own shop the bar only moves back and
@@ -189,7 +218,8 @@ folder.
   only music that you may post.
 - **Voice:** say which one, for example heart, bella, emma, michael, fenrir or george.
 - The first video installs the voices and the editor: a 200 MB download, 430 MB on disk. The voices
-  need Python 3.10 to 3.13. `Spedicus.cmd` picks one of those if your PC has it, also when a newer Python is there too.
+  do not work with Python 3.14 and later. If your PC only has such a Python, Spedicus fetches a small one of its own, 25 MB,
+  into its `addons` folder, and uses it only for these parts. Your own Python stays as it is.
 - Watch each video before you post it. The check is strict, but a small model can still miss a mistake,
   and it only knows what its sources say.
 
@@ -372,15 +402,15 @@ folder. If the PC crashes, the folder is deleted the next time Spedicus starts.
 
 ## Appearance
 
-**Settings** has dark, light and same-as-my-PC modes, 23 color themes, and a slider for your own.
+**Settings** has dark, light and same-as-my-PC modes, four text sizes, 23 color themes, and a slider for your own.
 Your choice is kept in the browser. To add a theme, add a line to `COLORS` in
 `spedicus/agent/page.html`.
 
 ## Talking to it
 
 Click **Talk** and speak. Spedicus answers aloud and then listens again. Click the same button to
-end, or stay quiet and it ends by itself. Use Chrome or Edge; the button is hidden in browsers
-that cannot listen.
+end, or stay quiet and it ends by itself. Use Chrome or Edge. If it cannot hear you,
+the page says why.
 
 Spedicus's voice and thinking stay on your PC. Turning your speech into text is done by the
 browser. Where the browser can do that on your PC, Spedicus uses it. Where it cannot, the browser
@@ -399,6 +429,10 @@ Web pages can contain hidden orders meant for an AI. Spedicus reads each page in
 step that has no tools, and only a short answer comes back. It also refuses addresses on this
 computer or your home network. This lowers the risk but does not remove it, and it covers the
 web tools only: `run_command` can still reach anything your PC can.
+
+Files can hold such orders too, for example a letter somebody sent you. Passages that speak to an AI are left out
+when it reads a text file, and it tells you that there was one. If you ask it to follow, edit or translate the file, it gets
+the whole text. It can still meet such text in other ways, such as through `run_command` or in a picture.
 
 ## Its library
 
@@ -521,6 +555,8 @@ Matching words like this catches accidents, not every way to delete a file.
 |---|---|
 | `Spedicus.py` | Starts everything |
 | `spedicus/agent/loop.py` | Asks the model, runs its tools, repeats; also its instructions |
+| `spedicus/agent/personality.py` | Who it is when you talk to it |
+| `spedicus/agent/progress.py` | How far a long job is, and how long it still takes |
 | `spedicus/agent/tools.py` | The actions it can take |
 | `spedicus/agent/chats.py` | Saves conversations |
 | `spedicus/agent/guests.py`, `guest.html` | The separate door for guests |
@@ -537,7 +573,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/graphics.py` | Finds the graphics card and decides how much of it is used |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
-| `spedicus/agent/server.py`, `page.html` | The browser page |
+| `spedicus/agent/server.py`, `page.html` | The browser page. Its letters are Bricolage Grotesque, in `font.woff2` (SIL Open Font License) |
 
 If it says it changed a file when no such action worked, or that it made a file that is not there,
 it is told to do it or take it back. This catches common wordings, not every false claim.

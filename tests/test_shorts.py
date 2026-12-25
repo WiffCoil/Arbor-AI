@@ -469,7 +469,7 @@ class ShowTests(UploadTests):
         self.box.make_short = lambda topic: self.box.made.append(video) or "Made it"
         self.agent.llm = FakeModel([call("make_short", topic="x")], [{"content": "I made video.mp4."}])
         events = list(self.agent.ask("make one"))
-        self.assertEqual([e["type"] for e in events], ["tool", "result", "file", "text", "done"])
+        self.assertEqual([e["type"] for e in events], ["tool", "progress", "result", "file", "text", "done"])
         address = "/file?path=" + web.quote_plus(str(video))
         self.assertEqual(self.fetch(address)[:2], (200, b"0123456789"))
         status, body, headers = self.fetch(address, Range="bytes=2-4")

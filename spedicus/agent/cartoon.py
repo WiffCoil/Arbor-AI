@@ -795,9 +795,13 @@ class Cartoon(shorts.Line):
         self.topic, self.book, self.drawn = idea, Sketchbook(self.box.home), {}
         wishes = [f for f in self.box.facts() if re.search(r"\b(videos?|cartoons?|films?|shorts|draw\w*|stor(y|ies)|funny|jokes?)\b", f, re.I)][:8]
         self.kept_wishes = "\nWhat the user told you to keep to:\n" + "\n".join(f"- {f}" for f in wishes) if wishes else ""
+        for part in ("stage", "video", "voice"):  # First, so that the work is not lost because a part cannot be fetched.
+            self._addon(part)
         lines = self.story(idea, seconds)
         cast = self.cast(lines)
-        for name in list(cast):
+        shown = list(cast)
+        for number, name in enumerate(shown, 1):
+            self.box.tell(f"3. Drawing {number} of {len(shown)}: the {name}.")
             shapes, known = self.draw_thing(name, cast[name]["looks"], cast[name]["alive"])
             if shapes and (known or name == self.trouble or cast[name]["alive"]):
                 self.drawn[name] = shapes

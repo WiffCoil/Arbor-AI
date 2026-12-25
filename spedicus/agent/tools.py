@@ -304,7 +304,7 @@ class Toolbox:
         after = start + len(shown)
         if after <= len(lines):
             text += f"\n[{len(lines)} lines in total. Continue with start_line={after}]"
-        return text
+        return guard.harmless(text, self.asked)
 
     def look_at(self, path, question="", first_page=1, keep=False):
         target, kind = self._path(path), Path(path).suffix.lower()

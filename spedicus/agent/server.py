@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import transfers
+from . import personality, transfers
 from .boss import Boss
 from .guests import Desk
 from .llm import ModelError
@@ -21,6 +21,7 @@ from .world import World
 from .youtube import PostError
 
 PAGE = Path(__file__).with_name("page.html")
+FONT = PAGE.with_name("font.woff2")
 WORLD, THREE = PAGE.with_name("world.html"), PAGE.with_name("three")
 MAX_UPLOAD = 2_000_000_000
 MAX_REQUEST = 1_000_000
@@ -102,7 +103,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 "online": agent.toolbox.online, "busy": desk.lock.locked() and not desk.guest,
                 "suggestions": suggestions.list() if suggestions else [],
                 "speed": agent.llm.speed, "on_card": agent.llm.on_graphics_card(),
-                "chat": agent.chat, "private": agent.toolbox.private, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak, "youtube": agent.toolbox.youtube.connected,
+                "chat": agent.chat, "private": agent.toolbox.private, "manner": agent.manner, "chat_folder": agent.folder, "messages": list(agent.shown), "leak": agent.leak, "youtube": agent.toolbox.youtube.connected,
                 "chats": agent.chats.list() if agent.chats else []})
 
         def do_GET(self):
@@ -153,14 +154,21 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 self._send(200, f"<!doctype html><title>Spedicus</title><p style='font:18px system-ui;margin:15vh auto;"
                                 f"max-width:34em;padding:0 20px'>{html.escape(text)}</p>".encode(), "text/html")
             elif url.path == "/file":
-                # Only files that Spedicus made and showed in this chat.
+                # Only files that Spedicus made and showed in a chat.
                 path = parse_qs(url.query).get("path", [""])[0]
-                if path in {m["path"] for m in list(agent.shown) if m["role"] == "file"}:
+                if path in {m["path"] for m in list(agent.shown) if m["role"] == "file"} or (
+                        agent.chats and any(m["path"] == path for m in agent.chats.made())):
                     # A page that it made gets no scripts, no internet and no way to use this server.
                     self._send_file(Path(path), **({"Content_Security_Policy": "sandbox allow-popups; default-src 'none'; img-src data:; "
                                                     "style-src 'unsafe-inline'"} if path.lower().endswith((".html", ".htm")) else {}))
                 else:
                     self._send(404, {"error": "Not found"})
+            elif url.path == "/api/made":
+                self._send(200, agent.chats.made() if agent.chats else [])
+            elif url.path == "/api/facts":
+                self._send(200, agent.toolbox.facts())
+            elif url.path == "/font":
+                self._send_file(FONT)
             elif url.path == "/api/search" and agent.chats:
                 self._send(200, agent.chats.list(parse_qs(url.query).get("q", [""])[0][:200]))
             else:
@@ -204,6 +212,16 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     return self._send(200, {})
                 except PostError as exc:
                     return self._send(400, {"error": str(exc)})
+            if self.path in ("/api/facts", "/api/manner"):
+                try:
+                    if self.path == "/api/manner":
+                        personality.save(agent.toolbox.home, data.get("manner"))
+                        agent.manner = data["manner"]
+                        return self._send(200, {})
+                    agent.toolbox.forget(data.get("forget"))
+                    return self._send(200, agent.toolbox.facts())
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
             if self.path == "/api/boss":
                 return self._boss(data)
             if self.path == "/api/world":
@@ -228,7 +246,7 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                     return self._send(200, suggestions.list())
                 except ValueError as exc:
                     return self._send(400, {"error": str(exc)})
-            if self.path not in ("/api/chat", "/api/feedback", "/api/new") and not (
+            if self.path not in ("/api/chat", "/api/feedback", "/api/new", "/api/back") and not (
                     agent.chats and self.path in ("/api/open", "/api/edit", "/api/delete", "/api/delete-all")):
                 return self._send(404, {"error": "Not found"})
             if not desk.take():
@@ -249,6 +267,8 @@ def make_server(agent, port=7860, desk=None, suggestions=None, graphics=None):
                 elif self.path == "/api/feedback":
                     agent.feedback(data.get("good") is True, text)
                     return self._send(200, {})
+                elif self.path == "/api/back":
+                    agent.back()
                 elif self.path == "/api/open":
                     agent.open(chat)
                 elif self.path == "/api/edit":

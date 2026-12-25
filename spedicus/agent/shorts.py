@@ -785,6 +785,9 @@ class Line:
         self.music, self.topic = music, topic
         if music not in ("auto", "effects", "none", *sound.MUSIC) and not self.box._path(music).is_file():
             raise ShortError(f"There is no music called {music}. Use auto, {', '.join(sound.MUSIC)}, effects, none, or a file.")
+        # First, so that hours of writing are not lost because a part cannot be fetched.
+        for part in ("video", "voice", *(["scenes"] if look == "animated" else [])):
+            self._addon(part)
         if words:
             script = self.plan(words)
             script = self.check(script, self.research(topic), final=True)
