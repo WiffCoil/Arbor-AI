@@ -1,10 +1,11 @@
 import json
 import re
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from spedicus.agent import addons, cartoon, shorts
+from spedicus.agent import addons, cartoon, shorts, stage_worker
 from tests.test_agent import Base
 
 STAGE = Path(cartoon.__file__).with_name("stage")
@@ -270,6 +271,17 @@ class CartoonTests(Base):
         self.assertAlmostEqual(stage["timeline"][-1]["end"], length)
         self.assertEqual(set(stage["book"]), {"milk carton", "worm", "fridge"})
         self.assertIn("pop", [cue[0] for cue in noise["cues"]])
+
+    def test_a_browser_that_draws_nothing_does_not_hang_forever(self):
+        """There is no fixed limit for a long film, so this is what ends one that is stuck."""
+        for quiet, came, wrong in ((0, [], True), (60, [1], False)):
+            finished, trouble = threading.Semaphore(0 if wrong else 2), []
+            with mock.patch.object(stage_worker.subprocess, "Popen") as opened, mock.patch.object(stage_worker, "QUIET", quiet), \
+                    mock.patch.object(finished, "acquire", (lambda real: lambda timeout=0, blocking=True: real(blocking=False))(finished.acquire)):
+                opened.return_value.poll.return_value = None
+                stage_worker.draw("chrome", [], 2, "http://127.0.0.1/", trouble, finished, came)
+            self.assertEqual(bool(trouble), wrong)
+            self.assertEqual(opened.return_value.kill.call_count, 2)
 
     def test_every_choice_is_explained(self):
         """The model does not see the form, so what it may choose has to be in the words."""

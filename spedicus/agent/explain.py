@@ -234,8 +234,10 @@ class Film(cartoon.Cartoon):
         shot["also"] = next((name for name in mine if name != shot["thing"]), "") if shot["who"] == "nobody" else ""
         number = LABEL.search(line["say"])  # A number is easier to keep in mind when it can be read as well.
         shot["shout"] = number[0].strip() if number and len(number[0]) <= 8 else ""
-        if shot["thing_does"] in SILLY:
-            shot["thing_does"] = "sits"
+        if shot["thing_does"] in SILLY or shot["thing_does"] == "floats away" and not re.search(r"\b(float|ris|rose|fl[iy]|flew|drift|lift|carr|blow)", line["say"], re.I):
+            shot["thing_does"] = "sits"  # A house stays where it is.
+        if not before and shot["who"] == "nobody" and re.match(r"\W*(if|when|every time|whenever)?\s*you\b", line["say"], re.I):
+            shot.update(who="you", does="stands")  # What happens to "you" at the start is seen happening to somebody.
         if shot["thing"] and INSIDE.search(line["say"]):
             shot["thing_does"], shot["size"] = CUT, "giant" if shot["who"] == "nobody" else "big"
         if shot["thing_does"] == CUT and shot["does"] in ("holds", "eats", "throws", "gives"):

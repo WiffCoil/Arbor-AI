@@ -130,6 +130,12 @@ class ExplainTests(Base):
         self.assertEqual([shot[k] for k in ("thing_does", "does", "label", "place")], [explain.CUT, "points", "pod", "under the ground"])
         self.assertEqual(film.shot({**SHOT, "g_thing": "chestnut", "m_shout": ""}, line, cast, None)["label"], "")  # Once is enough.
 
+    def test_the_picture_does_not_contradict_the_line(self):
+        film, cast, before = self.film(), {"house": {"alive": False, "looks": "house"}}, None
+        for say, who, does in (("If you stand outside, the wind pushes you.", "you", "sits"), ("The power goes to your home.", "nobody", "sits"), ("Then the house floats up.", "nobody", "floats away")):
+            before = film.shot({**SHOT, "d_who": "nobody", "g_thing": "house", "h_thing_does": "floats away", "m_shout": ""}, {"say": say, "who": "narrator", "props": ["house"]}, cast, before)
+            self.assertEqual((before["who"], before["thing_does"]), (who, does), say)
+
     def test_nothing_is_shown_that_could_not_be_fetched(self):
         film = self.film(([], ["\U0001f968"], ["\U0001f36b"]))
         lines = [{"say": s, "show": "", "who": "narrator"} for s in ("It is old.", "People like it.", "So it is made every day.")]
