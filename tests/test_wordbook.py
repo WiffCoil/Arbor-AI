@@ -24,9 +24,12 @@ class WordbookTests(Base):
             return {"a_number": self.number}
         if shape is wordbook.MEANING:
             return {"a_number": 1, "b_means": f"It is {len(self.asked)}."}
-        return {"a_kind": "gas, liquid or powder" if '"hot gas"' in request else self.kind, "b_search": "compressor of a fridge", "c_part_of": "a fridge"}
+        if shape is likeness.WHAT:
+            self.asked.pop()  # Counted with the meaning.
+            return {"a_kind": "gas, liquid or powder" if '"hot gas"' in self.asked[-1] else self.kind}
+        return {"b_search": "compressor of a fridge", "c_part_of": "a fridge"}
 
-    def find(self, box, name, source="", draw=True, character=True, thing="", means="", within="", kind=""):
+    def find(self, box, name, source="", draw=True, character=True, thing="", means="", within=""):
         self.looked.append((name, source))
         return b"SEEN", name, "https://wiki.test/compressor", "a black steel pot with two copper pipes"
 
