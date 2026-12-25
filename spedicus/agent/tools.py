@@ -158,6 +158,10 @@ WEB_SPECS = [
     _spec("read_page", "Read a web page and get the answer to a question about it.",
           ["url", "question"], url=("string", "Web address."),
           question=("string", "What you want to know from the page.")),
+    _spec("find_picture", "Find an existing picture of somebody or something on the internet, download it into the current folder and show it to the user. "
+          "For when they want to see or have a real picture. To make a new one use make_picture.", ["what"],
+          what=("string", "Who or what, such as Asuna or the Eiffel Tower, or the address of a picture."),
+          what_from=("string", "For a character: the anime, game, film or book."), file_name=("string", "Short, without an ending.")),
     _spec("study", "Learn about a topic: searches, reads several web pages and saves notes with "
           "sources to the library. Takes a few minutes.", ["topic"],
           topic=("string", "The topic, as specific as possible.")),
@@ -382,26 +386,50 @@ class Toolbox:
                 f"Story: {' '.join(l['say'] for l in made['lines'])}\n" + "\n".join(f"Tell the user: {note}" for note in film.notes))
 
     def make_picture(self, prompt, shape="square", file_name="", look_up="", look_up_from=""):
-        shape, like, source = shape.strip().lower() or "square", None, ""
+        shape, like, source, wanted = shape.strip().lower() or "square", None, "", prompt
         first, self.refused["no look up"] = self.refused.get("no look up") != self.turn, self.turn  # Ask for it once, not again and again.
+        asked_for, missed = bool(look_up.strip()), ""
+        if not asked_for and self.online and self.asker:
+            try:
+                look_up, look_up_from = likeness.named(self, prompt)
+            except RuntimeError:  # No usable answer.
+                pass
         if look_up.strip():
-            like, title, page, looks = likeness.find(self, look_up, look_up_from)
+            try:
+                like, title, page, looks = likeness.find(self, look_up, look_up_from)
+            except likeness.LikenessError as exc:
+                if asked_for:
+                    raise
+                missed = f"\nTell the user: it was drawn from words alone, because no picture to draw from was used. {exc}"
+        if like:
             # Its name means nothing to the picture model. What it sees and reads does.
-            prompt = f"The same {'character' if look_up_from.strip() else 'subject'} as in the reference picture{f' ({looks})' if looks else ''}, in a new picture: {prompt}"
+            prompt = f"The same {'character' if look_up_from.strip() else 'subject'} as in the reference picture{f' ({looks})' if looks else ''}, in a new picture: {likeness.scene(self, look_up.strip(), looks, prompt)}"
             source = f"\nDrawn after a picture of {title} from {page or 'the internet'}. Tell the user that."
-        elif first and self.online and web.WANTED.search(self.asked):
+        elif first and self.online and web.wanted(self.asked):
             raise ValueError("The user wants you to look online first. Call make_picture again, with who or what it shows in look_up "
                              "and what that is from in look_up_from.")
         made, work, card = paint.paint(self, prompt, shape, like)
         try:
-            name = file_name.strip() or " ".join(re.findall(r"\w+", prompt)[:6])
+            name = file_name.strip() or " ".join(re.findall(r"\w+", wanted)[:6])
             target = self.free_name(re.sub(r"\.(png|jpe?g|webp)$", "", name, flags=re.I) + ".png")
             shutil.move(made, target)
         finally:
             shutil.rmtree(work, ignore_errors=True)
         self.made.append(target)
-        return (f"Made the picture and showed it to the user: {target}{source}"
+        return (f"Made the picture and showed it to the user: {target}{source}{missed}"
                 + ("" if card else "\nTell the user: no graphics card could be used, so it was slow and the picture is small."))
+
+    def find_picture(self, what, what_from="", file_name=""):
+        if what.startswith(("https://", "http://")):
+            web.check_address(what)
+            picture, title, page = web.download(what, likeness.KINDS), file_name.strip() or Path(web.urlsplit(what).path).stem, what
+        else:
+            picture, title, page, _ = likeness.find(self, what, what_from, draw=False)
+        ending = ".png" if picture[:4] == b"\x89PNG" else ".webp" if picture[8:12] == b"WEBP" else ".jpg"
+        target = self.free_name(re.sub(r"\.(png|jpe?g|webp)$", "", file_name.strip() or title, flags=re.I) + ending)
+        target.write_bytes(picture)
+        self.made.append(target)
+        return f"Found a picture of {title} online, saved it and showed it to the user: {target}\nIt is from {page or 'the internet'}. Tell the user that."
 
     def enlarge_picture(self, path, times=4, kind="photo"):
         source = self._path(path)

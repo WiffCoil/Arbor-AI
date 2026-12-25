@@ -429,13 +429,19 @@ another microphone next to it. The page also says so if nothing at all comes in.
 What you say stays on your PC. The first time, Spedicus downloads a listening program and the speech
 model Parakeet (by NVIDIA, CC BY 4.0), 670 MB together. They know English, run on the processor and
 work without the internet. While you talk they take about 1 GB of memory, which is free again five
-minutes later. The answers are spoken by the voice of your browser. Chrome and Edge have one; in a
-browser without one the answers are only on the screen.
+minutes later.
+
+He answers in a voice of his own, made on your PC too. In Settings, under Personality, there are seven to choose from, and
+**Hear it** plays each one: Willow (soft and warm, the usual one), June, Sage, Reed, Ivy, Oliver and Inky. They are mixtures of the
+Kokoro voices that his videos have (170 MB, downloaded once), softened, with a breath after each sentence. While you talk he also words things the way
+people say them. If his voice cannot be used, or you choose Browser, the voice of your browser speaks.
 
 ## Internet
 
 Spedicus can search the web and read pages, about anything. Say *"look it up"* or *"search online"* and it has to. It also goes looking by
-itself if it would otherwise say that it does not know. No account or key is needed. Searches go to
+itself if it would otherwise say that it does not know. A character or
+known thing in a picture he looks up every time, without being told. *"Show me a real picture of a quokka"* finds one, saves it in
+the current folder and shows it. If he claims that he has no internet although he has, he is corrected before he goes on. No account or key is needed. Searches go to
 DuckDuckGo, or to Bing and Wikipedia if that does not answer, and those sites see the search words.
 DuckDuckGo sometimes decides a program is a robot and gives nothing. Spedicus then says so and has
 the other two. It can still read any page whose
@@ -608,6 +614,7 @@ Matching words like this catches accidents, not every way to delete a file.
 | `spedicus/agent/hardware.py` | Finds the graphics cards, how full and how warm they are, on Windows, Linux and Mac |
 | `spedicus/agent/graphics.py` | Tries the card out and decides how much of it is used |
 | `spedicus/agent/ear.py` | Hearing: speech becomes text on this PC. The work is in `ear_worker.py` |
+| `spedicus/agent/mouth.py` | Speaking: his voices for Talk. The work is in `mouth_worker.py` |
 | `spedicus/agent/world.py`, `world.html` | Its 3D world, drawn with [Three.js](https://threejs.org) in `three/` (MIT) |
 | `spedicus/agent/models.json.gz` | The list of free 3D models, made by `scripts/models.py` |
 | `spedicus/agent/server.py`, `page.html` | The browser page. Its letters are Bricolage Grotesque, in `font.woff2` (SIL Open Font License) |

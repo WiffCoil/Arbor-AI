@@ -779,9 +779,9 @@ class Line:
             joined = "".join(f"[{n + 1}:a]aresample=48000,apad=pad_dur={GAP}[s{n}];" for n in range(len(lines)))
             joined += "".join(f"[s{n}]" for n in range(len(lines))) + f"concat=n={len(lines)}:v=0:a=1,"
         self.box.tell("8. Putting it together with the captions.")
-        # The loudness the apps play at, so that they do not turn it down.
+        # Made even first and then turned down to 42%, because full loudness was too much for the people who watched.
         self._ffmpeg("-f", "concat", "-i", "scenes.txt", *sounds, "-filter_complex",
-                     f"[0:v]ass=words.ass[v];{joined}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]",
+                     f"[0:v]ass=words.ass[v];{joined}loudnorm=I=-14:TP=-1.5:LRA=11,volume=0.42,aresample=48000[a]",
                      "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", 19, "-pix_fmt", "yuv420p",
                      "-r", RATE, "-ac", 2, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "video.mp4")
         return self.temp / "video.mp4"
