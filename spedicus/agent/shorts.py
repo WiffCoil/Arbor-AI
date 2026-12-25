@@ -250,7 +250,7 @@ class Line:
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
         self.notes = []  # What the user should know about this video.
         self.sources, self.checked, self.doubts, self.sure = [], [], [], False
-        self.music, self.topic = "auto", ""
+        self.music, self.topic, self.whole = "auto", "", []
         self.like = ""  # The lines of a good film, as an example of how to talk.
 
     def _go_on(self):
@@ -302,6 +302,7 @@ class Line:
                     text = FOOTNOTE.sub("", text)
                     told = "\n".join(line for line in text.splitlines() if len(line) > 60 and not NOTICE.search(line))  # Sentences, not menus.
                     self.sources.append((f"{title}, {address}", relevant(told or text, topic, room)))
+                    self.whole.append((f"{title}, {address}", told or text))
                 if len(self.sources) >= 3:
                     break
         if not self.sources:

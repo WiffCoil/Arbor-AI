@@ -62,20 +62,46 @@ class ExplainTests(Base):
             self.assertIn("goes off like a whale", film.script("why we hiccup", 30)["lines"][0]["say"])
         self.assertEqual(film.shown, explain.FILMS["body"]["lines"])
 
-    def test_a_beginning_and_an_end_that_say_nothing_new(self):
-        film, lines = self.film(), [{"say": s, "show": "beans"} for s in ("A bitter bean becomes chocolate.", "Farmers dry it for 7 days.", "Then it is ground.")]
-        film.question, film.checked = "How does a bitter bean become chocolate?", [(l["say"], {"ok": True, "copied": l["say"]}) for l in lines]
-        says = iter(["If you", "If you bite into a fresh bean, it tastes so bitter that you spit it out.", "If you dry a bitter bean for 7 days, it becomes chocolate one day.",
-                     "And that's how a bitter bean becomes chocolate."])
-        film.ask = lambda *args, **more: {"say": next(says)}
-        film.confirm = lambda say, known: {"ok": "spit" not in say, "copied": known}
-        script = {"lines": lines}
-        film.frame(script)
-        self.assertEqual([l["say"] for l in script["lines"]], ["If you dry a bitter bean for 7 days, it becomes chocolate one day.", "A bitter bean becomes chocolate.",
-                         "Farmers dry it for 7 days.", "Then it is ground.", "And that's how a bitter bean becomes chocolate."])
-        film.ask = lambda *args, **more: {"say": "And that's how the best chocolate of Belgium is made."}
-        film.frame(script)
-        self.assertEqual(len(script["lines"]), 5)
+    def story(self, says, fine, again="Workers roast them until they smell sweet and turn brown."):
+        """A film that is told, where only the lines in `fine` hold up. Returns the script and what was asked."""
+        film, asked = self.film(), []
+        film.sources = film.whole = [("Cocoa, https://example.org", "Farmers dry the beans in the sun for seven days. Then they are packed in bags and shipped.")]
+
+        def ask(role, request, shape, **more):
+            asked.append(request)
+            if "c_lines" in shape["properties"]:
+                return {"a_question": "How is chocolate made?", "b_steps": ["x"] * 4, "c_lines": [{"say": s, "show": "beans"} for s in says], "d_title": "A sweet lie",
+                        "e_post": "Made up.", "f_hashtags": ["a"] * 3}
+            if shape is shorts.LINE:
+                return {"say": again, "show": "beans"}
+            line = request.split("Line: ")[1].split("\n")[0]
+            return {"a_claims": line, "b_wrong": "nothing" if line in fine else "it is not so", "c_true": "yes" if line in fine else "partly"}
+        film.ask = ask
+        film.confirm = lambda say, notes: {"ok": "seven days" in say, "copied": "Farmers dry the beans in the sun for seven days." if "seven days" in say else "", "where": "", "added": []}
+        return film, film.tell("chocolate", 25, film.sources), asked
+
+    def test_every_line_of_the_story_is_checked(self):
+        says = ["If you bite into a cocoa bean, you spit it out at once.", "So farmers dry the beans in the sun for seven days.", "The beans are blue inside.",
+                "Then a machine grinds them into a paste.", "And that's how a bitter bean becomes chocolate."]
+        again = "Workers roast them until they smell sweet and turn brown."
+        film, script, asked = self.story(says, {says[0], says[3], says[4], again})
+        self.assertEqual([l["say"] for l in script["lines"]], [says[0], says[1], again, says[3], says[4]])
+        self.assertIn("it is not so", next(a for a in asked if "Write that line again" in a))
+        self.assertEqual((script["title"], script["caption"]), (says[0].rstrip("."), f"{says[0]} How is chocolate made?"))  # What was made up is not posted.
+        report = film.report()
+        self.assertTrue(film.sure and report.startswith(explain.CHECKED))
+        self.assertIn(f"OK: {says[1]}\n    Cocoa, https://example.org: Farmers dry", report)
+        self.assertIn(f"OK: {says[3]}\n    {explain.COMMON}: ", report)
+
+    def test_a_story_that_does_not_hold_up_is_not_told(self):
+        with mock.patch.object(shorts.Line, "tell", lambda self, *args: "from the sources alone"):
+            film, script, asked = self.story([f"The bean number {n} sings a new song." for n in "abcde"], set())
+        self.assertEqual((script, film.question), ("from the sources alone", ""))
+
+    def test_the_sources_that_have_to_do_with_a_line(self):
+        film = self.film()
+        film.whole = [("A", "The beans come from far away. " * 3 + "A float shuts off the water in the tank. The beans are also shipped in large bags.")]
+        self.assertEqual(film.near("Then a float closes and the water stops.", 1), "A float shuts off the water in the tank.")
 
     def test_the_words_on_the_first_picture_come_from_the_film(self):
         film = self.film()

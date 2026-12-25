@@ -20,6 +20,8 @@ SILLY = {"chases", "hits", "talks", "swallows", "climbs on", "opens the door", "
 MOVES = [m for m in cartoon.MOVES if m not in SILLY]
 CUT = "is cut open"
 MOVES.append(CUT)
+COMMON = "COMMON KNOWLEDGE"
+CHECKED = f"Every line was checked. No source that was read says those marked {COMMON}, so look at them before you post the video."
 PLACES = [*cartoon.PLACES, "under the ground", "inside a machine"]
 HINTS = {"under the ground": "underground soil root roots burrow burrows tunnel tunnels dirt buried", "inside a machine": "gear gears piston pistons turbine generator motor",
          **cartoon.HINTS}
@@ -56,17 +58,37 @@ THINGS = """You choose the props for a short film. For each line, give 1 or 2 em
 food, tool, machine or stuff itself. If the line says "it", show what "it" is. Show the same thing with the same emoji in every line. No faces, people, \
 hands, arrows, signs or symbols."""
 PROPS = cartoon.form(lines={"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2}})
-OPENING = """This is the script of a short video that answers: {question}
-{lines}
+STORY = """You explain how something works or why something happens, in a short film that a child understands and that everybody watches to the end.
+Fill in:
+- "a_question": the one question that the film answers. It begins with How or Why.
+- "b_steps": first think. How does it really go, from the beginning to the end? 5 to 9 short notes in the right order: what is there first, what that does, \
+what is still missing or goes wrong, what solves that, until the question is answered. Only what you know for certain.
+- "c_lines": what the voice says, one line for each picture. "say" is a spoken sentence of 7 to 16 everyday words, "show" is the thing that a photo of it would show, 1 to 3 words.
+  Line 1 puts "you" in the middle of it: "If you ..." or "When you ...", and the surprising or bad thing that then happens.
+  Then the story, one step at a time. Each line follows from the one before: But, So, Now, And, Then. A problem, how it is solved, the next problem. Name each \
+part when it comes in, and say what it does and why. Say it, do not hint at it. No jokes, no question, no other topic.
+  The last line closes the circle: "And that's how ..." or "And that's why ...".
+- "d_title": at most 8 words. "e_post": one or two sentences to post with it, which say only what the film says. "f_hashtags": 3 to 5 words without #.
 
-Write one line that comes before all of these and makes everybody listen. It talks to "you" and puts you right in the middle of it. In 9 to 17 everyday words, \
-begin with "If you" or "When you", and end with the surprising or bad thing that then happens. These are such lines from other videos:
-- If a mother rabbit leaves her babies in an open field, a fox finds them before sunrise.
-- If you break a thermometer, the worst thing you can do is sweep it up.
-- If you stick three blades on a pole and wait for wind, you get enough power for a house.
-It may only say what the script says."""
-CLOSING = """A short video answered this question: {question}
-Turn the question into the last sentence of the video. Begin with "And that's how" or "And that's why". Use the words of the question and add nothing."""
+This is such a film. It answers: How does a toilet flush without a pump?
+{example}"""
+EXAMPLE = """If you pour one bucket of water into a toilet, it flushes all by itself.
+There's no pump and no motor. The secret is a bend in the pipe behind the bowl.
+That bend always keeps some water in it, so the smell of the sewer can't come up.
+But now the water in the bowl can't get out either.
+So you press the lever, and the whole tank falls into the bowl at once.
+The water climbs over the top of the bend and fills the pipe behind it.
+And as it falls down the other side, it pulls everything else along with it.
+It pulls until some air gets in. That's the gurgle that you hear.
+Then the tank fills up again, and a float shuts off the water.
+And that's how a toilet empties itself with nothing but falling water."""
+TRUTH = """Somebody who tends to make things up wrote a line of a film that explains: {question}
+
+Line: {say}
+{notes}
+- "a_claims": what the line claims, in your own words.
+- "b_wrong": what is wrong with it, or "nothing". Does it name the right part, the right order, the right cause, and the right way round? Does a source say something else?
+- "c_true": yes, partly or no. "yes" only if every part of it is well known to be true. A simple way to say it is fine."""
 COVER = """These words are written big on the first picture of a short video that answers: {question}
 It begins: {first}
 Give them in two lines of 1 to 3 short words each, such as "NEVER" and "VACUUM IT", or "WHY RABBITS" and "HIDE BABIES". Use words of the question or the line."""
@@ -84,33 +106,76 @@ class Film(cartoon.Cartoon):
         self.shown = next(f["lines"] for f in FILMS.values() if f["kind"] == kind)
         self.like = "\n".join(row[0] for row in self.shown)
         script = super().script(topic, seconds, words)
-        if not words and self.question and len(script["lines"]) > 2:
-            self.frame(script)
         self.cover = self.covered(self.question or script["title"], script["lines"][0]["say"])
         return script
 
-    def frame(self, script):
-        """An opening that puts the listener in the middle of it, and an end that closes the circle. Both only say what is known."""
-        self.box.tell("3. Writing the beginning and the end.")
-        lines, known = script["lines"], " ".join(proof["copied"] for _, proof in self.checked)
-        listed, wrong = "\n".join(f"- {l['say']}" for l in lines), ""
-        for _ in range(3):
+    def tell(self, topic, seconds, facts):
+        """The whole story first, so that it hangs together, and then every line of it is checked. The other way round, a small model
+        picks whatever is odd in the sources and tells things that have nothing to do with each other."""
+        self.box.tell("2. Writing the story.")
+        count = max(5, round(seconds * shorts.PACE / 12.5))
+        row = {"type": "object", "required": ["say", "show"], "properties": {"say": {"type": "string"}, "show": {"type": "string"}}}
+        text = {"type": "string"}
+        made = self.ask(ROLE, f"{STORY.format(example=EXAMPLE)}\n\nNow a film about: {topic}\nWrite {count} lines.", cartoon.form(
+            a_question=str, b_steps=cartoon.rows(text, 4, 9), c_lines=cartoon.rows(row, max(4, count - 1), count + 2), d_title=str, e_post=str, f_hashtags=cartoon.rows(text, 3, 5)))
+        self.question, lines, checked = " ".join(made["a_question"].split())[:160], [], []
+        for number, line in enumerate(made["c_lines"], 1):
             self._go_on()
-            say = " ".join(self.ask(ROLE, OPENING.format(question=self.question, lines=listed) + wrong, shorts.LINE, steady=not wrong)["say"].split())
-            if re.match(r"(If|When) ", say) and re.search(r"[.!]$", say) and 7 <= len(say.split()) <= 20 and not any(shorts.repeats(say, l["say"]) for l in lines[1:]):
-                proof = self.confirm(say, known)
-                if proof["ok"]:
-                    if shorts.repeats(say, lines[0]["say"]):  # It says the same, but better.
-                        lines.pop(0)
-                    lines.insert(0, {"say": say, "show": lines[0].get("show", ""), "ok": True})
-                    self.checked.insert(0, (say, proof))
-                    break
-            wrong = f"\nThis was wrong, so write another one: {say}"
-        end = " ".join(self.ask(ROLE, CLOSING.format(question=self.question), shorts.LINE)["say"].split())
-        asked = {w[:5] for w in shorts.bare(self.question).split()}  # Become and becomes are the same.
-        if re.match(r"And that(['\u2019]s| is) (how|why) ", end) and end.endswith(".") and all(
-                w in AS_SAID or w[:5] in asked for w in shorts.bare(end.replace("\u2019", "'")).split()):
-            lines.append({"say": end, "show": lines[-1].get("show", ""), "ok": True})
+            self.box.tell(f"3. Checking line {number} of {len(made['c_lines'])}.")
+            say = " ".join(line["say"].split())
+            last = number == len(made["c_lines"])
+            if not re.search(r"\w", say) or not last and any(shorts.repeats(say, l["say"]) for l in lines):
+                continue
+            proof, why = self.holds(say)
+            if not proof:  # Once more, now that it is known what was wrong.
+                again = " ".join(self.ask(ROLE, f"A short film answers: {self.question}\n" + (f"It just said: {lines[-1]['say']}\n" if lines else "") +
+                                          f"Then it says: {say}\nThat is not right: {why}\nWrite that line again so that it is true and still follows on. One spoken sentence of "
+                                          "7 to 16 everyday words.", shorts.LINE)["say"].split())
+                if not any(shorts.repeats(again, l["say"]) for l in lines):
+                    say, proof = again, self.holds(again)[0]
+            if proof:
+                lines.append({"say": say, "show": line["show"], "ok": True})
+                checked.append((say, proof))
+        if len(lines) < max(4, count * 0.6):
+            self.question = ""
+            return super().tell(topic, seconds, facts)
+        script = {"title": " ".join(made["d_title"].split()).strip('."')[:100], "caption": made["e_post"].strip(), "hashtags": made["f_hashtags"], "lines": lines}
+        for part, instead in (("title", lines[0]["say"].rstrip(".")[:100]), ("caption", f"{lines[0]['say']} {self.question}")):
+            proof = self.holds(script[part])[0] if script[part] else None
+            if proof:
+                checked.append((script[part], proof))
+            else:
+                script[part] = instead
+        self.checked, self.doubts, self.sure = checked, [], True
+        if common := [say for say, proof in checked if proof["where"] == COMMON]:
+            self.notes.append(f"{len(common)} of {len(checked)} lines are common knowledge that no source I read says in these words. facts.txt shows which.")
+        return script
+
+    def near(self, say, most=6):
+        """The sentences of the sources that have most to do with this line, in their own order. Words that are rare in the sources count for more."""
+        known = [(name, s) for name, text in self.whole or self.sources for s in shorts.split_script(text) if 30 <= len(s) <= 420]
+        stems = [{shorts.stem(w) for w in shorts.words(s)} for _, s in known]
+        rare = {w: 1 / (1 + sum(w in s for s in stems)) for w in {shorts.stem(w) for w in shorts.words(say)}}
+        best = sorted(range(len(known)), key=lambda n: -sum(v for w, v in rare.items() if w in stems[n]))[:most]
+        return "\n".join(known[n][1] for n in sorted(best))
+
+    def holds(self, say):
+        """(what the line rests on, "") or (None, what is wrong with it)."""
+        notes = self.near(say)
+        if notes:
+            proof = self.confirm(say, notes)
+            if proof["ok"] and proof["copied"]:
+                proof["where"] = next((name for name, text in self.whole or self.sources if proof["copied"][:60] in text), proof["where"])
+                return proof, ""
+        found = self.ask("You check what is said in films. You are strict and never guess.", TRUTH.format(
+            question=self.question, say=say, notes=f"\nWhat sources say:\n{notes}\n" if notes else ""), cartoon.form(a_claims=str, b_wrong=str, c_true=["yes", "partly", "no"]))
+        if found["c_true"] == "yes":
+            return {"ok": True, "copied": found["a_claims"], "where": COMMON}, ""
+        return None, found["b_wrong"]
+
+    def report(self):
+        text = shorts.Line.report(self)
+        return text.replace(shorts.CONFIRMED, CHECKED, 1) if any(result["where"] == COMMON for _, result in self.checked) else text
 
     def covered(self, question, first):
         """The two short lines on the first picture, made of words that the film says anyway, or None."""
@@ -188,5 +253,3 @@ class Film(cartoon.Cartoon):
         self.inspect(video, length)
         script["caption"] = f"{script['caption'].strip()}\n\n{cartoon.MADE_BY}"
         return self.pack({**script, "lines": lines}, video, [art.CREDIT] if cast else []), script, length
-
-    report = shorts.Line.report

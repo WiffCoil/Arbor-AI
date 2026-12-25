@@ -791,7 +791,8 @@ class Cartoon(shorts.Line):
         length = timeline[-1]["end"]
         self.mix(spoken, self.moments(shots, timeline), [t["start"] for t in timeline], length, mood)
         self.box.tell(f"8. Filming {round(length * shorts.RATE)} pictures.")
-        parts = max(1, min(4, (os.cpu_count() or 2) - 1))
+        most = 2 if self.solid and os.name == "nt" else 4  # A graphics card is quick enough with two, and is not to be filled up.
+        parts = max(1, min(most, (os.cpu_count() or 2) - 1))
         self.stage({"book": self.drawn, "shots": shots, "timeline": timeline, "rate": shorts.RATE, "parts": parts, "solid": self.solid}, self.temp)
         (self.temp / "words.ass").write_text(shorts.captions([l["say"] for l in lines], [{**v, "lasts": t["end"] - t["start"] - shorts.GAP} for v, t in zip(spoken, timeline)], self.together),
                                              encoding="utf-8")
