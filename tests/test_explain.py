@@ -179,7 +179,7 @@ class ExplainTests(Base):
             shots = film.direct(lines, film.props(lines))
         self.assertEqual([s["thing"] for s in shots], ["refrigerator"] * 5)
         self.assertEqual([s["also"] for s in shots], ["bear face", "", "balloon", "fire", "fire"])  # What it is compared with stands beside it.
-        self.assertEqual({s["place"] for s in shots}, {"kitchen"})
+        self.assertEqual([s["place"] for s in shots], ["kitchen"] * 3 + ["farm", "kitchen"])  # It stays there until a line goes somewhere else.
         self.assertEqual([s["who"] for s in shots], ["you", "you", "you", "farmer", "you"])  # Somebody else only if the line says so.
         self.assertEqual(explain.plain("It goes up, like a slide, and stops."), ("It goes up, and stops.", ", like a slide"))
         self.assertEqual(explain.plain("Cats like milk."), ("Cats like milk.", ""))
