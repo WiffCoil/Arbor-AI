@@ -83,11 +83,15 @@ function actSpot(g, want, turn, big, most, room, taken) {
   const spots = []; for (let i = -8; i <= 8; i++) for (let j = -7; j <= 17; j++) spots.push([want[0] + i * .1, want[2] + j * .1, Math.hypot(i, j > 0 ? j * 2.5 : j)]);  // Rather beside somebody than in front of them.
   spots.sort((p, q) => p[2] - q[2]); const under = (x, z, y) => room.reduce((top, {t, box}) => { if (box.min.x > x || box.max.x < x || box.min.z > z || box.max.z < z || box.min.y > y) return top; const h = actOver(t, x, z); return h !== null && h <= y && h > top ? h : top; }, -9);
   const c = Math.cos(turn), s = Math.sin(turn), tri = new THREE.Triangle(), box = new THREE.Box3(), round = new THREE.Box3();
-  for (const less of [1, .85, .7, .55, .4]) for (const [x, z] of spots) {
-    if (x < -1.3 || x > 1.35 || z > 1.5) continue; const k = big * less, y = under(x, z, want[1] + .3); if (y < -.2) continue;
+  // [how big, only as high up as wanted, whole in the picture, how far away at most]: rather a little smaller in its own place than big in front of everything.
+  const eye = !!most.eye, fits = [1, .85, .7, .55], tries = [...(want[1] > .3 ? (g.thing.flat ? [.85, .7, .55, .45] : fits).map(k => [k, true, eye, 9]) : []), ...(eye ? fits.map(k => [k, false, true, 7]) : []), ...(eye ? [...fits, .4].map(k => [k, false, true, 99]) : []), ...[...fits, .4].map(k => [k, false, false, 99])];
+  const edge = new THREE.Vector3(), seen = () => [round.min.x, round.max.x].every(q => [round.min.z, round.max.z].every(h => Math.abs(edge.set(q, round.max.y, h).project(most.eye).x) < .97));
+  for (const [less, up, whole, reach] of tries) for (const [x, z, away] of spots) {
+    if (away > reach || x < -1.3 || x > 1.35 || z > 1.5) continue; const k = big * less, y = under(x, z, want[1] + .3); if (y < -.2 || up && y < want[1] - .15) continue;
     const half = [(own.max.x - own.min.x) * k * .3, (own.max.z - own.min.z) * k * .3]; if ([[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([p, q]) => Math.abs(under(x + c * half[0] * p + s * half[1] * q, z - s * half[0] * p + c * half[1] * q, y + .1) - y) > .06)) continue;
     const m = k * most.size; box.copy(own); box.min.multiplyScalar(m); box.max.multiplyScalar(m); box.min.y = .05; box.expandByVector(new THREE.Vector3(-.015, 0, -.015));
     round.makeEmpty(); for (const p of [box.min.x, box.max.x]) for (const q of [box.min.z, box.max.z]) for (const h of [box.min.y, box.max.y]) round.expandByPoint(new THREE.Vector3(x + c * p + s * q, y + h, z - s * p + c * q));
+    if (whole && !seen()) continue;  // Rather smaller than half outside the picture.
     if (taken.some(q => q.intersectsBox(round))) continue;
     const local = (q, to) => to.set(c * (q.x - x) - s * (q.z - z), q.y - y, s * (q.x - x) + c * (q.z - z));
     if (room.some(({t, box: b}) => b.intersectsBox(round) && (local(t.a, tri.a), local(t.b, tri.b), local(t.c, tri.c), box.intersectsTriangle(tri)))) continue;
@@ -109,9 +113,11 @@ function actBuild(s) {
     else if (a.home && s.size == 'giant' && r.thing[1] > .3 && g.high * size < 1.9) g.big = size = Math.min(size, 1.15 / g.high);  // It is on the table, as big as that can carry.
     else if (a.home && s.size == 'giant' && !below) { a.home[1] = 0; a.home[0] += .45; a.home[2] -= .5; } if (g.thing.swims && a.home && !below) a.home[1] += .5; const turn = g.thing.flat ? .12 : a.p ? -.55 : -.4, loose = a.home && !below && !r.sits && !g.thing.swims && s.does != 'sleeps';
     if (loose) {
-      a.room = actRoom(w); a.taken = a.p ? [new THREE.Box3(new THREE.Vector3(a.stand[0] - .3, .05, a.stand[2] - .26), new THREE.Vector3(a.stand[0] + (['hugs', 'climbs'].includes(s.does) ? .2 : ['pushes', 'pulls'].includes(s.does) ? .38 : .3), 1.9, a.stand[2] + .26))] : [];
+      let eye = null; if (a.p && !(real > 3)) { eye = TOON.cam.clone(); eye.position.set(...r.cam.at); eye.lookAt(...r.cam.look); eye.updateMatrixWorld(); }  // With nobody there, the camera goes to the thing.
+      // Until the first picture, who acts and what moves by itself stand in the middle, which is really free.
+      if (r.tick) r.tick(0); if (a.p) a.p.visible = false; a.room = actRoom(w); if (a.p) a.p.visible = true; a.taken = a.p ? [new THREE.Box3(new THREE.Vector3(a.stand[0] - .3, .05, a.stand[2] - .26), new THREE.Vector3(a.stand[0] + (['hugs', 'climbs'].includes(s.does) ? .2 : ['pushes', 'pulls'].includes(s.does) ? .38 : .3), 1.9, a.stand[2] + .26))] : [];
       if (r.busy) a.taken.push(new THREE.Box3(new THREE.Vector3(-9, 0, r.busy[0]), new THREE.Vector3(9, 1.7, r.busy[1])));
-      const spot = actSpot(g, a.home, turn, size, {size: {grows: 1.35, 'is cut open': 1.12}[s.thing_does] || 1.06, open: s.thing_does == 'is cut open'}, a.room, a.taken); if (spot) { a.home = spot.at; g.big = size = spot.big; a.taken.push(spot.round); }
+      const spot = actSpot(g, a.home, turn, size, {size: {grows: 1.35, 'is cut open': 1.12}[s.thing_does] || 1.06, open: s.thing_does == 'is cut open', eye}, a.room, a.taken); if (spot) { a.home = spot.at; g.big = size = spot.big; a.taken.push(spot.round); }
     } w.add(g);
     if (s.thing_does == 'multiplies' && a.home) a.more = [[-.62, .1], [.62, .05], [-.3, .62], [.36, .6], [0, -.7], [-.8, -.6], [.85, -.65]].map(([x, z], i) => { const m = actThing(name); m.big = size * .62; m.position.set(a.home[0] + x, a.home[1] > .3 ? 0 : a.home[1], a.home[2] + z); const spot = loose && actSpot(m, m.position.toArray(), i * 1.3, m.big, {size: 1.2}, a.room, a.taken); if (spot) { m.position.set(...spot.at); m.big = spot.big; a.taken.push(spot.round); } m.rotation.y = i * 1.3; m.visible = false; w.add(m); return m; });
     a.burst = actBurst(s.thing_does == 'splashes' ? '#6fc6ff' : s.thing_does == 'explodes' ? '#ff9a2b' : '#c9b79c'); a.burst.go(0); w.add(a.burst); a.fire = actFire(g.high * size); a.fire.visible = false; w.add(a.fire); a.rays = actLines(); a.rays.go(0, 0); w.add(a.rays);

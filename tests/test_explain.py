@@ -2,8 +2,9 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import unicodedata
-from unittest import mock
+from unittest import mock, skipUnless
 
 from spedicus.agent import art, cartoon, explain, shorts, web
 from tests.test_agent import Base
@@ -209,6 +210,18 @@ class ExplainTests(Base):
                                    ("things", "const THINGS =", explain.BUILT)):
             text = code(file).split(start)[1]
             self.assertEqual([n for n in names if not re.search(rf"(?<![\w'])'?{re.escape(n)}'?\s*[(:]", text)], [], file)
+
+    @skipUnless(shutil.which("node"), "needs Node to run the code of the stage")
+    def test_the_backdrop_goes_from_the_holes_too(self):
+        """A ring on loud green, with a green speck on it, and the same ring on white, where a hole might be a part of the thing."""
+        code = (explain.Path(explain.__file__).with_name("stage") / "solid.js").read_text(encoding="utf-8")
+        cut = code[code.index("function cutOut("):code.index("// A picture of anything, blown up")]
+        ran = subprocess.run([shutil.which("node"), "-e", cut + """
+            const look = back => { const N = 200, a = new Uint8ClampedArray(N * N * 4), g = {getImageData: () => ({data: a}), putImageData() {}};
+              for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.hypot(x - 100, y - 100), speck = Math.hypot(x - 100, y - 45) < 1.2; a.set([...(r > 30 && r < 70 && !speck ? [150, 60, 40] : back), 255], (y * N + x) * 4); }
+              cutOut(g, N, 0, 0); return [[5, 5], [100, 100], [100, 50], [100, 45]].map(([x, y]) => a[(y * N + x) * 4 + 3] > 0); };
+            console.log(JSON.stringify([look([40, 240, 20]), look([250, 250, 250])]));"""], capture_output=True, text=True, timeout=60)
+        self.assertEqual(json.loads(ran.stdout or "0"), [[False, False, True, True], [False, True, True, True]], ran.stderr[-600:])
 
     def test_the_real_thing(self):
         """Installs the stage, the voice and the editor, so it needs the internet, and films three lines."""
