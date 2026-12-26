@@ -245,6 +245,7 @@ def repeats(say, other):
 class Line:
     """Makes one video. `box` is the Toolbox; `ask` and `judge` put a question to the
     model, with a picture for `judge`, and return an answer in the given shape."""
+    by_heart = False  # Whether it can tell something without sources.
 
     def __init__(self, box, ask, judge, temp):
         self.box, self.ask, self.judge, self.temp = box, ask, judge, Path(temp)
@@ -880,7 +881,7 @@ class Line:
             return self.check(self.plan(words), self.research(topic), final=True)
         facts = self.research(topic, seconds)
         before = list(self.notes)
-        script = self.tell(topic, seconds, facts) if facts else None
+        script = self.tell(topic, seconds, facts) if facts or self.by_heart else None
         script = script or self.check(self.write(topic, seconds, facts), facts)
         if facts and not self.sure:  # Too little of it held up. Once more, without those claims.
             self.notes = before

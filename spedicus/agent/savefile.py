@@ -92,12 +92,19 @@ def _manner(what):
     return what in ("plain", "himself", "extra")
 
 
+def _words(what):  # The book of wordbook.py. Its pictures lie beside it, so no name may lead anywhere else.
+    return isinstance(what, list) and all(_texts(e, "word", "means", "looks", "page", "seen", "drawn") and _facts(e.get("about")) and isinstance(e.get("thing"), bool)
+                                          and all(re.fullmatch(r"([\w-]+\.(png|seen))?", e[name]) for name in ("seen", "drawn")) for e in what)
+
+
 def _world(what):  # world.py looks closer, and puts a damaged world aside.
     return isinstance(what, dict)
 
 
 KNOWN = {r"memory\.json": _facts, r"boss\.json": _decisions, r"suggestions\.json": _suggestions, r"manner\.json": _manner,
-         r"(feedback|actions|lessons)\.jsonl": "lines", r"world/[\w-]+\.json": _world, r"world/models/[\w-]+\.glb": "model"}
+         r"(feedback|actions|lessons)\.jsonl": "lines", r"world/[\w-]+\.json": _world, r"world/models/[\w-]+\.glb": "model",
+         r"words/words\.json": _words, r"words/[\w-]+\.(png|seen)": "picture"}
+STARTS = {"model": (b"glTF",), "picture": (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")}  # How such a file begins.
 
 
 def _fits(data, check):
@@ -113,7 +120,7 @@ def _kind(name):
 
 def _ours(home):
     """The files of the home folder that belong in a save, by name."""
-    paths = [*home.glob("*.json*"), *home.glob("world/*.json"), *home.glob("world/models/*.glb")]
+    paths = [*home.glob("*.json*"), *home.glob("world/*.json"), *home.glob("world/models/*.glb"), *home.glob("words/*")]
     return {name: p for p in paths if p.is_file() and _kind(name := p.relative_to(home).as_posix())}
 
 
@@ -151,16 +158,16 @@ def save(home, library, target, page=None, made=("", 0), lock=None):
             if damaged:
                 pack.writestr("damaged/chats.jsonl", b"".join(damaged))
             with lock or contextlib.nullcontext():  # The world and what was learned in it have to fit together.
-                texts = {name: path.read_bytes() for name, path in _ours(home).items() if not name.endswith(".glb")}
+                texts = {name: path.read_bytes() for name, path in _ours(home).items() if _kind(name) not in STARTS}
             for name, data in texts.items():
                 if name.endswith(".jsonl"):  # Without a line that is cut off.
                     data = b"".join(line for line in data.splitlines(True) if _fits(line, _world))
                 fine = len(data) <= MAX_TEXT and (name.endswith(".jsonl") or _fits(data, _kind(name)))
                 pack.writestr(("home/" if fine else "damaged/") + name, data)
             for name, path in _ours(home).items():
-                if name.endswith(".glb"):
+                if _kind(name) in STARTS:
                     with open(path, "rb") as model:
-                        fine = model.read(4) == b"glTF"
+                        fine = model.read(4).startswith(STARTS[_kind(name)])
                     pack.write(path, ("home/" if fine else "damaged/") + name)
             notes, others = _notes(library)
             for name, path in notes.items():
@@ -214,13 +221,13 @@ def unpack(file, home, library):
                     raise SaveError(f"There is something in this file that does not belong there: {name[:80]!r}.")
                 if kind == "note" and not (Path(library) / rest).resolve().is_relative_to(Path(library).resolve()):
                     raise SaveError(f"This note would end up outside your library: {rest[:80]!r}.")
-                if kind not in ("model", "note"):
+                if kind != "note" and kind not in STARTS:
                     data = _small(pack, name)
                     if not (all(_fits(line, _world) for line in data.splitlines()) if kind == "lines" else _fits(data, kind)):
                         raise SaveError(f"Part of this save file is damaged: {rest}.")
                 with pack.open(item) as source:
-                    if kind == "model" and source.read(4) != b"glTF":
-                        raise SaveError(f"This is not a 3D model: {rest}.")
+                    if kind in STARTS and not source.read(4).startswith(STARTS[kind]):
+                        raise SaveError(f"This is not a {'3D model' if kind == 'model' else 'picture'}: {rest}.")
                 with pack.open(item) as source, _new(draft / name) as out:
                     shutil.copyfileobj(source, out, 1 << 20)
             chats = Chats(draft / "home" / "chats.db")
